@@ -43,6 +43,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private const string COLOR_IDLE = "#3B82F6"; // Blue
     private const string SAFETY_BADGE_INPUTS_CHANGED = "INPUTS CHANGED - RE-VERIFY BEFORE FORMATTING";
 
+    private const string CARD_DRIVE_ID = "card";
+
     private static readonly OperationBadgeTexts _verificationBadges = new(
         RunningText: "VERIFICATION IN PROGRESS",
         RunningColor: "#0284C7",
@@ -69,7 +71,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly Stopwatch _operationStopwatch = new();
     private readonly DispatcherTimer _elapsedTimer;
     private readonly object _pipelineStagesLock = new();
-    private readonly object _destinationTelemetriesLock = new();
+    private readonly object _driveActivitiesLock = new();
 
     private CancellationTokenSource? _cts;
     private PauseTokenSource? _pauseTokenSource;
@@ -244,6 +246,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private string _batchProgressSummaryText = "Waiting for operation...";
+
+    [ObservableProperty]
+    private bool _hasCurrentFileProgress;
 
     [ObservableProperty]
     private double _currentFileProgressPercentage;
@@ -440,58 +445,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool HasPipelineStages => PipelineStages.Count > 0;
 
-    [ObservableProperty]
-    private SourceTelemetryViewModel _sourceTelemetry = new();
-
-    public ObservableCollection<DestinationTelemetryViewModel> DestinationTelemetries { get; } = new();
+    public ObservableCollection<DriveActivityViewModel> DriveActivities { get; } = new();
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasEngineSubsections))]
-    private bool _hasSourceTelemetry;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasEngineSubsections))]
-    private bool _hasDestinationTelemetries;
-
-    [ObservableProperty]
-    private double _destinationCombinedSpeed;
-
-    [ObservableProperty]
-    private string _destinationCombinedSpeedFormatted = "-- MB/s";
-
-    [ObservableProperty]
-    private double _destinationCombinedPercentage;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(DestinationCombinedStatusBadgeBackground))]
-    [NotifyPropertyChangedFor(nameof(DestinationCombinedStatusBadgeForeground))]
-    private string _destinationCombinedStatus = "PENDING";
-
-    public string DestinationCombinedStatusBadgeBackground => DestinationCombinedStatus switch
-    {
-        "COMPLETE" or "VERIFIED" => "#064E3B",
-        "VERIFYING" or "WRITING" => "#065F46",
-        "PAUSED" => "#78350F",
-        "SCANNING" => "#3B0764",
-        _ => "#1F2937"
-    };
-
-    public string DestinationCombinedStatusBadgeForeground => DestinationCombinedStatus switch
-    {
-        "COMPLETE" or "VERIFIED" => "#34D399",
-        "VERIFYING" or "WRITING" => "#10B981",
-        "PAUSED" => "#FBBF24",
-        "SCANNING" => "#C084FC",
-        _ => "#9CA3AF"
-    };
-
-    [ObservableProperty]
-    private string _destinationScanSummaryFormatted = "Scanning...";
-
-    [ObservableProperty]
-    private string _destinationVerifySummaryFormatted = "-- / --";
-
-    public bool HasEngineSubsections => HasSourceTelemetry || HasDestinationTelemetries;
+    private bool _hasDriveActivity;
 
     [ObservableProperty]
     private double _copyProgressPercentage;
@@ -1433,19 +1390,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             PipelineStages.Clear();
         }
         OnPropertyChanged(nameof(HasPipelineStages));
-        HasSourceTelemetry = false;
-        HasDestinationTelemetries = false;
-        lock (_destinationTelemetriesLock)
-        {
-            DestinationTelemetries.Clear();
-        }
-        DestinationCombinedSpeed = 0;
-        DestinationCombinedSpeedFormatted = "-- MB/s";
-        DestinationCombinedPercentage = 0;
-        DestinationCombinedStatus = "PENDING";
-        DestinationScanSummaryFormatted = "Pending...";
-        DestinationVerifySummaryFormatted = "-- / --";
-        CurrentFileProgressPercentage = 0;
+        ClearDriveActivity();
+        HasCurrentFileProgress = false;
         ThroughputText = "0.0 MB/s";
         _etaSmoother.Reset();
         EtaText = _etaSmoother.CurrentEtaText;
@@ -1510,36 +1456,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     UpdatePipelineStages(p.Stages);
                 }
 
-                if (p.SourceTelemetry is not null)
-                {
-                    SourceTelemetry.UpdateFrom(p.SourceTelemetry);
-                    HasSourceTelemetry = true;
-                }
-
-                if (p.DestinationTelemetries is not null && p.DestinationTelemetries.Count > 0)
-                {
-                    SyncDestinationTelemetries(p.DestinationTelemetries);
-                }
+                UpdateDriveActivity(p.SourceTelemetry, p.DestinationTelemetries, p.TotalFiles);
 
                 if (!string.IsNullOrEmpty(p.CurrentFile))
                 {
                     CurrentFileDetailText = p.TotalFiles == 0 ? $"Traversing: {p.CurrentFile}" : p.CurrentFile;
-                    CurrentFileLabelText = Path.GetFileName(p.CurrentFile);
-                    if (string.IsNullOrEmpty(CurrentFileLabelText))
-                    {
-                        CurrentFileLabelText = p.CurrentFile;
-                    }
-                }
-
-                if (p.CurrentFileBytes > 0)
-                {
-                    CurrentFileProgressPercentage = Math.Min(100.0, (p.CurrentFileProcessedBytes / (double)p.CurrentFileBytes) * 100.0);
-                    CurrentFileProgressText = $"{FormatBytes(p.CurrentFileProcessedBytes)} / {FormatBytes(p.CurrentFileBytes)}";
-                }
-                else
-                {
-                    CurrentFileProgressPercentage = 0;
-                    CurrentFileProgressText = string.Empty;
                 }
 
                 if (!string.IsNullOrWhiteSpace(p.MultiDriveThroughputText))
@@ -1830,6 +1751,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         // Retire earlier results before the first await so a cancelled or failed scan cannot leave them behind.
         ClearDuplicateResults();
+        ClearDriveActivity();
         if (_lastSummary is not null)
         {
             _lastSummary = _lastSummary with { DuplicateAnalysis = null };
@@ -1856,7 +1778,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PauseResumeButtonBackground = "#D97706";
         BatchProgressPercentage = 0;
         BatchProgressSummaryText = "Scanning destinations...";
-        CurrentFileProgressPercentage = 0;
+        HasCurrentFileProgress = false;
         ThroughputText = "-- MB/s";
         _etaSmoother.Reset();
         EtaText = _etaSmoother.CurrentEtaText;
@@ -1890,7 +1812,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 if (!string.IsNullOrEmpty(p.CurrentFile))
                 {
                     CurrentFileDetailText = p.CurrentFile;
-                    CurrentFileLabelText = Path.GetFileName(p.CurrentFile);
                 }
 
                 if (p.TotalFiles > 0)
@@ -1908,17 +1829,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                         ? $"Scanning: {p.ProcessedFiles} files ({FormatBytes(p.ProcessedBytes)})"
                         : $"Scanning: {p.ProcessedFiles} files";
                     FilesCounterText = $"{p.ProcessedFiles} found";
-                }
-
-                if (p.CurrentFileBytes > 0)
-                {
-                    CurrentFileProgressPercentage = Math.Min(100.0, (p.CurrentFileProcessedBytes / (double)p.CurrentFileBytes) * 100.0);
-                    CurrentFileProgressText = $"{FormatBytes(p.CurrentFileProcessedBytes)} / {FormatBytes(p.CurrentFileBytes)}";
-                }
-                else
-                {
-                    CurrentFileProgressPercentage = 0;
-                    CurrentFileProgressText = string.Empty;
                 }
 
                 if (p.MegaBytesPerSecond > 0)
@@ -1939,16 +1849,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     UpdatePipelineStages(p.Stages);
                 }
 
-                if (p.SourceTelemetry is not null)
-                {
-                    SourceTelemetry.UpdateFrom(p.SourceTelemetry);
-                    HasSourceTelemetry = true;
-                }
-
-                if (p.DestinationTelemetries is not null && p.DestinationTelemetries.Count > 0)
-                {
-                    SyncDestinationTelemetries(p.DestinationTelemetries);
-                }
+                UpdateDriveActivity(p.SourceTelemetry, p.DestinationTelemetries, p.TotalFiles);
 
                 EtaText = _etaSmoother.RegisterSample(p.EstimatedTimeRemaining);
             });
@@ -1982,7 +1883,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                             referenceTotalBytes: 0,
                             progress: progress,
                             cancellationToken: _cts.Token,
-                            pauseToken: _pauseTokenSource.Token).ConfigureAwait(false);
+                            pauseToken: _pauseTokenSource.Token,
+                            destinationId: dest.Id,
+                            destinationName: dest.Name).ConfigureAwait(false);
                         return (dest.Id, files);
                     })
                     .ToArray();
@@ -2179,19 +2082,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             PipelineStages.Clear();
         }
         OnPropertyChanged(nameof(HasPipelineStages));
-        HasSourceTelemetry = false;
-        HasDestinationTelemetries = false;
-        lock (_destinationTelemetriesLock)
-        {
-            DestinationTelemetries.Clear();
-        }
-        DestinationCombinedSpeed = 0;
-        DestinationCombinedSpeedFormatted = "-- MB/s";
-        DestinationCombinedPercentage = 0;
-        DestinationCombinedStatus = "PENDING";
-        DestinationScanSummaryFormatted = "Pending...";
-        DestinationVerifySummaryFormatted = "-- / --";
-        CurrentFileProgressPercentage = 0;
+        ClearDriveActivity();
+        HasCurrentFileProgress = false;
         ThroughputText = "0.0 MB/s";
         _etaSmoother.Reset();
         EtaText = _etaSmoother.CurrentEtaText;
@@ -2241,11 +2133,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     CurrentFileProgressPercentage = Math.Min(100.0, (p.CurrentFileCopiedBytes / (double)p.CurrentFileBytes) * 100.0);
                     CurrentFileProgressText = $"{FormatBytes(p.CurrentFileCopiedBytes)} / {FormatBytes(p.CurrentFileBytes)}";
                 }
-                else
-                {
-                    CurrentFileProgressPercentage = 0;
-                    CurrentFileProgressText = string.Empty;
-                }
+                HasCurrentFileProgress = p.CurrentFileBytes > 0;
 
                 FilesCounterText = $"{p.FilesCompleted} / {p.TotalFiles}";
                 CopySpeedText = $"{p.MegaBytesPerSecond:F1} MB/s";
@@ -2260,16 +2148,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     UpdatePipelineStages(p.Stages);
                 }
 
-                if (p.SourceTelemetry is not null)
-                {
-                    SourceTelemetry.UpdateFrom(p.SourceTelemetry);
-                    HasSourceTelemetry = true;
-                }
-
-                if (p.DestinationTelemetries is not null && p.DestinationTelemetries.Count > 0)
-                {
-                    SyncDestinationTelemetries(p.DestinationTelemetries);
-                }
+                UpdateDriveActivity(p.SourceTelemetry, p.DestinationTelemetries, p.TotalFiles);
             });
 
             CopyBatchResult copyResult = await Task.Run(() => _mediaCopier.CopyMissingFilesAsync(
@@ -2346,6 +2225,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
         finally
         {
+            HasCurrentFileProgress = false;
             _elapsedTimer.Stop();
             _operationStopwatch.Stop();
             _etaSmoother.Reset();
@@ -2545,96 +2425,58 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void SyncDestinationTelemetries(IReadOnlyList<DestinationTelemetryInfo> incoming)
+    private void ClearDriveActivity()
     {
-        Dictionary<string, DestinationTelemetryInfo> incomingMap = new(incoming.Count);
-        double totalSpeed = 0;
-        double maxPct = 0;
-        int totalScanFiles = 0;
-        long totalScanBytes = 0;
-        int totalVerifiedFiles = 0;
-        int totalTargetFiles = 0;
-        string combinedStatus = "READY";
-
-        foreach (DestinationTelemetryInfo info in incoming)
+        lock (_driveActivitiesLock)
         {
-            incomingMap[info.DestinationId] = info;
-            totalSpeed += info.SpeedMbPerSec;
-            if (info.Percentage > maxPct)
-            {
-                maxPct = info.Percentage;
-            }
+            DriveActivities.Clear();
+            HasDriveActivity = false;
+        }
+    }
 
-            totalScanFiles += info.ScanFilesCount;
-            totalScanBytes += info.ScanBytesCount;
-            totalVerifiedFiles += info.VerifiedFiles;
-            totalTargetFiles += info.TotalFiles;
+    private void UpdateDriveActivity(
+        SourceTelemetryInfo? card,
+        IReadOnlyList<DestinationTelemetryInfo>? backups,
+        int totalFiles)
+    {
+        bool hasDriveData = card is not null || backups is { Count: > 0 };
 
-            if (info.VerifyStatus is "VERIFYING" or "WRITING")
-            {
-                combinedStatus = info.VerifyStatus;
-            }
-            else if (info.VerifyStatus == "PAUSED")
-            {
-                combinedStatus = "PAUSED";
-            }
-            else if (info.ScanStatus == "SCANNING" && combinedStatus != "VERIFYING")
-            {
-                combinedStatus = "SCANNING";
-            }
-            else if (info.VerifyStatus is "COMPLETE" or "VERIFIED" && combinedStatus == "READY")
-            {
-                combinedStatus = info.VerifyStatus;
-            }
+        // Files are being processed but no drive is measured (duplicate analysis), so old speeds would be stale.
+        // Scans also send reports without drive data, but those have no total yet.
+        if (!hasDriveData && totalFiles > 0)
+        {
+            ClearDriveActivity();
+            return;
         }
 
-        DestinationCombinedSpeed = Math.Round(totalSpeed, 1);
-        DestinationCombinedSpeedFormatted = totalSpeed > 0 ? $"{totalSpeed:F1} MB/s" : "-- MB/s";
-        DestinationCombinedPercentage = maxPct;
-        DestinationCombinedStatus = combinedStatus;
-
-        DestinationScanSummaryFormatted = totalScanFiles > 0
-            ? $"{totalScanFiles:N0} files ({ByteSizeFormatter.Format(totalScanBytes)})"
-            : (combinedStatus is "COMPLETE" or "VERIFIED" ? "0 files" : "Scanning...");
-
-        DestinationVerifySummaryFormatted = totalTargetFiles > 0
-            ? $"{totalVerifiedFiles:N0} / {totalTargetFiles:N0} ({maxPct:F0}%)"
-            : "-- / --";
-
-        lock (_destinationTelemetriesLock)
+        lock (_driveActivitiesLock)
         {
-            for (int i = DestinationTelemetries.Count - 1; i >= 0; i--)
+            if (card is not null)
             {
-                if (i < DestinationTelemetries.Count && !incomingMap.ContainsKey(DestinationTelemetries[i].DestinationId))
-                {
-                    DestinationTelemetries.RemoveAt(i);
-                }
+                GetOrAddDriveActivity(CARD_DRIVE_ID, "Card").Update(card);
             }
 
-            foreach (DestinationTelemetryInfo info in incoming)
+            // Backups scanned at the same time report one by one, so a missing backup has not gone away.
+            foreach (DestinationTelemetryInfo backup in backups ?? Array.Empty<DestinationTelemetryInfo>())
             {
-                DestinationTelemetryViewModel? existing = null;
-                foreach (DestinationTelemetryViewModel vm in DestinationTelemetries)
-                {
-                    if (vm.DestinationId == info.DestinationId)
-                    {
-                        existing = vm;
-                        break;
-                    }
-                }
-
-                if (existing is not null)
-                {
-                    existing.UpdateFrom(info);
-                }
-                else
-                {
-                    DestinationTelemetries.Add(new DestinationTelemetryViewModel(info));
-                }
+                GetOrAddDriveActivity(backup.DestinationId, backup.DestinationName).Update(backup);
             }
 
-            HasDestinationTelemetries = DestinationTelemetries.Count > 0;
+            HasDriveActivity = DriveActivities.Count > 0;
         }
+    }
+
+    private DriveActivityViewModel GetOrAddDriveActivity(string id, string name)
+    {
+        DriveActivityViewModel? existing = DriveActivities.FirstOrDefault(drive => drive.Id == id);
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        DriveActivityViewModel added = new(id, name);
+        DriveActivities.Add(added);
+        return added;
     }
 
     public void Dispose()
