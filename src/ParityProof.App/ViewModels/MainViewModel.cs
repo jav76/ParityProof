@@ -507,10 +507,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private double _inspectorWidth = 360;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoPreview))]
     private Bitmap? _inspectorThumbnail;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoPreview))]
     private bool _isLoadingThumbnail;
+
+    public bool HasNoPreview => !IsLoadingThumbnail && InspectorThumbnail is null;
 
     [ObservableProperty]
     private ExifMetadataInfo _inspectorMetadata = ExifMetadataInfo.Empty;

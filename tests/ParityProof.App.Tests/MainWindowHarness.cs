@@ -6,6 +6,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -92,6 +93,23 @@ internal sealed class MainWindowHarness : IDisposable
         where T : Control =>
         Window.GetVisualDescendants().OfType<T>().Single(control =>
             AutomationProperties.GetName(control)?.StartsWith(accessibleNamePrefix, StringComparison.Ordinal) == true);
+
+    public void DoubleClick(Visual visual)
+    {
+        // Near the left edge, because opening the inspector covers the right side of the list.
+        Rect bounds = BoundsInWindow(visual);
+        DoubleClick(new Point(bounds.Left + Math.Min(80, bounds.Width / 2), bounds.Center.Y));
+    }
+
+    public void DoubleClick(Point position)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            Window.MouseDown(position, MouseButton.Left);
+            Window.MouseUp(position, MouseButton.Left);
+            Settle();
+        }
+    }
 
     public Rect BoundsInWindow(Visual visual) =>
         new Rect(visual.Bounds.Size).TransformToAABB(visual.TransformToVisual(Window)!.Value);

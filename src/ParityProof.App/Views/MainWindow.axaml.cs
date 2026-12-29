@@ -7,6 +7,8 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using ParityProof.App.ViewModels;
 
 namespace ParityProof.App.Views;
@@ -130,9 +132,21 @@ public partial class MainWindow : Window
 
     private void OnDataGridDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if (DataContext is MainViewModel vm && vm.SelectedMediaItem is not null)
+        // Column headers and the empty area below the rows raise this event too.
+        DataGridRow? row = (e.Source as Visual)?.FindAncestorOfType<DataGridRow>(includeSelf: true);
+        if (row?.DataContext is MediaItemViewModel item && DataContext is MainViewModel vm)
         {
-            vm.IsInspectorOpen = !vm.IsInspectorOpen;
+            vm.InspectDetailsCommand.Execute(item);
+        }
+    }
+
+    private void OnDataGridSorting(object? sender, DataGridColumnEventArgs e)
+    {
+        if (DataContext is MainViewModel vm)
+        {
+            // Sorting clears the selection and then restores it, which would open an inspector the user closed.
+            bool wasOpen = vm.IsInspectorOpen;
+            Dispatcher.UIThread.Post(() => vm.IsInspectorOpen = wasOpen, DispatcherPriority.Send);
         }
     }
 

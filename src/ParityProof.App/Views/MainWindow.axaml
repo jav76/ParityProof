@@ -732,6 +732,7 @@
                                   RowHeight="32"
                                   HorizontalScrollBarVisibility="Auto"
                                   DoubleTapped="OnDataGridDoubleTapped"
+                                  Sorting="OnDataGridSorting"
                                   Background="#0B0F17" BorderBrush="#1F2937" BorderThickness="1">
                             <DataGrid.ContextMenu>
                                 <ContextMenu Background="#1E293B" BorderBrush="#334155">
@@ -852,7 +853,7 @@
 
                                             <!-- Fallback Placeholder when no thumbnail available -->
                                             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4"
-                                                        IsVisible="{Binding InspectorThumbnail, Converter={x:Static ObjectConverters.IsNull}}">
+                                                        IsVisible="{Binding HasNoPreview}">
                                                 <TextBlock Text="📷" FontSize="28" HorizontalAlignment="Center" Opacity="0.5"/>
                                                 <TextBlock Text="No preview available" FontSize="11" Foreground="#64748B" HorizontalAlignment="Center"/>
                                             </StackPanel>
