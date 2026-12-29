@@ -74,7 +74,7 @@ public partial class MainWindow : Window
         }
         else if (e.PropertyName == nameof(MainViewModel.ShowCancelConfirmation))
         {
-            if (!vm.ShowCancelConfirmation && vm.IsOperationActive && _closeRequested)
+            if (!vm.ShowCancelConfirmation && !vm.IsCancelling && vm.IsOperationActive && _closeRequested)
             {
                 _closeRequested = false;
             }

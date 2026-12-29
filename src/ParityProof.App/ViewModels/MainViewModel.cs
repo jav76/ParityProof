@@ -73,7 +73,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IDuplicateAnalyzer _duplicateAnalyzer;
     private readonly Stopwatch _operationStopwatch = new();
     private readonly DispatcherTimer _elapsedTimer;
-    private readonly object _pipelineStagesLock = new();
     private readonly object _driveActivitiesLock = new();
 
     private CancellationTokenSource? _cts;
@@ -289,9 +288,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string _currentProgressPhase = "Ready. Select an SD card or directory to verify.";
 
     [ObservableProperty]
-    private double _progressPercentage;
-
-    [ObservableProperty]
     private string _safetyBadgeText = "READY FOR VERIFICATION";
 
     [ObservableProperty]
@@ -439,28 +435,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ApplyFilter();
     }
 
-    [ObservableProperty]
-    private string _copyProgressText = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPipelineStages))]
-    private ObservableCollection<StageProgressViewModel> _pipelineStages = new();
-
-    public bool HasPipelineStages => PipelineStages.Count > 0;
-
     public ObservableCollection<DriveActivityViewModel> DriveActivities { get; } = new();
 
     [ObservableProperty]
     private bool _hasDriveActivity;
-
-    [ObservableProperty]
-    private double _copyProgressPercentage;
-
-    [ObservableProperty]
-    private string _copySpeedText = string.Empty;
-
-    [ObservableProperty]
-    private string _copyEtaText = string.Empty;
 
     public bool CanStartOperation => !IsOperationActive;
     public bool CanStartCopy => HasUnprotectedFiles && !IsOperationActive;
@@ -756,11 +734,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
     }
 
-    internal MainViewModel(IVerificationEngine verificationEngine, IDuplicateAnalyzer duplicateAnalyzer)
+    internal MainViewModel(
+        IVerificationEngine verificationEngine,
+        IDuplicateAnalyzer duplicateAnalyzer,
+        IMediaCopier mediaCopier)
         : this()
     {
         _verificationEngine = verificationEngine;
         _duplicateAnalyzer = duplicateAnalyzer;
+        _mediaCopier = mediaCopier;
     }
 
     internal MainViewModel(
@@ -1255,8 +1237,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ConfirmCancel()
     {
-        ShowCancelConfirmation = false;
+        // Set first, so the window can tell a confirmed cancel from a dismissed question.
         IsCancelling = true;
+        ShowCancelConfirmation = false;
         CanPauseResume = false;
         StateBadgeText = "CANCELLING...";
         StateBadgeBackground = "#7F1D1D";
@@ -1408,11 +1391,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PauseResumeButtonBackground = "#D97706";
         BatchProgressPercentage = 0;
         BatchProgressSummaryText = "Scanning directory...";
-        lock (_pipelineStagesLock)
-        {
-            PipelineStages.Clear();
-        }
-        OnPropertyChanged(nameof(HasPipelineStages));
         ClearDriveActivity();
         HasCurrentFileProgress = false;
         ThroughputText = "0.0 MB/s";
@@ -1458,7 +1436,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                         ? (p.ProcessedBytes / (double)p.TotalBytes) * 100.0
                         : (p.ProcessedFiles / (double)p.TotalFiles) * 100.0;
                     BatchProgressPercentage = Math.Min(100.0, bytePercentage);
-                    ProgressPercentage = BatchProgressPercentage;
                     BatchProgressSummaryText = p.TotalBytes > 0
                         ? $"{BatchProgressPercentage:F0}% ({FormatBytes(p.ProcessedBytes)} / {FormatBytes(p.TotalBytes)})"
                         : $"{BatchProgressPercentage:F0}% ({p.ProcessedFiles} / {p.TotalFiles})";
@@ -1472,11 +1449,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                         ? $"Scanning: {p.ProcessedFiles} files ({FormatBytes(p.ProcessedBytes)})"
                         : $"Scanning: {p.ProcessedFiles} files";
                     FilesCounterText = $"{p.ProcessedFiles} found";
-                }
-
-                if (p.Stages is not null && p.Stages.Count > 0)
-                {
-                    UpdatePipelineStages(p.Stages);
                 }
 
                 UpdateDriveActivity(p.SourceTelemetry, p.DestinationTelemetries, p.TotalFiles);
@@ -1867,11 +1839,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     ThroughputText = "-- MB/s";
                 }
 
-                if (p.Stages is not null && p.Stages.Count > 0)
-                {
-                    UpdatePipelineStages(p.Stages);
-                }
-
                 UpdateDriveActivity(p.SourceTelemetry, p.DestinationTelemetries, p.TotalFiles);
 
                 EtaText = _etaSmoother.RegisterSample(p.EstimatedTimeRemaining);
@@ -2100,11 +2067,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PauseResumeButtonBackground = "#D97706";
         BatchProgressPercentage = 0;
         BatchProgressSummaryText = "0% (0 / 0)";
-        lock (_pipelineStagesLock)
-        {
-            PipelineStages.Clear();
-        }
-        OnPropertyChanged(nameof(HasPipelineStages));
         ClearDriveActivity();
         HasCurrentFileProgress = false;
         ThroughputText = "0.0 MB/s";
@@ -2142,12 +2104,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 CurrentProgressPhase = $"Copying: {p.CurrentFileName}";
                 CurrentFileDetailText = p.CurrentFileName;
                 CurrentFileLabelText = Path.GetFileName(p.CurrentFileName);
-                CopyProgressText = $"Copying ({p.FilesCompleted}/{p.TotalFiles}): {p.CurrentFileName}";
 
                 if (p.TotalBytes > 0)
                 {
                     BatchProgressPercentage = (p.CopiedBytes / (double)p.TotalBytes) * 100.0;
-                    CopyProgressPercentage = BatchProgressPercentage;
                     BatchProgressSummaryText = $"{BatchProgressPercentage:F0}% ({FormatBytes(p.CopiedBytes)} / {FormatBytes(p.TotalBytes)})";
                 }
 
@@ -2159,17 +2119,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 HasCurrentFileProgress = p.CurrentFileBytes > 0;
 
                 FilesCounterText = $"{p.FilesCompleted} / {p.TotalFiles}";
-                CopySpeedText = $"{p.MegaBytesPerSecond:F1} MB/s";
-                ThroughputText = CopySpeedText;
-
-                string eta = _etaSmoother.RegisterSample(p.EstimatedTimeRemaining);
-                CopyEtaText = $"ETA: {eta}";
-                EtaText = eta;
-
-                if (p.Stages is not null && p.Stages.Count > 0)
-                {
-                    UpdatePipelineStages(p.Stages);
-                }
+                ThroughputText = $"{p.MegaBytesPerSecond:F1} MB/s";
+                EtaText = _etaSmoother.RegisterSample(p.EstimatedTimeRemaining);
 
                 UpdateDriveActivity(p.SourceTelemetry, p.DestinationTelemetries, p.TotalFiles);
             });
@@ -2403,50 +2354,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         VerificationMode.Full => "Full",
         _ => mode.ToString()
     };
-
-    private void UpdatePipelineStages(IReadOnlyList<StageProgressInfo> stageInfos)
-    {
-        lock (_pipelineStagesLock)
-        {
-            Dictionary<PipelineStageId, StageProgressInfo> incoming = new(stageInfos.Count);
-            foreach (StageProgressInfo info in stageInfos)
-            {
-                incoming[info.Id] = info;
-            }
-
-            for (int i = PipelineStages.Count - 1; i >= 0; i--)
-            {
-                if (i < PipelineStages.Count && !incoming.ContainsKey(PipelineStages[i].StageId))
-                {
-                    PipelineStages.RemoveAt(i);
-                }
-            }
-
-            foreach (StageProgressInfo info in stageInfos)
-            {
-                StageProgressViewModel? existing = null;
-                foreach (StageProgressViewModel vm in PipelineStages)
-                {
-                    if (vm.StageId == info.Id)
-                    {
-                        existing = vm;
-                        break;
-                    }
-                }
-
-                if (existing is not null)
-                {
-                    existing.UpdateFrom(info);
-                }
-                else
-                {
-                    PipelineStages.Add(new StageProgressViewModel(info));
-                }
-            }
-
-            OnPropertyChanged(nameof(HasPipelineStages));
-        }
-    }
 
     private void ClearDriveActivity()
     {
