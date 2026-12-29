@@ -29,8 +29,9 @@
         <KeyBinding Gesture="Ctrl+1" Command="{Binding SetActiveTabCommand}" CommandParameter="All"/>
         <KeyBinding Gesture="Ctrl+2" Command="{Binding SetActiveTabCommand}" CommandParameter="Verified"/>
         <KeyBinding Gesture="Ctrl+3" Command="{Binding SetActiveTabCommand}" CommandParameter="Missing"/>
-        <KeyBinding Gesture="Ctrl+4" Command="{Binding SetActiveTabCommand}" CommandParameter="Corrupt"/>
-        <KeyBinding Gesture="Ctrl+5" Command="{Binding SetActiveTabCommand}" CommandParameter="Duplicates"/>
+        <KeyBinding Gesture="Ctrl+4" Command="{Binding SetActiveTabCommand}" CommandParameter="Partial"/>
+        <KeyBinding Gesture="Ctrl+5" Command="{Binding SetActiveTabCommand}" CommandParameter="Corrupt"/>
+        <KeyBinding Gesture="Ctrl+6" Command="{Binding SetActiveTabCommand}" CommandParameter="Duplicates"/>
         <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding IncreaseTextScaleCommand}"/>
         <KeyBinding Gesture="Ctrl+Add" Command="{Binding IncreaseTextScaleCommand}"/>
         <KeyBinding Gesture="Ctrl+OemMinus" Command="{Binding DecreaseTextScaleCommand}"/>
@@ -175,7 +176,7 @@
             </Border>
 
             <!-- Metrics Strip -->
-            <Grid ColumnDefinitions="*,*,*,*,*,*,*">
+            <Grid ColumnDefinitions="*,*,*,*,*,*,*,*">
                 <Border Grid.Column="0" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,4,0">
                     <StackPanel Spacing="2">
                         <TextBlock Text="TOTAL FILES" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
@@ -204,21 +205,29 @@
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="4" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,4,0">
+                <Border Grid.Column="4" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,4,0"
+                        ToolTip.Tip="Files that are verified on some backups but not on all of them">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="PARTIAL" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
+                        <TextBlock Text="{Binding PartialCount}" FontSize="18" FontWeight="Bold" Foreground="#FDE047"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Grid.Column="5" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,4,0">
                     <StackPanel Spacing="2">
                         <TextBlock Text="CORRUPTED" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
                         <TextBlock Text="{Binding CorruptCount}" FontSize="18" FontWeight="Bold" Foreground="#F59E0B"/>
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="5" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,4,0">
+                <Border Grid.Column="6" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,4,0">
                     <StackPanel Spacing="2">
                         <TextBlock Text="RECLAIMABLE" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
                         <TextBlock Text="{Binding ReclaimableSpaceFormatted}" FontSize="18" FontWeight="Bold" Foreground="#F59E0B"/>
                     </StackPanel>
                 </Border>
 
-                <Border Grid.Column="6" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,0,0">
+                <Border Grid.Column="7" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,0,0">
                     <StackPanel Spacing="2">
                         <TextBlock Text="SCAN MODE" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
                         <TextBlock Text="{Binding DisplayedScanMode}" FontSize="16" FontWeight="Bold" Foreground="#A855F7"/>
@@ -730,35 +739,66 @@
             <Border Grid.Column="2" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="8" Padding="16">
                 <Grid RowDefinitions="Auto,*">
                     <!-- Filter Tabs & Search -->
-                    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Margin="0,0,0,12">
+                    <WrapPanel Grid.Row="0" ItemSpacing="16" LineSpacing="8" Margin="0,0,0,12">
                         <!-- Filter Tabs -->
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
-                            <Button Content="All" Command="{Binding SetActiveTabCommand}" CommandParameter="All"
+                        <StackPanel Orientation="Horizontal" Spacing="4">
+                            <Button Command="{Binding SetActiveTabCommand}" CommandParameter="All"
                                     AutomationProperties.Name="Filter All Media Files (Ctrl+1)"
                                     Background="{Binding ActiveTab, Converter={x:Static conv:TabActiveBackgroundConverter.Instance}, ConverterParameter=All}"
                                     BorderBrush="{Binding ActiveTab, Converter={x:Static conv:TabActiveBorderBrushConverter.Instance}, ConverterParameter=All}"
                                     BorderThickness="1" CornerRadius="6"
-                                    Foreground="#F8FAFC" Padding="12,6" FontSize="12"/>
-                            <Button Content="Verified" Command="{Binding SetActiveTabCommand}" CommandParameter="Verified"
+                                    Foreground="#F8FAFC" Padding="12,6" FontSize="12">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <TextBlock Text="All"/>
+                                    <TextBlock Text="{Binding TotalFiles}" FontWeight="Bold" IsVisible="{Binding HasResults}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding SetActiveTabCommand}" CommandParameter="Verified"
                                     AutomationProperties.Name="Filter Verified Media Files (Ctrl+2)"
                                     Background="{Binding ActiveTab, Converter={x:Static conv:TabActiveBackgroundConverter.Instance}, ConverterParameter=Verified}"
                                     BorderBrush="{Binding ActiveTab, Converter={x:Static conv:TabActiveBorderBrushConverter.Instance}, ConverterParameter=Verified}"
                                     BorderThickness="1" CornerRadius="6"
-                                    Foreground="#34D399" Padding="12,6" FontSize="12"/>
-                            <Button Content="Missing" Command="{Binding SetActiveTabCommand}" CommandParameter="Missing"
+                                    Foreground="#34D399" Padding="12,6" FontSize="12">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <TextBlock Text="Verified"/>
+                                    <TextBlock Text="{Binding VerifiedCount}" FontWeight="Bold" IsVisible="{Binding HasResults}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding SetActiveTabCommand}" CommandParameter="Missing"
                                     AutomationProperties.Name="Filter Missing Media Files (Ctrl+3)"
                                     Background="{Binding ActiveTab, Converter={x:Static conv:TabActiveBackgroundConverter.Instance}, ConverterParameter=Missing}"
                                     BorderBrush="{Binding ActiveTab, Converter={x:Static conv:TabActiveBorderBrushConverter.Instance}, ConverterParameter=Missing}"
                                     BorderThickness="1" CornerRadius="6"
-                                    Foreground="#FB7185" Padding="12,6" FontSize="12"/>
-                            <Button Content="Corrupt" Command="{Binding SetActiveTabCommand}" CommandParameter="Corrupt"
-                                    AutomationProperties.Name="Filter Corrupt Media Files (Ctrl+4)"
+                                    Foreground="#FB7185" Padding="12,6" FontSize="12">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <TextBlock Text="Missing"/>
+                                    <TextBlock Text="{Binding MissingCount}" FontWeight="Bold" IsVisible="{Binding HasResults}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding SetActiveTabCommand}" CommandParameter="Partial"
+                                    AutomationProperties.Name="Filter Partially Backed Up Media Files (Ctrl+4)"
+                                    Background="{Binding ActiveTab, Converter={x:Static conv:TabActiveBackgroundConverter.Instance}, ConverterParameter=Partial}"
+                                    BorderBrush="{Binding ActiveTab, Converter={x:Static conv:TabActiveBorderBrushConverter.Instance}, ConverterParameter=Partial}"
+                                    BorderThickness="1" CornerRadius="6"
+                                    Foreground="#FDE047" Padding="12,6" FontSize="12">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <TextBlock Text="Partial"/>
+                                    <TextBlock Text="{Binding PartialCount}" FontWeight="Bold" IsVisible="{Binding HasResults}"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding SetActiveTabCommand}" CommandParameter="Corrupt"
+                                    AutomationProperties.Name="Filter Corrupt Media Files (Ctrl+5)"
                                     Background="{Binding ActiveTab, Converter={x:Static conv:TabActiveBackgroundConverter.Instance}, ConverterParameter=Corrupt}"
                                     BorderBrush="{Binding ActiveTab, Converter={x:Static conv:TabActiveBorderBrushConverter.Instance}, ConverterParameter=Corrupt}"
                                     BorderThickness="1" CornerRadius="6"
-                                    Foreground="#FBBF24" Padding="12,6" FontSize="12"/>
+                                    Foreground="#FBBF24" Padding="12,6" FontSize="12">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <TextBlock Text="Corrupt"/>
+                                    <TextBlock Text="{Binding CorruptCount}" FontWeight="Bold" IsVisible="{Binding HasResults}"/>
+                                </StackPanel>
+                            </Button>
                             <Button Command="{Binding SetActiveTabCommand}" CommandParameter="Duplicates"
-                                    AutomationProperties.Name="Filter Duplicate Media Files (Ctrl+5)"
+                                    AutomationProperties.Name="Filter Duplicate Media Files (Ctrl+6)"
                                     Background="{Binding ActiveTab, Converter={x:Static conv:TabActiveBackgroundConverter.Instance}, ConverterParameter=Duplicates}"
                                     BorderBrush="{Binding ActiveTab, Converter={x:Static conv:TabActiveBorderBrushConverter.Instance}, ConverterParameter=Duplicates}"
                                     BorderThickness="1" CornerRadius="6"
@@ -773,7 +813,7 @@
                         </StackPanel>
 
                         <!-- Search Box & Column Visibility Flyout & Inspector Toggle -->
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBox x:Name="SearchBox" Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="Search files... (Ctrl+F)" Width="200"
                                      AutomationProperties.Name="Search Media Files (Ctrl+F)"
                                      ToolTip.Tip="Search media by filename or relative path (Ctrl+F)"
@@ -805,7 +845,7 @@
                                 </Button.Flyout>
                             </Button>
                         </StackPanel>
-                    </Grid>
+                    </WrapPanel>
 
                     <!-- Main Media View with Collapsible Inspector Drawer (Visible when not on Duplicates Tab) -->
                     <Grid Grid.Row="1" ColumnDefinitions="*,Auto" IsVisible="{Binding !IsDuplicatesTabActive}">

@@ -302,6 +302,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private int _missingCount;
 
     [ObservableProperty]
+    private int _partialCount;
+
+    [ObservableProperty]
     private int _corruptCount;
 
     [ObservableProperty]
@@ -883,6 +886,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         TotalFiles = 0;
         TotalSizeFormatted = "0.0 GB";
         VerifiedCount = 0;
+        PartialCount = 0;
         MissingCount = 0;
         CorruptCount = 0;
         HasResults = false;
@@ -1039,9 +1043,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             bool matchesTab = ActiveTab switch
             {
-                "Verified" => item.IsVerified,
-                "Missing" => item.IsMissing,
-                "Corrupt" => item.IsCorrupt,
+                "Verified" => item.OverallStatus == FileOverallStatus.Verified,
+                "Missing" => item.OverallStatus == FileOverallStatus.Missing,
+                "Partial" => item.OverallStatus == FileOverallStatus.Partial,
+                "Corrupt" => item.OverallStatus == FileOverallStatus.Corrupt,
                 _ => true
             };
 
@@ -1595,6 +1600,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             TotalFiles = summary.TotalFiles;
             TotalSizeFormatted = $"{(summary.TotalBytes / (1024.0 * 1024.0 * 1024.0)):F2} GB";
             VerifiedCount = summary.FullyVerifiedFiles;
+            PartialCount = summary.PartiallyVerifiedFiles;
             MissingCount = summary.MissingFiles;
             CorruptCount = summary.CorruptFiles;
             DurationFormatted = $"{summary.Duration.TotalSeconds:F1}s";
@@ -1634,7 +1640,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
             HasResults = true;
             UnprotectedFileCount = summary.MissingFiles + summary.PartiallyVerifiedFiles + summary.CorruptFiles;
-            StatusMessage = $"Verification complete: {VerifiedCount} verified, {MissingCount} missing in {DurationFormatted}.";
+            StatusMessage = $"Verification complete: {FormatStatusCounts(summary)} in {DurationFormatted}.";
 
             OperationTitle = "VERIFICATION COMPLETE";
             OperationAccentColor = summary.SafetyStatus switch
@@ -1654,9 +1660,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             ApplyFilter();
 
             _logger.Information(
-                "Verification completed in {Duration:F1}s: {Verified} verified, {Missing} missing, {Corrupt} corrupt, safety status {SafetyStatus}",
+                "Verification completed in {Duration:F1}s: {Verified} verified, {Partial} partial, {Missing} missing, {Corrupt} corrupt, safety status {SafetyStatus}",
                 summary.Duration.TotalSeconds,
                 summary.FullyVerifiedFiles,
+                summary.PartiallyVerifiedFiles,
                 summary.MissingFiles,
                 summary.CorruptFiles,
                 summary.SafetyStatus);
@@ -1718,6 +1725,27 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             PauseResumeButtonText = "⏸ PAUSE";
             PauseResumeButtonBackground = "#334155";
         }
+    }
+
+    private static string FormatStatusCounts(VerificationSummary summary)
+    {
+        List<string> counts = new() { $"{summary.FullyVerifiedFiles} verified" };
+        if (summary.PartiallyVerifiedFiles > 0)
+        {
+            counts.Add($"{summary.PartiallyVerifiedFiles} partially backed up");
+        }
+
+        if (summary.MissingFiles > 0)
+        {
+            counts.Add($"{summary.MissingFiles} missing");
+        }
+
+        if (summary.CorruptFiles > 0)
+        {
+            counts.Add($"{summary.CorruptFiles} corrupt");
+        }
+
+        return string.Join(", ", counts);
     }
 
     private void ApplySafetyVerdict(VerificationSummary summary)
