@@ -169,11 +169,14 @@ internal sealed class OperationGate
 }
 
 /// <summary>
-/// Real verifier behind an <see cref="OperationGate"/>.
+/// Real verifier between two gates. <see cref="Gate"/> holds or fails it before it starts. <see cref="FinishGate"/>
+/// holds it after the last file and ignores cancellation, so a test can cancel exactly as a verification finishes.
 /// </summary>
 internal sealed class GatedVerificationEngine : IVerificationEngine
 {
     private readonly MultiDestinationVerifier _inner;
+    private readonly TaskCompletionSource<IProgress<VerificationProgress>> _finishing =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public GatedVerificationEngine(IDuplicateAnalyzer duplicateAnalyzer)
     {
@@ -181,6 +184,13 @@ internal sealed class GatedVerificationEngine : IVerificationEngine
     }
 
     public OperationGate Gate { get; } = new();
+
+    public OperationGate FinishGate { get; } = new();
+
+    /// <summary>
+    /// Completes with the caller's progress sink once the first run has checked every file.
+    /// </summary>
+    public Task<IProgress<VerificationProgress>> Finishing => _finishing.Task;
 
     public int RunCount { get; private set; }
 
@@ -197,15 +207,20 @@ internal sealed class GatedVerificationEngine : IVerificationEngine
         RunCount++;
         await Gate.PassAsync(cancellationToken).ConfigureAwait(false);
 
-        return await _inner.VerifyAsync(
-            sourcePath,
-            destinations,
-            mode,
-            filterPreset,
-            progress,
-            cancellationToken,
-            pauseToken,
-            scanDuplicates).ConfigureAwait(false);
+        (VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results) verified =
+            await _inner.VerifyAsync(
+                sourcePath,
+                destinations,
+                mode,
+                filterPreset,
+                progress,
+                cancellationToken,
+                pauseToken,
+                scanDuplicates).ConfigureAwait(false);
+
+        _finishing.TrySetResult(progress!);
+        await FinishGate.PassAsync(CancellationToken.None).ConfigureAwait(false);
+        return verified;
     }
 }
 

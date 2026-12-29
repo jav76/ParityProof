@@ -16,6 +16,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using ParityProof.App.Operations;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Interfaces;
 using ParityProof.Core.Logging;
@@ -74,6 +75,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly Stopwatch _operationStopwatch = new();
     private readonly DispatcherTimer _elapsedTimer;
     private readonly object _driveActivitiesLock = new();
+    private readonly OperationSession _session = new();
 
     private CancellationTokenSource? _cts;
     private PauseTokenSource? _pauseTokenSource;
@@ -81,6 +83,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private IReadOnlyList<VerificationResultItem> _lastResults = Array.Empty<VerificationResultItem>();
     private int _verificationInputsVersion;
     private OperationBadgeTexts _activeOperationBadges = _verificationBadges;
+    private OperationSnapshot _shownOperation = OperationSnapshot.Idle;
 
     private sealed record OperationBadgeTexts(
         string RunningText,
@@ -776,6 +779,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Interval = TimeSpan.FromMilliseconds(500)
         };
         _elapsedTimer.Tick += OnElapsedTimerTick;
+
+        _session.Changed += OnOperationChanged;
     }
 
     internal VerificationSummary? LastVerificationSummary => _lastSummary;
@@ -830,6 +835,20 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private void InvalidateVerificationResults(string reason)
     {
+        // A running operation owns the banner; it reports its own outcome when it finishes.
+        if (!ClearVerificationResults(reason) || IsOperationActive)
+        {
+            return;
+        }
+
+        DurationFormatted = "--:--";
+        SafetyBadgeText = SAFETY_BADGE_INPUTS_CHANGED;
+        SafetyBadgeColor = COLOR_IDLE;
+        StatusMessage = $"{reason}. Previous results were cleared; verify again before formatting.";
+    }
+
+    private bool ClearVerificationResults(string reason)
+    {
         _verificationInputsVersion++;
 
         bool hadResults = _lastSummary is not null || AllItems.Count > 0 ||
@@ -854,23 +873,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         HasResults = false;
         UnprotectedFileCount = 0;
 
-        if (!hadResults)
+        if (hadResults)
         {
-            return;
+            _logger.Information("Cleared previous verification results: {Reason}", reason);
         }
 
-        _logger.Information("Cleared previous verification results: {Reason}", reason);
-
-        // A running operation owns the banner; it reports its own outcome when it finishes.
-        if (IsOperationActive)
-        {
-            return;
-        }
-
-        DurationFormatted = "--:--";
-        SafetyBadgeText = SAFETY_BADGE_INPUTS_CHANGED;
-        SafetyBadgeColor = COLOR_IDLE;
-        StatusMessage = $"{reason}. Previous results were cleared; verify again before formatting.";
+        return hadResults;
     }
 
     private void ClearDuplicateResults()
@@ -1193,6 +1201,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void RequestPauseResume()
     {
+        if (_session.Current.IsActive)
+        {
+            _session.TogglePause();
+            return;
+        }
+
         if (_pauseTokenSource is null)
         {
             return;
@@ -1200,27 +1214,37 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (!IsPaused && !IsPausing)
         {
-            IsPausing = true;
-            CanPauseResume = false;
-            PauseResumeButtonText = "⏳ PAUSING...";
-            StateBadgeText = "PAUSING...";
-            StateBadgeBackground = "#78350F";
-            StateBadgeForeground = "#FBBF24";
-            StatusMessage = "Pausing operation...";
+            ShowPausingState();
             _pauseTokenSource.Pause();
             _operationStopwatch.Stop();
         }
         else if (IsPaused)
         {
-            IsPaused = false;
-            IsPausing = false;
-            CanPauseResume = true;
-            PauseResumeButtonText = "⏸ PAUSE";
-            PauseResumeButtonBackground = "#D97706";
-            ApplyRunningUiState("Operation resumed.");
+            ShowResumedState();
             _operationStopwatch.Start();
             _pauseTokenSource.Resume();
         }
+    }
+
+    private void ShowPausingState()
+    {
+        IsPausing = true;
+        CanPauseResume = false;
+        PauseResumeButtonText = "⏳ PAUSING...";
+        StateBadgeText = "PAUSING...";
+        StateBadgeBackground = "#78350F";
+        StateBadgeForeground = "#FBBF24";
+        StatusMessage = "Pausing operation...";
+    }
+
+    private void ShowResumedState()
+    {
+        IsPaused = false;
+        IsPausing = false;
+        CanPauseResume = true;
+        PauseResumeButtonText = "⏸ PAUSE";
+        PauseResumeButtonBackground = "#D97706";
+        ApplyRunningUiState("Operation resumed.");
     }
 
     [RelayCommand]
@@ -1237,6 +1261,20 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ConfirmCancel()
     {
+        if (_session.Current.IsActive)
+        {
+            _session.Cancel();
+            ShowCancelConfirmation = false;
+            return;
+        }
+
+        ShowCancellingState();
+        _pauseTokenSource?.Resume();
+        _cts?.Cancel();
+    }
+
+    private void ShowCancellingState()
+    {
         // Set first, so the window can tell a confirmed cancel from a dismissed question.
         IsCancelling = true;
         ShowCancelConfirmation = false;
@@ -1247,9 +1285,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SafetyBadgeText = "CANCELLING...";
         SafetyBadgeColor = "#7F1D1D";
         StatusMessage = "Cancelling operation and cleaning up...";
-
-        _pauseTokenSource?.Resume();
-        _cts?.Cancel();
     }
 
     [RelayCommand]
@@ -1297,6 +1332,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        ShowPausedState();
+    }
+
+    private void ShowPausedState()
+    {
         IsPausing = false;
         IsPaused = true;
         CanPauseResume = true;
@@ -1333,6 +1373,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        await _session.RunAsync(VerifyStepAsync);
+    }
+
+    private async Task VerifyStepAsync(OperationRun run)
+    {
         string trimmedSource = SourcePath?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(trimmedSource))
         {
@@ -1364,13 +1409,214 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         SourcePath = trimmedSource;
 
-        IsRunning = true;
-        IsOperationActive = true;
+        List<BackupDestination> destinationModels = Destinations
+            .Where(d => d.IsEnabled)
+            .Select(d => d.ToModel())
+            .ToList();
+        VerificationMode mode = SelectedMode;
+        FilterPreset preset = SelectedPreset;
+        bool scanDuplicates = ScanDuplicatesDuringVerification;
+
+        _logger.Information(
+            "Starting verification for source {SourcePath} with {DestCount} destinations in {Mode} mode",
+            trimmedSource,
+            destinationModels.Count,
+            mode);
 
         // Retire the previous verdict before the first await so a cancelled or failed run cannot leave it behind.
-        InvalidateVerificationResults("New verification started");
+        ClearVerificationResults("New verification started");
         int inputsVersion = _verificationInputsVersion;
+        DisplayedScanMode = FormatScanMode(mode);
 
+        (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results, int connectedBackupCount) =
+            await run.StepAsync(OperationKind.Verification, async step =>
+            {
+                (VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results) verified =
+                    await _verificationEngine.VerifyAsync(
+                        trimmedSource,
+                        destinationModels,
+                        mode,
+                        preset,
+                        step.Report<VerificationProgress>(OperationProgress.From),
+                        step.CancellationToken,
+                        step.PauseToken,
+                        scanDuplicates).ConfigureAwait(false);
+                int connectedBackups = scanDuplicates
+                    ? await CountConnectedBackupsAsync(destinationModels).ConfigureAwait(false)
+                    : 0;
+                return (verified.Summary, verified.Results, connectedBackups);
+            }).ConfigureAwait(true);
+
+        // Nothing may be awaited from here on: the inputs could change between this check and the end of the run.
+        if (inputsVersion != _verificationInputsVersion)
+        {
+            _logger.Warning(
+                "Discarding verification results for {SourcePath}: inputs changed during the run",
+                trimmedSource);
+            StatusMessage = "Inputs changed during verification. Results were discarded; " +
+                "verify again before formatting.";
+            CurrentProgressPhase = StatusMessage;
+            return;
+        }
+
+        ApplyVerificationResults(summary, results, scanDuplicates, connectedBackupCount, destinationModels.Count);
+    }
+
+    private void ApplyVerificationResults(
+        VerificationSummary summary,
+        IReadOnlyList<VerificationResultItem> results,
+        bool scannedDuplicates,
+        int connectedBackupCount,
+        int backupCount)
+    {
+        _lastSummary = summary;
+        _lastResults = results;
+        ExportReportCommand.NotifyCanExecuteChanged();
+
+        TotalFiles = summary.TotalFiles;
+        TotalSizeFormatted = $"{(summary.TotalBytes / (1024.0 * 1024.0 * 1024.0)):F2} GB";
+        VerifiedCount = summary.FullyVerifiedFiles;
+        PartialCount = summary.PartiallyVerifiedFiles;
+        MissingCount = summary.MissingFiles;
+        CorruptCount = summary.CorruptFiles;
+        DisplayedScanMode = FormatScanMode(summary.Mode);
+
+        ApplySafetyVerdict(summary);
+
+        Dictionary<string, string> destNames = new(StringComparer.OrdinalIgnoreCase);
+        foreach (BackupDestinationViewModel dest in Destinations)
+        {
+            if (!string.IsNullOrWhiteSpace(dest.Id) && !string.IsNullOrWhiteSpace(dest.Name))
+            {
+                destNames[dest.Id] = dest.Name;
+            }
+        }
+
+        List<MediaItemViewModel> newItems = new(results.Count);
+        foreach (VerificationResultItem item in results)
+        {
+            newItems.Add(new MediaItemViewModel(item, destNames));
+        }
+        AllItems.ReplaceAll(newItems);
+
+        if (scannedDuplicates)
+        {
+            ApplyDuplicateResult(
+                summary.DuplicateAnalysis ?? DuplicateAnalysisResult.Empty,
+                hasSourceMedia: summary.TotalFiles > 0,
+                connectedBackupCount,
+                backupCount);
+
+            if (!HasDuplicateScanResult)
+            {
+                _lastSummary = summary with { DuplicateAnalysis = null };
+            }
+        }
+
+        HasResults = true;
+        UnprotectedFileCount = summary.MissingFiles + summary.PartiallyVerifiedFiles + summary.CorruptFiles;
+        StatusMessage = $"Verification complete: {FormatStatusCounts(summary)} in {summary.Duration.TotalSeconds:F1}s.";
+
+        OperationTitle = "VERIFICATION COMPLETE";
+        OperationAccentColor = summary.SafetyStatus switch
+        {
+            OverallSafetyStatus.SafeToFormat => COLOR_SAFE,
+            OverallSafetyStatus.PartiallyBackedUp => COLOR_PARTIAL,
+            OverallSafetyStatus.NoMediaFound => "#64748B",
+            _ => COLOR_UNSAFE
+        };
+        StateBadgeText = "FINISHED";
+        StateBadgeBackground = "#064E3B";
+        StateBadgeForeground = "#10B981";
+        CurrentProgressPhase = StatusMessage;
+        BatchProgressPercentage = 100.0;
+        BatchProgressSummaryText = $"100% ({summary.TotalFiles} / {summary.TotalFiles})";
+
+        ApplyFilter();
+
+        _logger.Information(
+            "Verification completed in {Duration:F1}s: {Verified} verified, {Partial} partial, {Missing} missing, {Corrupt} corrupt, safety status {SafetyStatus}",
+            summary.Duration.TotalSeconds,
+            summary.FullyVerifiedFiles,
+            summary.PartiallyVerifiedFiles,
+            summary.MissingFiles,
+            summary.CorruptFiles,
+            summary.SafetyStatus);
+
+        // Refresh destination capacities and check for potential space exhaustion
+        long unprotectedBytes = results
+            .Where(r => !r.IsFullyVerified)
+            .Sum(r => r.SourceFile.FileLength);
+
+        foreach (BackupDestinationViewModel dest in Destinations)
+        {
+            dest.RefreshCapacity();
+            if (HasUnprotectedFiles)
+            {
+                dest.CheckRequiredSpace(unprotectedBytes);
+            }
+        }
+    }
+
+    // Everything the window shows about an operation run by the session is set here.
+    private void OnOperationChanged(OperationSnapshot snapshot)
+    {
+        OperationSnapshot previous = _shownOperation;
+        _shownOperation = snapshot;
+
+        if (!snapshot.IsActive)
+        {
+            ShowVerificationEnd(snapshot);
+            return;
+        }
+
+        bool isNewStep = !previous.IsActive || snapshot.Kind != previous.Kind;
+        bool isNewState = isNewStep || snapshot.State != previous.State;
+        bool isNewReport = !isNewStep && !ReferenceEquals(snapshot.Progress, previous.Progress);
+
+        if (isNewStep)
+        {
+            ShowVerificationStart();
+        }
+        else if (snapshot.Elapsed != previous.Elapsed)
+        {
+            DurationFormatted = $"{snapshot.Elapsed.TotalSeconds:F1}s";
+        }
+
+        if (isNewReport)
+        {
+            ShowVerificationProgress(snapshot.Progress);
+        }
+
+        if (!isNewStep && !ReferenceEquals(snapshot.Drives, previous.Drives))
+        {
+            ShowDriveReadings(snapshot.Drives);
+        }
+
+        switch (snapshot.State)
+        {
+            case OperationState.Running when previous.State == OperationState.Paused:
+                ShowResumedState();
+                break;
+            case OperationState.Running when isNewReport && !snapshot.Progress.IsPaused:
+                ApplyRunningUiState(snapshot.Progress.Phase);
+                break;
+            case OperationState.Pausing when isNewState:
+                ShowPausingState();
+                break;
+            case OperationState.Paused when isNewState || (isNewReport && snapshot.Progress.IsPaused):
+                ShowPausedState();
+                break;
+            case OperationState.Cancelling when isNewState:
+                ShowCancellingState();
+                break;
+        }
+    }
+
+    private void ShowVerificationStart()
+    {
+        IsRunning = true;
+        IsOperationActive = true;
         IsBatchIndeterminate = true;
         IsPausing = false;
         IsPaused = false;
@@ -1379,14 +1625,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         CanPauseResume = true;
         OperationTitle = "MEDIA VERIFICATION";
         OperationAccentColor = "#38BDF8";
-        DisplayedScanMode = FormatScanMode(SelectedMode);
-        StateBadgeText = "RUNNING";
-        StateBadgeBackground = "#064E3B";
-        StateBadgeForeground = "#10B981";
-        _activeOperationBadges = _verificationBadges;
-        SafetyBadgeText = _activeOperationBadges.RunningText;
-        SafetyBadgeColor = _activeOperationBadges.RunningColor;
-        StatusMessage = "Scanning source and destination directories...";
         PauseResumeButtonText = "⏸ PAUSE";
         PauseResumeButtonBackground = "#D97706";
         BatchProgressPercentage = 0;
@@ -1394,253 +1632,115 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ClearDriveActivity();
         HasCurrentFileProgress = false;
         ThroughputText = "0.0 MB/s";
-        _etaSmoother.Reset();
-        EtaText = _etaSmoother.CurrentEtaText;
+        EtaText = EtaSmoother.DEFAULT_ETA_TEXT;
         FilesCounterText = "0 found";
         CurrentProgressPhase = "Scanning Source Directory...";
         CurrentFileDetailText = "Traversing file tree...";
+        _activeOperationBadges = _verificationBadges;
+        ApplyRunningUiState("Scanning source and destination directories...");
+    }
 
-        StartOperationTokens();
-        _operationStopwatch.Restart();
-        _elapsedTimer.Start();
+    private void ShowVerificationProgress(OperationProgress progress)
+    {
+        CurrentProgressPhase = progress.Phase;
 
-        List<BackupDestination> destinationModels = Destinations
-            .Where(d => d.IsEnabled)
-            .Select(d => d.ToModel())
-            .ToList();
-
-        _logger.Information(
-            "Starting verification for source {SourcePath} with {DestCount} destinations in {Mode} mode",
-            trimmedSource,
-            destinationModels.Count,
-            SelectedMode);
-
-        try
+        if (progress.FilesTotal > 0)
         {
-            Progress<VerificationProgress> progress = new(p =>
-            {
-                CurrentProgressPhase = p.Phase;
-                if (p.IsPaused)
-                {
-                    ApplyPausedUiState();
-                }
-                else
-                {
-                    ApplyRunningUiState(p.Phase);
-                }
+            IsBatchIndeterminate = false;
+            double percentage = progress.BytesTotal > 0
+                ? (progress.BytesDone / (double)progress.BytesTotal) * 100.0
+                : (progress.FilesDone / (double)progress.FilesTotal) * 100.0;
+            BatchProgressPercentage = Math.Min(100.0, percentage);
+            BatchProgressSummaryText = progress.BytesTotal > 0
+                ? $"{BatchProgressPercentage:F0}% ({FormatBytes(progress.BytesDone)} / {FormatBytes(progress.BytesTotal)})"
+                : $"{BatchProgressPercentage:F0}% ({progress.FilesDone} / {progress.FilesTotal})";
+            FilesCounterText = $"{progress.FilesDone} / {progress.FilesTotal}";
+        }
+        else
+        {
+            IsBatchIndeterminate = !progress.IsPaused;
+            BatchProgressPercentage = 0;
+            BatchProgressSummaryText = progress.BytesDone > 0
+                ? $"Scanning: {progress.FilesDone} files ({FormatBytes(progress.BytesDone)})"
+                : $"Scanning: {progress.FilesDone} files";
+            FilesCounterText = $"{progress.FilesDone} found";
+        }
 
-                if (p.TotalFiles > 0)
-                {
-                    IsBatchIndeterminate = false;
-                    double bytePercentage = p.TotalBytes > 0
-                        ? (p.ProcessedBytes / (double)p.TotalBytes) * 100.0
-                        : (p.ProcessedFiles / (double)p.TotalFiles) * 100.0;
-                    BatchProgressPercentage = Math.Min(100.0, bytePercentage);
-                    BatchProgressSummaryText = p.TotalBytes > 0
-                        ? $"{BatchProgressPercentage:F0}% ({FormatBytes(p.ProcessedBytes)} / {FormatBytes(p.TotalBytes)})"
-                        : $"{BatchProgressPercentage:F0}% ({p.ProcessedFiles} / {p.TotalFiles})";
-                    FilesCounterText = $"{p.ProcessedFiles} / {p.TotalFiles}";
-                }
-                else
-                {
-                    IsBatchIndeterminate = !p.IsPaused;
-                    BatchProgressPercentage = 0;
-                    BatchProgressSummaryText = p.ProcessedBytes > 0
-                        ? $"Scanning: {p.ProcessedFiles} files ({FormatBytes(p.ProcessedBytes)})"
-                        : $"Scanning: {p.ProcessedFiles} files";
-                    FilesCounterText = $"{p.ProcessedFiles} found";
-                }
+        if (!string.IsNullOrEmpty(progress.CurrentFile))
+        {
+            CurrentFileDetailText = progress.FilesTotal == 0
+                ? $"Traversing: {progress.CurrentFile}"
+                : progress.CurrentFile;
+        }
 
-                UpdateDriveActivity(p.SourceTelemetry, p.DestinationTelemetries, p.TotalFiles);
+        if (!string.IsNullOrWhiteSpace(progress.MultiDriveSpeedText))
+        {
+            ThroughputText = progress.MultiDriveSpeedText;
+        }
+        else if (progress.MegabytesPerSecond > 0)
+        {
+            ThroughputText = $"{progress.MegabytesPerSecond:F1} MB/s";
+        }
+        else if (progress.FilesPerSecond > 0)
+        {
+            ThroughputText = $"{progress.FilesPerSecond:N0} files/s";
+        }
+        else
+        {
+            ThroughputText = "-- MB/s";
+        }
 
-                if (!string.IsNullOrEmpty(p.CurrentFile))
-                {
-                    CurrentFileDetailText = p.TotalFiles == 0 ? $"Traversing: {p.CurrentFile}" : p.CurrentFile;
-                }
+        EtaText = EtaSmoother.FormatTimeSpan(progress.TimeLeft);
+    }
 
-                if (!string.IsNullOrWhiteSpace(p.MultiDriveThroughputText))
-                {
-                    ThroughputText = p.MultiDriveThroughputText;
-                }
-                else if (p.MegaBytesPerSecond > 0)
-                {
-                    ThroughputText = $"{p.MegaBytesPerSecond:F1} MB/s";
-                }
-                else if (p.ScanRateFilesPerSecond > 0)
-                {
-                    ThroughputText = $"{p.ScanRateFilesPerSecond:N0} files/s";
-                }
-                else
-                {
-                    ThroughputText = "-- MB/s";
-                }
+    private void ShowVerificationEnd(OperationSnapshot snapshot)
+    {
+        // Only a completed run has a verdict, and only while its inputs are unchanged.
+        if (snapshot.State != OperationState.Completed && _lastSummary is not null)
+        {
+            ClearVerificationResults("Verification did not complete");
+        }
 
-                EtaText = _etaSmoother.RegisterSample(p.EstimatedTimeRemaining);
-            });
-
-            bool scanDuplicates = ScanDuplicatesDuringVerification;
-
-            // Offload to background thread pool to ensure UI Dispatcher never blocks during I/O
-            (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) =
-                await Task.Run(() => _verificationEngine.VerifyAsync(
-                    trimmedSource,
-                    destinationModels,
-                    SelectedMode,
-                    SelectedPreset,
-                    progress,
-                    _cts.Token,
-                    _pauseTokenSource.Token,
-                    scanDuplicates: scanDuplicates)).ConfigureAwait(true);
-
-            int connectedBackupCount = scanDuplicates
-                ? await CountConnectedBackupsAsync(destinationModels).ConfigureAwait(true)
-                : 0;
-
-            if (inputsVersion != _verificationInputsVersion)
-            {
-                _logger.Warning(
-                    "Discarding verification results for {SourcePath}: inputs changed during the run",
-                    trimmedSource);
+        switch (snapshot.State)
+        {
+            case OperationState.Completed when _lastSummary is null:
                 SafetyBadgeText = SAFETY_BADGE_INPUTS_CHANGED;
                 SafetyBadgeColor = COLOR_IDLE;
-                StatusMessage = "Inputs changed during verification. Results were discarded; " +
-                    "verify again before formatting.";
-                CurrentProgressPhase = StatusMessage;
-                return;
-            }
-
-            _lastSummary = summary;
-            _lastResults = results;
-            ExportReportCommand.NotifyCanExecuteChanged();
-
-            TotalFiles = summary.TotalFiles;
-            TotalSizeFormatted = $"{(summary.TotalBytes / (1024.0 * 1024.0 * 1024.0)):F2} GB";
-            VerifiedCount = summary.FullyVerifiedFiles;
-            PartialCount = summary.PartiallyVerifiedFiles;
-            MissingCount = summary.MissingFiles;
-            CorruptCount = summary.CorruptFiles;
-            DurationFormatted = $"{summary.Duration.TotalSeconds:F1}s";
-            DisplayedScanMode = FormatScanMode(summary.Mode);
-
-            ApplySafetyVerdict(summary);
-
-            Dictionary<string, string> destNames = new(StringComparer.OrdinalIgnoreCase);
-            foreach (BackupDestinationViewModel dest in Destinations)
-            {
-                if (!string.IsNullOrWhiteSpace(dest.Id) && !string.IsNullOrWhiteSpace(dest.Name))
-                {
-                    destNames[dest.Id] = dest.Name;
-                }
-            }
-
-            List<MediaItemViewModel> newItems = new(results.Count);
-            foreach (VerificationResultItem item in results)
-            {
-                newItems.Add(new MediaItemViewModel(item, destNames));
-            }
-            AllItems.ReplaceAll(newItems);
-
-            if (scanDuplicates)
-            {
-                ApplyDuplicateResult(
-                    summary.DuplicateAnalysis ?? DuplicateAnalysisResult.Empty,
-                    hasSourceMedia: summary.TotalFiles > 0,
-                    connectedBackupCount,
-                    destinationModels.Count);
-
-                if (!HasDuplicateScanResult)
-                {
-                    _lastSummary = summary with { DuplicateAnalysis = null };
-                }
-            }
-
-            HasResults = true;
-            UnprotectedFileCount = summary.MissingFiles + summary.PartiallyVerifiedFiles + summary.CorruptFiles;
-            StatusMessage = $"Verification complete: {FormatStatusCounts(summary)} in {DurationFormatted}.";
-
-            OperationTitle = "VERIFICATION COMPLETE";
-            OperationAccentColor = summary.SafetyStatus switch
-            {
-                OverallSafetyStatus.SafeToFormat => COLOR_SAFE,
-                OverallSafetyStatus.PartiallyBackedUp => COLOR_PARTIAL,
-                OverallSafetyStatus.NoMediaFound => "#64748B",
-                _ => COLOR_UNSAFE
-            };
-            StateBadgeText = "FINISHED";
-            StateBadgeBackground = "#064E3B";
-            StateBadgeForeground = "#10B981";
-            CurrentProgressPhase = StatusMessage;
-            BatchProgressPercentage = 100.0;
-            BatchProgressSummaryText = $"100% ({summary.TotalFiles} / {summary.TotalFiles})";
-
-            ApplyFilter();
-
-            _logger.Information(
-                "Verification completed in {Duration:F1}s: {Verified} verified, {Partial} partial, {Missing} missing, {Corrupt} corrupt, safety status {SafetyStatus}",
-                summary.Duration.TotalSeconds,
-                summary.FullyVerifiedFiles,
-                summary.PartiallyVerifiedFiles,
-                summary.MissingFiles,
-                summary.CorruptFiles,
-                summary.SafetyStatus);
-
-            // Refresh destination capacities and check for potential space exhaustion
-            long unprotectedBytes = results
-                .Where(r => !r.IsFullyVerified)
-                .Sum(r => r.SourceFile.FileLength);
-
-            foreach (BackupDestinationViewModel dest in Destinations)
-            {
-                dest.RefreshCapacity();
-                if (HasUnprotectedFiles)
-                {
-                    dest.CheckRequiredSpace(unprotectedBytes);
-                }
-            }
+                break;
+            case OperationState.Cancelled:
+                SafetyBadgeText = "VERIFICATION CANCELLED";
+                SafetyBadgeColor = "#7F1D1D";
+                StatusMessage = "Verification cancelled by user.";
+                CurrentProgressPhase = "Cancelled.";
+                StateBadgeText = "CANCELLED";
+                StateBadgeBackground = "#7F1D1D";
+                StateBadgeForeground = "#F87171";
+                break;
+            case OperationState.Failed:
+                SafetyBadgeText = "VERIFICATION FAILED";
+                SafetyBadgeColor = "#7F1D1D";
+                StatusMessage = $"Error: {snapshot.Error?.Message}";
+                StateBadgeText = "ERROR";
+                StateBadgeBackground = "#7F1D1D";
+                StateBadgeForeground = "#F87171";
+                break;
         }
-        catch (OperationCanceledException)
-        {
-            _logger.Information("Verification cancelled by user for source {SourcePath}", SourcePath);
-            SafetyBadgeText = "VERIFICATION CANCELLED";
-            SafetyBadgeColor = "#7F1D1D";
-            StatusMessage = "Verification cancelled by user.";
-            CurrentProgressPhase = "Cancelled.";
-            StateBadgeText = "CANCELLED";
-            StateBadgeBackground = "#7F1D1D";
-            StateBadgeForeground = "#F87171";
-        }
-        catch (Exception ex)
-        {
-            _logger.Error(
-                ex,
-                "Verification failed for source {SourcePath} across {DestCount} destinations",
-                SourcePath,
-                Destinations.Count);
-            SafetyBadgeText = "VERIFICATION FAILED";
-            SafetyBadgeColor = "#7F1D1D";
-            StatusMessage = $"Error: {ex.Message}";
-            StateBadgeText = "ERROR";
-            StateBadgeBackground = "#7F1D1D";
-            StateBadgeForeground = "#F87171";
-        }
-        finally
-        {
-            _elapsedTimer.Stop();
-            _operationStopwatch.Stop();
-            DurationFormatted = $"{_operationStopwatch.Elapsed.TotalSeconds:F1}s";
-            _etaSmoother.Reset();
-            EtaText = _etaSmoother.CurrentEtaText;
-            IsRunning = false;
-            IsOperationActive = false;
-            IsBatchIndeterminate = false;
-            IsPausing = false;
-            IsPaused = false;
-            IsCancelling = false;
-            ShowCancelConfirmation = false;
-            CanPauseResume = false;
-            PauseResumeButtonText = "⏸ PAUSE";
-            PauseResumeButtonBackground = "#334155";
-        }
+
+        DurationFormatted = $"{snapshot.Elapsed.TotalSeconds:F1}s";
+        EtaText = EtaSmoother.DEFAULT_ETA_TEXT;
+        IsRunning = false;
+        IsBatchIndeterminate = false;
+        IsPausing = false;
+        IsPaused = false;
+        IsCancelling = false;
+        CanPauseResume = false;
+        PauseResumeButtonText = "⏸ PAUSE";
+        PauseResumeButtonBackground = "#334155";
+
+        // Last but one, because the window closes and other operations can start as soon as this changes. The
+        // question goes after it: closed any earlier, it would look dismissed and the window would stay open.
+        IsOperationActive = false;
+        ShowCancelConfirmation = false;
     }
 
     private static string FormatStatusCounts(VerificationSummary summary)
@@ -2393,6 +2493,25 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
 
             HasDriveActivity = DriveActivities.Count > 0;
+        }
+    }
+
+    private void ShowDriveReadings(IReadOnlyList<DriveReading> readings)
+    {
+        if (readings.Count == 0)
+        {
+            ClearDriveActivity();
+            return;
+        }
+
+        lock (_driveActivitiesLock)
+        {
+            foreach (DriveReading reading in readings)
+            {
+                GetOrAddDriveActivity(reading.Id, reading.Name).Update(reading);
+            }
+
+            HasDriveActivity = true;
         }
     }
 
