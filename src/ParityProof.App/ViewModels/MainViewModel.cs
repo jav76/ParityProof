@@ -70,7 +70,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IMediaCopier _mediaCopier;
     private readonly IDriveDetector _driveDetector;
     private readonly SqliteIndexCache _indexCache;
-    private readonly IDuplicateAnalyzer _duplicateAnalyzer;
+    private readonly DuplicateScan _duplicateScan;
     private readonly Stopwatch _operationStopwatch = new();
     private readonly DispatcherTimer _elapsedTimer;
     private readonly object _driveActivitiesLock = new();
@@ -741,7 +741,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         : this()
     {
         _verificationEngine = verificationEngine;
-        _duplicateAnalyzer = duplicateAnalyzer;
+        _duplicateScan = new DuplicateScan(duplicateAnalyzer);
         _mediaCopier = mediaCopier;
     }
 
@@ -753,7 +753,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         : this(indexCache, driveDetector)
     {
         _verificationEngine = verificationEngine;
-        _duplicateAnalyzer = duplicateAnalyzer;
+        _duplicateScan = new DuplicateScan(duplicateAnalyzer);
     }
 
     private MainViewModel(SqliteIndexCache indexCache, IDriveDetector driveDetector)
@@ -761,8 +761,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _selectedPreset = FilterPresets[0];
 
         _indexCache = indexCache;
-        _duplicateAnalyzer = new DuplicateAnalyzer(_indexCache);
-        _verificationEngine = new MultiDestinationVerifier(_indexCache, _duplicateAnalyzer);
+        DuplicateAnalyzer duplicateAnalyzer = new(_indexCache);
+        _duplicateScan = new DuplicateScan(duplicateAnalyzer);
+        _verificationEngine = new MultiDestinationVerifier(_indexCache, duplicateAnalyzer);
         _mediaCopier = new MediaCopier();
 
         Destinations.CollectionChanged += OnDestinationsCollectionChanged;
@@ -911,9 +912,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         };
     }
 
-    // The scanner returns an empty list for a missing folder, so an unplugged backup looks like a clean one.
     private static Task<int> CountConnectedBackupsAsync(IReadOnlyList<BackupDestination> destinations) =>
-        Task.Run(() => destinations.Count(destination => Directory.Exists(destination.RootPath)));
+        Task.Run(() => DuplicateScan.CountConnectedBackups(destinations));
 
     private static string CanonicalizePath(string path) =>
         Path.GetFullPath(path.Trim()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -1844,62 +1844,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 EtaText = _etaSmoother.RegisterSample(p.EstimatedTimeRemaining);
             });
 
-            DuplicateAnalysisResult? analysis = await Task.Run(async () =>
-            {
-                _cts.Token.ThrowIfCancellationRequested();
-                IReadOnlyList<MediaFile> sourceFiles = await FastDirectoryScanner.ScanDirectoryAsync(
-                    trimmedSource,
-                    SelectedPreset,
-                    phaseName: "Scanning Source Directory...",
-                    referenceTotalFiles: 0,
-                    referenceTotalBytes: 0,
-                    progress: progress,
-                    cancellationToken: _cts.Token,
-                    pauseToken: _pauseTokenSource.Token).ConfigureAwait(false);
-
-                if (sourceFiles.Count == 0)
-                {
-                    return null;
-                }
-
-                Task<(string Id, IReadOnlyList<MediaFile> Files)>[] destScanTasks = destinationModels
-                    .Select(async dest =>
-                    {
-                        IReadOnlyList<MediaFile> files = await FastDirectoryScanner.ScanDirectoryAsync(
-                            dest.RootPath,
-                            SelectedPreset,
-                            phaseName: $"Indexing: {dest.Name}",
-                            referenceTotalFiles: 0,
-                            referenceTotalBytes: 0,
-                            progress: progress,
-                            cancellationToken: _cts.Token,
-                            pauseToken: _pauseTokenSource.Token,
-                            destinationId: dest.Id,
-                            destinationName: dest.Name).ConfigureAwait(false);
-                        return (dest.Id, files);
-                    })
-                    .ToArray();
-
-                (string Id, IReadOnlyList<MediaFile> Files)[] scannedResults =
-                    await Task.WhenAll(destScanTasks).ConfigureAwait(false);
-
-                Dictionary<string, IReadOnlyList<MediaFile>> destinationFiles = new();
-                foreach ((string destId, IReadOnlyList<MediaFile> files) in scannedResults)
-                {
-                    destinationFiles[destId] = files;
-                }
-
-                return await _duplicateAnalyzer.AnalyzeDuplicatesAsync(
-                    sourceFiles,
-                    destinationModels,
-                    destinationFiles,
-                    SelectedMode,
-                    progress,
-                    _cts.Token,
-                    _pauseTokenSource.Token).ConfigureAwait(false);
-            }).ConfigureAwait(true);
-
-            int connectedBackupCount = await CountConnectedBackupsAsync(destinationModels).ConfigureAwait(true);
+            DuplicateScanResult scan = await Task.Run(() => _duplicateScan.RunAsync(
+                trimmedSource,
+                destinationModels,
+                SelectedMode,
+                SelectedPreset,
+                progress,
+                _cts.Token,
+                _pauseTokenSource.Token)).ConfigureAwait(true);
 
             if (inputsVersion != _verificationInputsVersion)
             {
@@ -1912,8 +1864,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            DuplicateAnalysisResult result = analysis ?? DuplicateAnalysisResult.Empty;
-            ApplyDuplicateResult(result, analysis is not null, connectedBackupCount, destinationModels.Count);
+            DuplicateAnalysisResult result = scan.Analysis;
+            ApplyDuplicateResult(result, scan.HasSourceMedia, scan.CheckedBackupCount, destinationModels.Count);
             DisplayedScanMode = FormatScanMode(SelectedMode);
 
             ActiveTab = "Duplicates";
