@@ -126,6 +126,9 @@ public sealed class MainViewModelDriveActivityTests
             using VerdictTestHarness harness = new();
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
+
+            // Reports are posted to the UI thread, so a short run can return before its last ones are applied.
+            await Task.Yield();
             Assert.NotEmpty(vm.DriveActivities);
 
             harness.DuplicateAudit.Gate.Close();

@@ -123,6 +123,12 @@ For build automation and versioning details, refer to [docs/VERSIONING_AND_RELEA
 
 ---
 
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and add window tests.
+
+---
+
 ## License
 
 ParityProof is open source under the [MIT License](LICENSE).

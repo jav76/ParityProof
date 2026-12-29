@@ -1,0 +1,196 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Microsoft.Data.Sqlite;
+using ParityProof.App.ViewModels;
+using ParityProof.App.Views;
+using ParityProof.Core.Interfaces;
+using ParityProof.Core.Models;
+using ParityProof.Engine.Cache;
+using ParityProof.Engine.Matching;
+using Xunit;
+
+namespace ParityProof.App.Tests;
+
+/// <summary>
+/// The real main window and view model, with a scripted engine, a temporary cache and no drive detection.
+/// </summary>
+internal sealed class MainWindowHarness : IDisposable
+{
+    private readonly string _rootDir;
+
+    public MainWindowHarness(double width, double height, int backupCount)
+    {
+        _rootDir = Path.Combine(Path.GetTempPath(), "ParityProof_Window_" + Guid.NewGuid().ToString("N"));
+        ViewModel = new MainViewModel(
+            Engine,
+            new DuplicateAnalyzer(),
+            new SqliteIndexCache(CreatePath("cache_index.db")),
+            new NoDriveDetector())
+        {
+            SourcePath = CreateDirectory("EOS_DIGITAL")
+        };
+        for (int i = 1; i <= backupCount; i++)
+        {
+            ViewModel.AddDestination(CreateDirectory($"Backup {i}"));
+        }
+
+        Window = new MainWindow { DataContext = ViewModel, Width = width, Height = height };
+        Window.Show();
+        Settle();
+    }
+
+    public ScriptedVerificationEngine Engine { get; } = new();
+
+    public MainViewModel ViewModel { get; }
+
+    public MainWindow Window { get; }
+
+    public async Task VerifyAsync()
+    {
+        await ViewModel.VerifyCommand.ExecuteAsync(null);
+        Settle();
+    }
+
+    /// <summary>
+    /// Starts a verification that stays in progress. Disposing the harness cancels it.
+    /// </summary>
+    public async Task StartVerifyingAsync()
+    {
+        Engine.KeepRunning = true;
+        _ = ViewModel.VerifyCommand.ExecuteAsync(null);
+        while (!ViewModel.HasDriveActivity)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        Settle();
+    }
+
+    public void Settle()
+    {
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    /// <summary>
+    /// Finds a control by the start of its accessible name, so tests keep working when the look changes.
+    /// </summary>
+    public T Find<T>(string accessibleNamePrefix)
+        where T : Control =>
+        Window.GetVisualDescendants().OfType<T>().Single(control =>
+            AutomationProperties.GetName(control)?.StartsWith(accessibleNamePrefix, StringComparison.Ordinal) == true);
+
+    public void DoubleClick(Visual visual)
+    {
+        // Near the left edge, because opening the inspector covers the right side of the list.
+        Rect bounds = BoundsInWindow(visual);
+        DoubleClick(new Point(bounds.Left + Math.Min(80, bounds.Width / 2), bounds.Center.Y));
+    }
+
+    public void DoubleClick(Point position)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            Window.MouseDown(position, MouseButton.Left);
+            Window.MouseUp(position, MouseButton.Left);
+            Settle();
+        }
+    }
+
+    public Rect BoundsInWindow(Visual visual) =>
+        new Rect(visual.Bounds.Size).TransformToAABB(visual.TransformToVisual(Window)!.Value);
+
+    /// <summary>
+    /// Fails unless the whole control is shown: not hidden, not empty, and not cut off by the window or by any
+    /// container that clips or scrolls.
+    /// </summary>
+    public void AssertFullyVisible(Control control)
+    {
+        string name = AutomationProperties.GetName(control) ?? control.GetType().Name;
+        Assert.True(control.IsEffectivelyVisible, $"{name} is hidden");
+        Rect bounds = BoundsInWindow(control);
+        Assert.True(bounds.Width > 0 && bounds.Height > 0, $"{name} has no size: {bounds}");
+
+        // Layout rounds edges to whole pixels before text scaling enlarges them.
+        double tolerance = ViewModel.TextScale;
+        foreach (Visual container in ClippingContainers(control))
+        {
+            Rect visibleArea = BoundsInWindow(container).Inflate(tolerance);
+            Assert.True(visibleArea.Contains(bounds), $"{name} at {bounds} is cut off by {container.GetType().Name} at {visibleArea}");
+        }
+    }
+
+    /// <summary>
+    /// The height that is left of a control after its clipping containers have cut it off.
+    /// </summary>
+    public double VisibleHeight(Control control) =>
+        ClippingContainers(control)
+            .Aggregate(BoundsInWindow(control), (visible, container) => visible.Intersect(BoundsInWindow(container)))
+            .Height;
+
+    public void SaveScreenshot(string path)
+    {
+        Settle();
+        using WriteableBitmap? frame = Window.CaptureRenderedFrame();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        frame?.Save(path, new PngBitmapEncoderOptions());
+    }
+
+    public void Dispose()
+    {
+        if (ViewModel.IsOperationActive)
+        {
+            ViewModel.ConfirmCancelCommand.Execute(null);
+        }
+
+        while (ViewModel.IsOperationActive)
+        {
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Window.Close();
+        ViewModel.Dispose();
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_rootDir, recursive: true);
+    }
+
+    private IEnumerable<Visual> ClippingContainers(Control control) =>
+        control.GetVisualAncestors().Where(ancestor => ancestor.ClipToBounds || ancestor == Window);
+
+    private string CreateDirectory(string name) => Directory.CreateDirectory(Path.Combine(_rootDir, name)).FullName;
+
+    private string CreatePath(string fileName) => Path.Combine(Directory.CreateDirectory(_rootDir).FullName, fileName);
+
+    private sealed class NoDriveDetector : IDriveDetector
+    {
+        public event EventHandler<DriveNotificationEventArgs>? DriveChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public void Start()
+        {
+        }
+
+        public void Stop()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}

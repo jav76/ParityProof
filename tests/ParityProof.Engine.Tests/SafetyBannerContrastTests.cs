@@ -59,14 +59,25 @@ public sealed class SafetyBannerContrastTests
             await vm.VerifyCommand.ExecuteAsync(null);
 
             harness.WritePhoto(harness.CardDir, "IMG_0001.JPG");
-            await PauseThenCancelAsync(vm, vm.VerifyCommand.ExecuteAsync);
+            await PauseThenCancelAsync(
+                vm,
+                "VERIFICATION",
+                () => Task.CompletedTask,
+                () => vm.VerifyCommand.ExecuteAsync(null));
             await FailAsync(harness.Engine.Gate, vm.VerifyCommand.ExecuteAsync);
-            await PauseThenCancelAsync(vm, vm.ScanDuplicatesCommand.ExecuteAsync);
+            await PauseThenCancelAsync(
+                vm,
+                "DUPLICATE AUDIT",
+                () => Task.CompletedTask,
+                () => vm.ScanDuplicatesCommand.ExecuteAsync(null));
             await FailAsync(harness.DuplicateAudit.Gate, vm.ScanDuplicatesCommand.ExecuteAsync);
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            await vm.VerifyCommand.ExecuteAsync(null);
-            await PauseThenCancelAsync(vm, vm.CopyMissingCommand.ExecuteAsync);
+            await PauseThenCancelAsync(
+                vm,
+                "BACKUP COPY",
+                harness.VerifyCardWithNewPhotoAsync,
+                () => vm.CopyMissingCommand.ExecuteAsync(null));
             await vm.VerifyCommand.ExecuteAsync(null);
             await vm.CopyMissingCommand.ExecuteAsync(null);
             vm.AddDestination(harness.CreateDirectory("nas"));
@@ -94,22 +105,23 @@ public sealed class SafetyBannerContrastTests
         };
     }
 
-    private static async Task PauseThenCancelAsync(MainViewModel vm, Func<object?, Task> start)
+    private static async Task PauseThenCancelAsync(
+        MainViewModel vm,
+        string operation,
+        Func<Task> prepareAsync,
+        Func<Task> startAsync)
     {
-        TaskCompletionSource paused = new();
-        vm.PropertyChanged += (_, _) =>
+        // Cancelling resumes the operation first, so a short one can still finish instead of being cancelled.
+        for (int attempt = 0; attempt < OperationPauser.MAX_ATTEMPTS; attempt++)
         {
-            if (vm.IsPaused)
+            Task run = await OperationPauser.StartAndPauseAsync(vm, $"{operation} PAUSED", prepareAsync, startAsync);
+            vm.ConfirmCancelCommand.Execute(null);
+            await run;
+            if (vm.SafetyBadgeText == $"{operation} CANCELLED")
             {
-                paused.TrySetResult();
+                return;
             }
-        };
-
-        Task run = start(null);
-        vm.RequestPauseResumeCommand.Execute(null);
-        await paused.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        vm.ConfirmCancelCommand.Execute(null);
-        await run;
+        }
     }
 
     private static async Task FailAsync(OperationGate gate, Func<object?, Task> start)

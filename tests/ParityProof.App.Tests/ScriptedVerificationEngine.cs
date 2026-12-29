@@ -1,0 +1,125 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using ParityProof.Core.Enums;
+using ParityProof.Core.Interfaces;
+using ParityProof.Core.Models;
+using ParityProof.Core.Threading;
+
+namespace ParityProof.App.Tests;
+
+/// <summary>
+/// Finishes at once with the given files, or reports progress and keeps running until it is cancelled.
+/// </summary>
+internal sealed class ScriptedVerificationEngine : IVerificationEngine
+{
+    private const long FILE_LENGTH = 47_000_000;
+    private const long BYTES_PER_GIGABYTE = 1_000_000_000;
+
+    public bool KeepRunning { get; set; }
+
+    /// <summary>
+    /// One file per entry, with that status on every backup.
+    /// </summary>
+    public IReadOnlyList<MediaStatus> Files { get; set; } = Array.Empty<MediaStatus>();
+
+    public async Task<(VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results)> VerifyAsync(
+        string sourcePath,
+        IReadOnlyList<BackupDestination> destinations,
+        VerificationMode mode,
+        FilterPreset filterPreset,
+        IProgress<VerificationProgress>? progress = null,
+        CancellationToken cancellationToken = default,
+        PauseToken pauseToken = default,
+        bool scanDuplicates = false)
+    {
+        if (KeepRunning)
+        {
+            progress?.Report(CreateRunningReport(sourcePath, destinations));
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+        }
+
+        List<VerificationResultItem> results = Files
+            .Select((status, index) => CreateResult(sourcePath, destinations, status, index))
+            .ToList();
+        int verified = results.Count(item => item.OverallStatus == FileOverallStatus.Verified);
+        int missing = results.Count(item => item.OverallStatus == FileOverallStatus.Missing);
+        int corrupt = results.Count(item => item.OverallStatus == FileOverallStatus.Corrupt);
+
+        VerificationSummary summary = new(
+            TimestampUtc: DateTime.UtcNow,
+            SourcePath: sourcePath,
+            Mode: mode,
+            TotalFiles: results.Count,
+            TotalBytes: results.Count * FILE_LENGTH,
+            FullyVerifiedFiles: verified,
+            PartiallyVerifiedFiles: 0,
+            MissingFiles: missing,
+            CorruptFiles: corrupt,
+            SafetyStatus: verified == results.Count ? OverallSafetyStatus.SafeToFormat : OverallSafetyStatus.UnsafeToFormat,
+            Duration: TimeSpan.FromSeconds(41));
+        return (summary, results);
+    }
+
+    private static VerificationResultItem CreateResult(
+        string sourcePath,
+        IReadOnlyList<BackupDestination> destinations,
+        MediaStatus status,
+        int index)
+    {
+        string relativePath = $"DCIM/100EOSR5/IMG_{index + 1:0000}.CR3";
+        MediaFile file = new(
+            relativePath,
+            Path.Combine(sourcePath, relativePath),
+            FILE_LENGTH,
+            new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc),
+            MediaCategory.PhotoRaw);
+        Dictionary<string, FileMatchStatus> statuses = destinations.ToDictionary(
+            destination => destination.Id,
+            destination => new FileMatchStatus(destination.Id, destination.RootPath, status));
+        return new VerificationResultItem(file, statuses);
+    }
+
+    private static VerificationProgress CreateRunningReport(
+        string sourcePath,
+        IReadOnlyList<BackupDestination> destinations) => new(
+        CurrentFile: "DCIM/100EOSR5/IMG_0412.CR3",
+        ProcessedFiles: 412,
+        TotalFiles: 1169,
+        ProcessedBytes: 19 * BYTES_PER_GIGABYTE,
+        TotalBytes: 57 * BYTES_PER_GIGABYTE,
+        Phase: "Verifying: DCIM/100EOSR5/IMG_0412.CR3",
+        MegaBytesPerSecond: 412.6,
+        EstimatedTimeRemaining: TimeSpan.FromSeconds(94),
+        SourceTelemetry: new SourceTelemetryInfo(
+            Path: sourcePath,
+            ScanStatus: "COMPLETE",
+            ScanFilesCount: 1169,
+            ScanBytesCount: 57 * BYTES_PER_GIGABYTE,
+            ScanSpeed: 0,
+            IndexStatus: "INDEXED",
+            HashStatus: "HASHING",
+            Percentage: 33,
+            ProcessedBytes: 19 * BYTES_PER_GIGABYTE,
+            TotalBytes: 57 * BYTES_PER_GIGABYTE,
+            SpeedMbPerSec: 206.3),
+        DestinationTelemetries: destinations.Select(destination => new DestinationTelemetryInfo(
+            DestinationId: destination.Id,
+            DestinationName: destination.Name,
+            RootPath: destination.RootPath,
+            ScanStatus: "COMPLETE",
+            ScanFilesCount: 1169,
+            ScanBytesCount: 57 * BYTES_PER_GIGABYTE,
+            ScanSpeed: 0,
+            IndexStatus: "INDEXED",
+            VerifyStatus: "VERIFYING",
+            Percentage: 33,
+            VerifiedFiles: 412,
+            TotalFiles: 1169,
+            BytesRead: 19 * BYTES_PER_GIGABYTE,
+            SpeedMbPerSec: 181.7,
+            StatusText: string.Empty)).ToList());
+}
