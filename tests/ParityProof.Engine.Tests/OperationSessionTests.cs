@@ -116,6 +116,51 @@ public sealed class OperationSessionTests
     }
 
     [Fact]
+    public void Cancel_ReachesTheEngineEvenIfAHandlerThrows()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            HeldStep held = new();
+            Task<OperationOutcome> run = RunStepAsync(held.RunAsync);
+            OperationStep step = await held.Started.WaitAsync(_timeout);
+            await PauseAsync(step);
+            IOException handlerFailure = new();
+            _session.Changed += snapshot =>
+            {
+                if (snapshot.State == OperationState.Cancelling)
+                {
+                    throw handlerFailure;
+                }
+            };
+
+            Assert.Same(handlerFailure, Assert.Throws<IOException>(_session.Cancel));
+
+            Assert.True(step.CancellationToken.IsCancellationRequested);
+            Assert.False(step.PauseToken.IsPaused);
+            held.Finish(1);
+            Assert.Equal(OperationOutcome.Cancelled, await run.WaitAsync(_timeout));
+        });
+    }
+
+    [Fact]
+    public void Cancel_Twice_IsPublishedOnce()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            HeldStep held = new();
+            Task<OperationOutcome> run = RunStepAsync(held.RunAsync);
+            await held.Started.WaitAsync(_timeout);
+
+            _session.Cancel();
+            _session.Cancel();
+            held.Finish(1);
+
+            Assert.Equal(OperationOutcome.Cancelled, await run.WaitAsync(_timeout));
+            AssertStates(OperationState.Running, OperationState.Cancelling, OperationState.Cancelled);
+        });
+    }
+
+    [Fact]
     public void Cancel_BetweenSteps_StartsNoFurtherStep()
     {
         UiThreadSimulator.Run(async () =>
@@ -244,6 +289,32 @@ public sealed class OperationSessionTests
 
             held.Finish(1);
             Assert.Equal(OperationOutcome.Completed, await run.WaitAsync(_timeout));
+        });
+    }
+
+    [Fact]
+    public void Pause_RequestedWhileResuming_ReachesTheEngine()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            HeldStep held = new();
+            Task<OperationOutcome> run = RunStepAsync(held.RunAsync);
+            OperationStep step = await held.Started.WaitAsync(_timeout);
+            await PauseAsync(step);
+            _session.Changed += snapshot =>
+            {
+                if (snapshot.State == OperationState.Running)
+                {
+                    _session.TogglePause();
+                }
+            };
+
+            _session.TogglePause();
+
+            Assert.Equal(OperationState.Pausing, State);
+            Assert.True(step.PauseToken.IsPaused);
+            held.Finish(1);
+            await run.WaitAsync(_timeout);
         });
     }
 
@@ -404,6 +475,63 @@ public sealed class OperationSessionTests
     }
 
     [Fact]
+    public void NextRun_CanStartFromTheFinalEvent()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            Task<OperationOutcome>? next = null;
+            _session.Changed += snapshot =>
+            {
+                if (snapshot.State == OperationState.Completed && next is null)
+                {
+                    next = RunStepAsync(_ => Task.FromResult(2));
+                }
+            };
+
+            await RunStepAsync(_ => Task.FromResult(1)).WaitAsync(_timeout);
+
+            Assert.NotNull(next);
+            Assert.Equal(OperationOutcome.Completed, await next.WaitAsync(_timeout));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WorkThatLeavesItsStepBehind_FailsOnceTheEngineHasStopped(bool throws)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            HeldStep held = new();
+            IOException failure = new();
+            Task<int>? abandoned = null;
+            Task<OperationOutcome> run = _session.RunAsync(context =>
+            {
+                abandoned = context.StepAsync(OperationKind.Verification, held.RunAsync);
+                return throws ? throw failure : Task.CompletedTask;
+            });
+            OperationStep step = await held.Started.WaitAsync(_timeout);
+
+            Assert.Equal(OperationState.Cancelling, State);
+            Assert.True(step.CancellationToken.IsCancellationRequested);
+            Assert.Equal(OperationOutcome.NotStarted, await RunStepAsync(_ => Task.FromResult(1)).WaitAsync(_timeout));
+
+            held.Finish(1);
+            Assert.Equal(OperationOutcome.Failed, await run.WaitAsync(_timeout));
+            Assert.Equal(OperationState.Failed, State);
+            Assert.True(abandoned!.IsCanceled);
+            if (throws)
+            {
+                Assert.Same(failure, _session.Current.Error);
+            }
+            else
+            {
+                Assert.IsType<InvalidOperationException>(_session.Current.Error);
+            }
+        });
+    }
+
+    [Fact]
     public void WorkWithoutAStep_PublishesNothing()
     {
         UiThreadSimulator.Run(async () =>
@@ -436,6 +564,23 @@ public sealed class OperationSessionTests
             _session.Cancel();
 
             Assert.Same(finished, _session.Current);
+        });
+    }
+
+    [Fact]
+    public void PauseAndCancel_BeforeTheFirstStep_DoNothing()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            OperationOutcome outcome = await _session.RunAsync(async context =>
+            {
+                _session.TogglePause();
+                _session.Cancel();
+                await context.StepAsync(OperationKind.Verification, _ => Task.FromResult(1));
+            }).WaitAsync(_timeout);
+
+            Assert.Equal(OperationOutcome.Completed, outcome);
+            AssertStates(OperationState.Running, OperationState.Completed);
         });
     }
 
@@ -494,12 +639,15 @@ public sealed class OperationSessionTests
             Assert.NotEmpty(_session.Current.Drives);
 
             copy.Finish(1);
-            await verification.Started.WaitAsync(_timeout);
+            OperationStep verificationStep = await verification.Started.WaitAsync(_timeout);
 
             Assert.All(_published, snapshot => Assert.True(snapshot.IsActive));
             Assert.Equal(string.Empty, _session.Current.Progress.Phase);
             Assert.Empty(_session.Current.Drives);
             Assert.Equal(TimeSpan.Zero, _session.Current.Elapsed);
+
+            await ReportAsync(verificationStep, new OperationProgress("verifying", Drives: [Drive("nas", 40)]));
+            Assert.Equal([Drive("nas", 40)], _session.Current.Drives);
 
             verification.Finish(1);
             Assert.Equal(OperationOutcome.Completed, await run.WaitAsync(_timeout));
@@ -521,7 +669,9 @@ public sealed class OperationSessionTests
             await ReportAsync(step, "paused", isPaused: true);
             _time.Advance(TimeSpan.FromSeconds(10));
             _session.TogglePause();
-            _time.Advance(TimeSpan.FromSeconds(3));
+            await AdvanceAsync(milliseconds: 2800);
+            Assert.Equal(TimeSpan.FromSeconds(5), _session.Current.Elapsed);
+            _time.Advance(TimeSpan.FromSeconds(0.2));
             held.Finish(1);
             await run.WaitAsync(_timeout);
 
@@ -562,6 +712,33 @@ public sealed class OperationSessionTests
 
             Assert.Same(finished, _session.Current);
             Assert.Equal(0, _time.ActiveTimerCount);
+        });
+    }
+
+    // The real timer fires on a pool thread, so this one does too.
+    [Fact]
+    public void Elapsed_IsRefreshedOnTheUiThreadAlsoWhileCancelling()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            int uiThread = Environment.CurrentManagedThreadId;
+            List<int> publishingThreads = new();
+            _session.Changed += _ => publishingThreads.Add(Environment.CurrentManagedThreadId);
+            HeldStep held = new();
+            Task<OperationOutcome> run = RunStepAsync(held.RunAsync);
+            await held.Started.WaitAsync(_timeout);
+
+            await Task.Run(() => _time.Advance(TimeSpan.FromMilliseconds(500)));
+            Assert.Equal(TimeSpan.FromMilliseconds(500), _session.Current.Elapsed);
+
+            _session.Cancel();
+            await Task.Run(() => _time.Advance(TimeSpan.FromMilliseconds(500)));
+            Assert.Equal(TimeSpan.FromMilliseconds(1000), _session.Current.Elapsed);
+            Assert.Equal(OperationState.Cancelling, State);
+
+            held.Finish(1);
+            await run.WaitAsync(_timeout);
+            Assert.All(publishingThreads, thread => Assert.Equal(uiThread, thread));
         });
     }
 

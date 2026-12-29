@@ -24,6 +24,7 @@ public sealed class OperationRun
     private readonly OrderedDictionary<string, DriveReading> _drives = new();
 
     private OperationStep? _activeStep;
+    private Task _lastStepTask = Task.CompletedTask;
     private EtaSmoother _etaSmoother = new();
     private TimeSpan _elapsedBeforePause;
     private long? _clockStart;
@@ -38,6 +39,8 @@ public sealed class OperationRun
 
     internal bool HasStarted { get; private set; }
 
+    internal bool HasActiveStep => _activeStep is not null;
+
     internal bool IsCancelRequested => _cancellation.IsCancellationRequested;
 
     private TimeSpan Elapsed => _elapsedBeforePause +
@@ -47,13 +50,20 @@ public sealed class OperationRun
     /// Runs engine work in the background and returns its result on the UI thread. Throws instead of returning
     /// once a cancel was requested, even if the work finished.
     /// </summary>
-    public async Task<T> StepAsync<T>(OperationKind kind, Func<OperationStep, Task<T>> work)
+    public Task<T> StepAsync<T>(OperationKind kind, Func<OperationStep, Task<T>> work)
     {
         if (_hasEnded || _activeStep is not null)
         {
             throw new InvalidOperationException("A step can only start inside its run, after the previous step.");
         }
 
+        Task<T> stepTask = RunStepAsync(kind, work);
+        _lastStepTask = stepTask;
+        return stepTask;
+    }
+
+    private async Task<T> RunStepAsync<T>(OperationKind kind, Func<OperationStep, Task<T>> work)
+    {
         _cancellation.Token.ThrowIfCancellationRequested();
 
         OperationStep step = new(this, _cancellation.Token, _pause.Token);
@@ -104,9 +114,10 @@ public sealed class OperationRun
         }
         else if (current.State == OperationState.Paused)
         {
+            // Resume first: a handler may pause again, and resuming after that would undo it.
             StartClock();
-            _session.Publish(current with { State = OperationState.Running });
             _pause.Resume();
+            _session.Publish(current with { State = OperationState.Running });
         }
     }
 
@@ -115,9 +126,29 @@ public sealed class OperationRun
         OperationSnapshot current = _session.Current;
         if (current.IsActive && current.State != OperationState.Cancelling)
         {
-            _session.Publish(current with { State = OperationState.Cancelling });
-            _pause.Resume();
-            _cancellation.Cancel();
+            // A confirmed cancel has to reach the engine even if a handler throws.
+            try
+            {
+                _session.Publish(current with { State = OperationState.Cancelling });
+            }
+            finally
+            {
+                _pause.Resume();
+                _cancellation.Cancel();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Stops a step that the work left behind, so that no engine keeps running after its run.
+    /// </summary>
+    internal async Task StopActiveStepAsync()
+    {
+        if (HasActiveStep)
+        {
+            Cancel();
+            await _lastStepTask.ConfigureAwait(
+                ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 

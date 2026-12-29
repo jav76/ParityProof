@@ -22,6 +22,9 @@ public sealed class OperationSession
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    /// <remarks>
+    /// A handler that pauses or cancels causes a nested event, which later handlers receive before the current one.
+    /// </remarks>
     public event Action<OperationSnapshot>? Changed;
 
     public OperationSnapshot Current { get; private set; } = OperationSnapshot.Idle;
@@ -48,6 +51,11 @@ public sealed class OperationSession
         try
         {
             await work(run).ConfigureAwait(true);
+            if (run.HasActiveStep)
+            {
+                throw new InvalidOperationException("The work returned without waiting for its step.");
+            }
+
             outcome = (run.HasStarted, run.IsCancelRequested) switch
             {
                 (false, _) => OperationOutcome.NotStarted,
@@ -65,6 +73,7 @@ public sealed class OperationSession
             error = ex;
         }
 
+        await run.StopActiveStepAsync().ConfigureAwait(true);
         _run = null;
         TimeSpan elapsed = run.End();
         if (outcome != OperationOutcome.NotStarted)
