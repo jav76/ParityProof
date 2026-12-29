@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -69,6 +70,62 @@ internal static class UiThreadSimulator
                 callback(state);
             }
         }
+    }
+}
+
+internal static class OperationPauser
+{
+    public const int MAX_ATTEMPTS = 20;
+
+    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Starts an operation, pauses it, and returns its still-running task.
+    /// </summary>
+    /// <remarks>
+    /// Operations on a few small files can finish before the pause request reaches them, and a finished copy goes
+    /// straight on to verification, which is then paused instead. Both are correct, so the operation is tried again.
+    /// One that neither pauses nor finishes is stuck, and times out. <paramref name="prepareAsync"/> runs before
+    /// every attempt.
+    /// </remarks>
+    public static async Task<Task> StartAndPauseAsync(
+        MainViewModel vm,
+        string pausedBadgeText,
+        Func<Task> prepareAsync,
+        Func<Task> startAsync)
+    {
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++)
+        {
+            await prepareAsync();
+
+            TaskCompletionSource paused = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
+            {
+                if (vm.IsPaused)
+                {
+                    paused.TrySetResult();
+                }
+            }
+
+            vm.PropertyChanged += OnPropertyChanged;
+            Task run = startAsync();
+            vm.RequestPauseResumeCommand.Execute(null);
+            await Task.WhenAny(paused.Task, run).WaitAsync(_timeout);
+            vm.PropertyChanged -= OnPropertyChanged;
+
+            if (vm.IsPaused && vm.SafetyBadgeText == pausedBadgeText)
+            {
+                return run;
+            }
+
+            if (!run.IsCompleted)
+            {
+                vm.ConfirmCancelCommand.Execute(null);
+                await run.WaitAsync(_timeout);
+            }
+        }
+
+        throw new InvalidOperationException($"'{pausedBadgeText}' was not reached in {MAX_ATTEMPTS} attempts.");
     }
 }
 
@@ -268,6 +325,15 @@ internal sealed class VerdictTestHarness : IDisposable
         Assert.Equal(COLOR_SAFE, ViewModel.SafetyBadgeColor);
         Assert.True(ViewModel.HasResults);
         Assert.True(ViewModel.ExportReportCommand.CanExecute("html"));
+    }
+
+    /// <summary>
+    /// Adds a photo that no backup has yet and verifies, so there is always something to copy.
+    /// </summary>
+    public async Task VerifyCardWithNewPhotoAsync()
+    {
+        WritePhoto(CardDir, $"{Guid.NewGuid():N}.JPG");
+        await ViewModel.VerifyCommand.ExecuteAsync(null);
     }
 
     public void AssertVerdictCleared()

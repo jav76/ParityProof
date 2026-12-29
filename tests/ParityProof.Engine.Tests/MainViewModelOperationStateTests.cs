@@ -219,27 +219,23 @@ public sealed class MainViewModelOperationStateTests
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            Task run;
-            switch (operation)
+            StageCardWithMissingPhotos(harness);
+            IAsyncRelayCommand command = operation switch
             {
-                case "verify":
-                    StageCardWithMissingPhotos(harness);
-                    run = vm.VerifyCommand.ExecuteAsync(null);
-                    break;
-                case "duplicate-audit":
-                    StageCardWithMissingPhotos(harness);
-                    run = vm.ScanDuplicatesCommand.ExecuteAsync(null);
-                    break;
-                case "copy":
-                    await VerifyCardWithMissingPhotosAsync(harness);
-                    run = vm.CopyMissingCommand.ExecuteAsync(null);
-                    break;
-                default:
-                    throw new ArgumentOutOfRangeException(nameof(operation), operation, "Unknown operation");
-            }
+                "verify" => vm.VerifyCommand,
+                "duplicate-audit" => vm.ScanDuplicatesCommand,
+                "copy" => vm.CopyMissingCommand,
+                _ => throw new ArgumentOutOfRangeException(nameof(operation), operation, "Unknown operation")
+            };
+            Func<Task> prepareAsync = operation == "copy"
+                ? harness.VerifyCardWithNewPhotoAsync
+                : () => Task.CompletedTask;
 
-            vm.RequestPauseResumeCommand.Execute(null);
-            await WaitUntilAsync(() => vm.IsPaused);
+            Task run = await OperationPauser.StartAndPauseAsync(
+                vm,
+                pausedBadgeText,
+                prepareAsync,
+                () => command.ExecuteAsync(null));
 
             Assert.False(vm.IsPausing);
             Assert.True(vm.CanPauseResume);
