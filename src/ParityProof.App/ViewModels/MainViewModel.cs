@@ -72,10 +72,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IDriveDetector _driveDetector;
     private readonly SqliteIndexCache _indexCache;
     private readonly IDuplicateAnalyzer _duplicateAnalyzer;
-    private readonly OperationSession _session = new();
     private readonly Stopwatch _operationStopwatch = new();
     private readonly DispatcherTimer _elapsedTimer;
     private readonly object _driveActivitiesLock = new();
+    private readonly OperationSession _session = new();
 
     private CancellationTokenSource? _cts;
     private PauseTokenSource? _pauseTokenSource;
