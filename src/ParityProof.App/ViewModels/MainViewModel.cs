@@ -734,11 +734,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
     }
 
-    internal MainViewModel(IVerificationEngine verificationEngine, IDuplicateAnalyzer duplicateAnalyzer)
+    internal MainViewModel(
+        IVerificationEngine verificationEngine,
+        IDuplicateAnalyzer duplicateAnalyzer,
+        IMediaCopier mediaCopier)
         : this()
     {
         _verificationEngine = verificationEngine;
         _duplicateAnalyzer = duplicateAnalyzer;
+        _mediaCopier = mediaCopier;
     }
 
     internal MainViewModel(

@@ -10,6 +10,7 @@ using ParityProof.Core.Interfaces;
 using ParityProof.Core.Models;
 using ParityProof.Core.Threading;
 using ParityProof.Engine.Matching;
+using ParityProof.Engine.Transfer;
 using Xunit;
 
 namespace ParityProof.Engine.Tests;
@@ -200,7 +201,7 @@ public sealed class MainViewModelDriveActivityTests
             try
             {
                 HeldVerificationEngine engine = new();
-                using MainViewModel vm = new(engine, new DuplicateAnalyzer());
+                using MainViewModel vm = new(engine, new DuplicateAnalyzer(), new MediaCopier());
                 vm.SourcePath = Path.Combine(root, "card");
                 vm.AddDestination(Path.Combine(root, "backup"));
                 Task run = vm.VerifyCommand.ExecuteAsync(null);

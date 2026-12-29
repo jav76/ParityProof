@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
@@ -11,6 +12,7 @@ using ParityProof.Core.Interfaces;
 using ParityProof.Core.Models;
 using ParityProof.Core.Threading;
 using ParityProof.Engine.Matching;
+using ParityProof.Engine.Transfer;
 
 namespace ParityProof.Engine.Tests;
 
@@ -180,6 +182,8 @@ internal sealed class GatedVerificationEngine : IVerificationEngine
 
     public OperationGate Gate { get; } = new();
 
+    public int RunCount { get; private set; }
+
     public async Task<(VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results)> VerifyAsync(
         string sourcePath,
         IReadOnlyList<BackupDestination> destinations,
@@ -190,6 +194,7 @@ internal sealed class GatedVerificationEngine : IVerificationEngine
         PauseToken pauseToken = default,
         bool scanDuplicates = false)
     {
+        RunCount++;
         await Gate.PassAsync(cancellationToken).ConfigureAwait(false);
 
         return await _inner.VerifyAsync(
@@ -249,8 +254,76 @@ internal sealed class GatedDuplicateAnalyzer : IDuplicateAnalyzer
 }
 
 /// <summary>
-/// Temp card and backup directories plus a MainViewModel wired to a gated real verifier and a gated real
-/// duplicate analyzer.
+/// Real copier between two gates. <see cref="Gate"/> holds or fails the copy before the first file.
+/// <see cref="FinishGate"/> holds it after the last file and ignores cancellation, so a test can cancel or pause
+/// exactly as a copy finishes.
+/// </summary>
+internal sealed class GatedMediaCopier : IMediaCopier
+{
+    private readonly MediaCopier _inner = new();
+    private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _finishing = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public OperationGate Gate { get; } = new();
+
+    public OperationGate FinishGate { get; } = new();
+
+    public Task Entered => _entered.Task;
+
+    public Task Finishing => _finishing.Task;
+
+    /// <summary>
+    /// Every file fails to reach this backup, while the others are copied.
+    /// </summary>
+    public string? UnwritableDestination { get; set; }
+
+    public Task<CopyBatchResult> CopyMissingFilesAsync(
+        IReadOnlyList<MediaFile> missingFiles,
+        string destinationRootPath,
+        IProgress<CopyProgressInfo>? progress = null,
+        CancellationToken cancellationToken = default,
+        PauseToken pauseToken = default) =>
+        CopyMissingFilesAsync(missingFiles, new[] { destinationRootPath }, progress, cancellationToken, pauseToken);
+
+    public async Task<CopyBatchResult> CopyMissingFilesAsync(
+        IReadOnlyList<MediaFile> missingFiles,
+        IReadOnlyList<string> destinationRootPaths,
+        IProgress<CopyProgressInfo>? progress = null,
+        CancellationToken cancellationToken = default,
+        PauseToken pauseToken = default)
+    {
+        _entered.TrySetResult();
+        await Gate.PassAsync(cancellationToken).ConfigureAwait(false);
+
+        CopyBatchResult result = await _inner.CopyMissingFilesAsync(
+            missingFiles,
+            destinationRootPaths.Where(path => path != UnwritableDestination).ToList(),
+            progress,
+            cancellationToken,
+            pauseToken).ConfigureAwait(false);
+
+        _finishing.TrySetResult();
+        await FinishGate.PassAsync(CancellationToken.None).ConfigureAwait(false);
+
+        if (UnwritableDestination is null)
+        {
+            return result;
+        }
+
+        return new CopyBatchResult(
+            CopiedCount: 0,
+            SkippedCount: 0,
+            FailedFileCount: missingFiles.Count,
+            RenamedCopyCount: 0,
+            Failures: missingFiles
+                .Select(file => new CopyFailure(file.RelativePath, file.FullPath, UnwritableDestination, "Read-only drive"))
+                .ToList());
+    }
+}
+
+/// <summary>
+/// Temp card and backup directories plus a MainViewModel wired to the real verifier, duplicate analyzer and
+/// copier, each behind a gate.
 /// </summary>
 internal sealed class VerdictTestHarness : IDisposable
 {
@@ -273,7 +346,7 @@ internal sealed class VerdictTestHarness : IDisposable
 
         DuplicateAudit = new GatedDuplicateAnalyzer(new DuplicateAnalyzer());
         Engine = new GatedVerificationEngine(DuplicateAudit);
-        ViewModel = new MainViewModel(Engine, DuplicateAudit);
+        ViewModel = new MainViewModel(Engine, DuplicateAudit, Copier);
     }
 
     public string RootDir { get; }
@@ -285,6 +358,8 @@ internal sealed class VerdictTestHarness : IDisposable
     public GatedVerificationEngine Engine { get; }
 
     public GatedDuplicateAnalyzer DuplicateAudit { get; }
+
+    public GatedMediaCopier Copier { get; } = new();
 
     public MainViewModel ViewModel { get; }
 
