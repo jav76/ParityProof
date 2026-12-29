@@ -748,17 +748,40 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     public MainViewModel()
+        : this(new SqliteIndexCache(), DriveDetectorFactory.Create())
+    {
+    }
+
+    internal MainViewModel(IVerificationEngine verificationEngine, IDuplicateAnalyzer duplicateAnalyzer)
+        : this()
+    {
+        _verificationEngine = verificationEngine;
+        _duplicateAnalyzer = duplicateAnalyzer;
+    }
+
+    internal MainViewModel(
+        IVerificationEngine verificationEngine,
+        IDuplicateAnalyzer duplicateAnalyzer,
+        SqliteIndexCache indexCache,
+        IDriveDetector driveDetector)
+        : this(indexCache, driveDetector)
+    {
+        _verificationEngine = verificationEngine;
+        _duplicateAnalyzer = duplicateAnalyzer;
+    }
+
+    private MainViewModel(SqliteIndexCache indexCache, IDriveDetector driveDetector)
     {
         _selectedPreset = FilterPresets[0];
 
-        _indexCache = new SqliteIndexCache();
+        _indexCache = indexCache;
         _duplicateAnalyzer = new DuplicateAnalyzer(_indexCache);
         _verificationEngine = new MultiDestinationVerifier(_indexCache, _duplicateAnalyzer);
         _mediaCopier = new MediaCopier();
 
         Destinations.CollectionChanged += OnDestinationsCollectionChanged;
 
-        _driveDetector = DriveDetectorFactory.Create();
+        _driveDetector = driveDetector;
         _driveDetector.DriveChanged += OnDriveChanged;
         _driveDetector.Start();
 
@@ -767,13 +790,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Interval = TimeSpan.FromMilliseconds(500)
         };
         _elapsedTimer.Tick += OnElapsedTimerTick;
-    }
-
-    internal MainViewModel(IVerificationEngine verificationEngine, IDuplicateAnalyzer duplicateAnalyzer)
-        : this()
-    {
-        _verificationEngine = verificationEngine;
-        _duplicateAnalyzer = duplicateAnalyzer;
     }
 
     internal VerificationSummary? LastVerificationSummary => _lastSummary;

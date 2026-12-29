@@ -36,7 +36,7 @@ jobs:
             --verbosity normal \
             --collect:"XPlat Code Coverage" \
             --results-directory ./TestResults \
-            --logger "trx;LogFileName=test-results.trx" \
+            --logger "trx;LogFilePrefix=test-results" \
             --logger "GitHubActions"
 
       - name: Generate Code Coverage Report
@@ -63,6 +63,7 @@ jobs:
           name: test-and-coverage-results
           path: |
             ./TestResults/**/*.trx
+            ./tests/ParityProof.App.Tests/bin/Release/net10.0/failed-windows/*.png
             ./TestResults/**/coverage.cobertura.xml
             ./coverage-report
           if-no-files-found: ignore

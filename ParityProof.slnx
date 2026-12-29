@@ -6,6 +6,7 @@
     <Project Path="src/ParityProof.Platform/ParityProof.Platform.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/ParityProof.App.Tests/ParityProof.App.Tests.csproj" />
     <Project Path="tests/ParityProof.Engine.Tests/ParityProof.Engine.Tests.csproj" />
   </Folder>
 </Solution>
