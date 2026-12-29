@@ -1233,8 +1233,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ConfirmCancel()
     {
-        ShowCancelConfirmation = false;
+        // Set first, so the window can tell a confirmed cancel from a dismissed question.
         IsCancelling = true;
+        ShowCancelConfirmation = false;
         CanPauseResume = false;
         StateBadgeText = "CANCELLING...";
         StateBadgeBackground = "#7F1D1D";

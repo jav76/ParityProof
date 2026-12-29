@@ -77,6 +77,16 @@ internal sealed class MainWindowHarness : IDisposable
         Settle();
     }
 
+    public async Task WaitUntilOperationEndsAsync()
+    {
+        while (ViewModel.IsOperationActive)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        Settle();
+    }
+
     public void Settle()
     {
         Dispatcher.UIThread.RunJobs();
@@ -91,6 +101,16 @@ internal sealed class MainWindowHarness : IDisposable
         where T : Control =>
         Window.GetVisualDescendants().OfType<T>().Single(control =>
             AutomationProperties.GetName(control)?.StartsWith(accessibleNamePrefix, StringComparison.Ordinal) == true);
+
+    public void Click(string buttonText)
+    {
+        Button button = Window.GetVisualDescendants().OfType<Button>()
+            .Single(candidate => candidate.Content as string == buttonText && candidate.IsEffectivelyVisible);
+        Point center = BoundsInWindow(button).Center;
+        Window.MouseDown(center, MouseButton.Left);
+        Window.MouseUp(center, MouseButton.Left);
+        Settle();
+    }
 
     public void DoubleClick(Visual visual)
     {
