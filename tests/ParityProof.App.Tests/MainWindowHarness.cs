@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -26,9 +27,6 @@ namespace ParityProof.App.Tests;
 /// </summary>
 internal sealed class MainWindowHarness : IDisposable
 {
-    // Rounding to device pixels can move an edge by up to one pixel.
-    private const double PIXEL_TOLERANCE = 1.0;
-
     private readonly string _rootDir;
 
     public MainWindowHarness(double width, double height, int backupCount)
@@ -125,12 +123,22 @@ internal sealed class MainWindowHarness : IDisposable
         Rect bounds = BoundsInWindow(control);
         Assert.True(bounds.Width > 0 && bounds.Height > 0, $"{name} has no size: {bounds}");
 
-        foreach (Visual container in control.GetVisualAncestors().Where(ancestor => ancestor.ClipToBounds || ancestor == Window))
+        // Layout rounds edges to whole pixels before text scaling enlarges them.
+        double tolerance = ViewModel.TextScale;
+        foreach (Visual container in ClippingContainers(control))
         {
-            Rect visibleArea = BoundsInWindow(container).Inflate(PIXEL_TOLERANCE);
+            Rect visibleArea = BoundsInWindow(container).Inflate(tolerance);
             Assert.True(visibleArea.Contains(bounds), $"{name} at {bounds} is cut off by {container.GetType().Name} at {visibleArea}");
         }
     }
+
+    /// <summary>
+    /// The height that is left of a control after its clipping containers have cut it off.
+    /// </summary>
+    public double VisibleHeight(Control control) =>
+        ClippingContainers(control)
+            .Aggregate(BoundsInWindow(control), (visible, container) => visible.Intersect(BoundsInWindow(container)))
+            .Height;
 
     public void SaveScreenshot(string path)
     {
@@ -157,6 +165,9 @@ internal sealed class MainWindowHarness : IDisposable
         SqliteConnection.ClearAllPools();
         Directory.Delete(_rootDir, recursive: true);
     }
+
+    private IEnumerable<Visual> ClippingContainers(Control control) =>
+        control.GetVisualAncestors().Where(ancestor => ancestor.ClipToBounds || ancestor == Window);
 
     private string CreateDirectory(string name) => Directory.CreateDirectory(Path.Combine(_rootDir, name)).FullName;
 

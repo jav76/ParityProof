@@ -3,6 +3,7 @@
         xmlns:vm="using:ParityProof.App.ViewModels"
         xmlns:core="using:ParityProof.Core.Enums"
         xmlns:models="using:ParityProof.Core.Models"
+        xmlns:controls="using:ParityProof.App.Controls"
         xmlns:conv="using:ParityProof.App.Converters"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -44,7 +45,26 @@
         <LayoutTransformControl.LayoutTransform>
             <ScaleTransform ScaleX="{Binding TextScale}" ScaleY="{Binding TextScale}"/>
         </LayoutTransformControl.LayoutTransform>
-        <Grid RowDefinitions="Auto,Auto,*" Margin="20">
+        <!-- The content never shrinks below the smallest supported layout, so large text scales scroll instead of
+             cutting controls off. -->
+        <controls:FillScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+        <Border MinWidth="960" MinHeight="650" Padding="20"
+                Container.Name="layout" Container.Sizing="WidthAndHeight">
+        <Border.Styles>
+            <Style Selector=":is(Control).short">
+                <Setter Property="IsVisible" Value="False"/>
+            </Style>
+            <!-- Below this height, the full progress panel with five backups leaves too little room for the file list -->
+            <ContainerQuery Name="layout" Query="max-height:880">
+                <Style Selector=":is(Control).tall">
+                    <Setter Property="IsVisible" Value="False"/>
+                </Style>
+                <Style Selector=":is(Control).short">
+                    <Setter Property="IsVisible" Value="True"/>
+                </Style>
+            </ContainerQuery>
+        </Border.Styles>
+        <Grid RowDefinitions="Auto,Auto,*">
         <!-- 1. Header Bar -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
             <StackPanel Grid.Column="0" Orientation="Vertical" Spacing="4">
@@ -256,10 +276,23 @@
                         </StackPanel>
 
                         <!-- Middle Active Phase Details -->
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0" Spacing="2">
+                        <StackPanel Grid.Column="1" Classes="tall" VerticalAlignment="Center" Margin="16,0" Spacing="2">
                             <TextBlock Text="{Binding CurrentProgressPhase}" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis"/>
                             <TextBlock Text="{Binding CurrentFileDetailText}" FontSize="11" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
+
+                        <!-- Overall progress on one line, for short windows (the banner already shows the phase) -->
+                        <Grid Grid.Column="1" Classes="short" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="16,0" VerticalAlignment="Center">
+                            <TextBlock Grid.Column="0" Text="{Binding BatchProgressPercentage, StringFormat={}{0:F0}%}"
+                                       FontSize="12" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                            <ProgressBar Grid.Column="1" Value="{Binding BatchProgressPercentage}"
+                                         AutomationProperties.Name="Overall Progress"
+                                         IsIndeterminate="{Binding IsBatchIndeterminate}"
+                                         MinWidth="0" Maximum="100" Height="10" CornerRadius="5"
+                                         Foreground="{Binding OperationAccentColor}" Background="#1A2234"/>
+                            <TextBlock Grid.Column="2" Text="{Binding EtaText, StringFormat='ETA {0}'}"
+                                       FontSize="12" FontWeight="SemiBold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                        </Grid>
 
                         <!-- Right Actions (Pause/Resume & Cancel) -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding !ShowCancelConfirmation}">
@@ -306,7 +339,7 @@
                     </Border>
 
                     <!-- 3. Overall Progress, Current File & Drives -->
-                    <Border Background="#0C1220"
+                    <Border Classes="tall" Background="#0C1220"
                             BorderBrush="#1F2937"
                             BorderThickness="1"
                             CornerRadius="8"
@@ -344,25 +377,27 @@
                             </Grid>
 
                             <!-- One row per drive: what it is doing, and its speed when that is measured -->
-                            <ItemsControl ItemsSource="{Binding DriveActivities}" IsVisible="{Binding HasDriveActivity}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:DriveActivityViewModel">
-                                        <Grid ColumnDefinitions="*,*,90" Margin="0,2">
-                                            <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="1" Text="{Binding ActivityText}" FontSize="12" Foreground="#94A3B8"
-                                                       TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Grid.Column="2" Text="{Binding SpeedText}" FontSize="12" Foreground="#F8FAFC"
-                                                       TextAlignment="Right"/>
-                                        </Grid>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <ScrollViewer MaxHeight="120" IsVisible="{Binding HasDriveActivity}">
+                                <ItemsControl ItemsSource="{Binding DriveActivities}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DriveActivityViewModel">
+                                            <Grid ColumnDefinitions="*,*,90" Margin="0,2">
+                                                <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding ActivityText}" FontSize="12" Foreground="#94A3B8"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding SpeedText}" FontSize="12" Foreground="#F8FAFC"
+                                                           TextAlignment="Right"/>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
                         </StackPanel>
                     </Border>
 
                     <!-- 4. Live Telemetry Strip -->
-                    <Grid ColumnDefinitions="*,*,*,*">
+                    <Grid Classes="tall" ColumnDefinitions="*,*,*,*">
                         <Border Grid.Column="0" Background="#111827" CornerRadius="4" Padding="10,6" Margin="0,0,4,0">
                             <StackPanel Spacing="2">
                                 <TextBlock Text="THROUGHPUT" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
@@ -399,7 +434,8 @@
         <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*">
             <!-- Left Controls Panel -->
             <Border Grid.Column="0" Width="{Binding SidebarWidth}" MinWidth="240" MaxWidth="500" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="8" Padding="16">
-                <ScrollViewer>
+                <Grid RowDefinitions="*,Auto">
+                <ScrollViewer Grid.Row="0">
                     <StackPanel Spacing="16">
                         <!-- Source Card Section -->
                         <StackPanel Spacing="6" IsEnabled="{Binding CanStartOperation}">
@@ -571,30 +607,31 @@
                                       IsChecked="{Binding ScanDuplicatesDuringVerification}"
                                       Foreground="#E2E8F0" FontSize="12"/>
                         </StackPanel>
-
-                        <!-- Actions -->
-                        <StackPanel Spacing="10" Margin="0,10,0,0">
-                            <Button Content="VERIFY BACKUPS" Command="{Binding VerifyCommand}"
-                                    HotKey="Ctrl+R" AutomationProperties.Name="Verify Backups (Ctrl+R)"
-                                    TabIndex="10"
-                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                    Background="#2563EB" Foreground="#FFFFFF" FontWeight="Bold" Padding="14"/>
-
-                            <Button Content="SCAN FOR DUPLICATES" Command="{Binding ScanDuplicatesCommand}"
-                                    HotKey="Ctrl+D" AutomationProperties.Name="Scan for Duplicates (Ctrl+D)"
-                                    TabIndex="11"
-                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                    Background="#0F766E" Foreground="#FFFFFF" FontWeight="Bold" Padding="12"/>
-
-                            <Button Content="{Binding CopyToBackupButtonText}" Command="{Binding CopyMissingCommand}"
-                                    HotKey="Ctrl+Shift+C" AutomationProperties.Name="Copy Unprotected Files to Backup Destinations (Ctrl+Shift+C)"
-                                    TabIndex="12"
-                                    IsVisible="{Binding HasUnprotectedFiles}"
-                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                    Background="#B45309" Foreground="#FFFFFF" FontWeight="Bold" Padding="14"/>
-                        </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
+
+                <!-- Actions, outside the scrolling settings so they are always visible -->
+                <StackPanel Grid.Row="1" Spacing="10" Margin="0,12,0,0">
+                    <Button Content="VERIFY BACKUPS" Command="{Binding VerifyCommand}"
+                            HotKey="Ctrl+R" AutomationProperties.Name="Verify Backups (Ctrl+R)"
+                            TabIndex="10"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Background="#2563EB" Foreground="#FFFFFF" FontWeight="Bold" Padding="14"/>
+
+                    <Button Content="SCAN FOR DUPLICATES" Command="{Binding ScanDuplicatesCommand}"
+                            HotKey="Ctrl+D" AutomationProperties.Name="Scan for Duplicates (Ctrl+D)"
+                            TabIndex="11"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Background="#0F766E" Foreground="#FFFFFF" FontWeight="Bold" Padding="12"/>
+
+                    <Button Content="{Binding CopyToBackupButtonText}" Command="{Binding CopyMissingCommand}"
+                            HotKey="Ctrl+Shift+C" AutomationProperties.Name="Copy Unprotected Files to Backup Destinations (Ctrl+Shift+C)"
+                            TabIndex="12"
+                            IsVisible="{Binding HasUnprotectedFiles}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            Background="#B45309" Foreground="#FFFFFF" FontWeight="Bold" Padding="14"/>
+                </StackPanel>
+                </Grid>
             </Border>
 
             <!-- Left Sidebar Draggable Resizing Splitter Handle -->
@@ -1122,6 +1159,8 @@
                 </Grid>
             </Border>
         </Grid>
-    </Grid>
+        </Grid>
+        </Border>
+        </controls:FillScrollViewer>
     </LayoutTransformControl>
 </Window>
