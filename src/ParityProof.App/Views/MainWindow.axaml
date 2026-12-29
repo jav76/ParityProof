@@ -168,7 +168,7 @@
                 <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Grid.Column="0" VerticalAlignment="Center">
                         <TextBlock Text="{Binding SafetyBadgeText}" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"/>
-                        <TextBlock Text="{Binding StatusMessage}" FontSize="13" Foreground="#FFFFFF" Opacity="0.9" Margin="0,4,0,0"/>
+                        <TextBlock Text="{Binding StatusMessage}" FontSize="13" Foreground="#FFFFFF" Margin="0,4,0,0"/>
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding DurationFormatted}" FontSize="16" FontWeight="SemiBold"
                                Foreground="#FFFFFF" VerticalAlignment="Center"/>
@@ -176,7 +176,7 @@
             </Border>
 
             <!-- Metrics Strip -->
-            <Grid ColumnDefinitions="*,*,*,*,*,*,*,*">
+            <Grid ColumnDefinitions="*,1.2*,*,*,*,*,1.2*,1.35*">
                 <Border Grid.Column="0" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,4,0">
                     <StackPanel Spacing="2">
                         <TextBlock Text="TOTAL FILES" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
@@ -591,7 +591,7 @@
                                     TabIndex="12"
                                     IsVisible="{Binding HasUnprotectedFiles}"
                                     HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                    Background="#D97706" Foreground="#FFFFFF" FontWeight="Bold" Padding="14"/>
+                                    Background="#B45309" Foreground="#FFFFFF" FontWeight="Bold" Padding="14"/>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>

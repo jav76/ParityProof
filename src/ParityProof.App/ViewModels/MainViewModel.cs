@@ -37,29 +37,32 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 {
     private static readonly ILogger _logger = AppLogger.ForContext<MainViewModel>();
 
-    private const string COLOR_SAFE = "#10B981"; // Emerald
-    private const string COLOR_PARTIAL = "#F59E0B"; // Amber
-    private const string COLOR_UNSAFE = "#F43F5E"; // Rose
-    private const string COLOR_IDLE = "#3B82F6"; // Blue
+    // Banner fills. White text on each must stay at 4.5:1 or better (SafetyBannerContrastTests).
+    private const string COLOR_SAFE = "#047857"; // Emerald
+    private const string COLOR_PARTIAL = "#B45309"; // Amber
+    private const string COLOR_UNSAFE = "#BE123C"; // Rose
+    private const string COLOR_IDLE = "#2563EB"; // Blue
+    private const string COLOR_RUNNING = "#0369A1"; // Sky
+    private const string COLOR_ATTENTION = "#B45309"; // Amber
     private const string SAFETY_BADGE_INPUTS_CHANGED = "INPUTS CHANGED - RE-VERIFY BEFORE FORMATTING";
 
     private const string CARD_DRIVE_ID = "card";
 
     private static readonly OperationBadgeTexts _verificationBadges = new(
         RunningText: "VERIFICATION IN PROGRESS",
-        RunningColor: "#0284C7",
+        RunningColor: COLOR_RUNNING,
         PausedText: "VERIFICATION PAUSED",
         PausedStatusMessage: "Operation paused.");
 
     private static readonly OperationBadgeTexts _duplicateAuditBadges = new(
         RunningText: "DUPLICATE AUDIT IN PROGRESS",
-        RunningColor: "#D97706",
+        RunningColor: COLOR_ATTENTION,
         PausedText: "DUPLICATE AUDIT PAUSED",
         PausedStatusMessage: "Operation paused.");
 
     private static readonly OperationBadgeTexts _backupCopyBadges = new(
         RunningText: "BACKUP COPY IN PROGRESS",
-        RunningColor: "#0284C7",
+        RunningColor: COLOR_RUNNING,
         PausedText: "BACKUP COPY PAUSED",
         PausedStatusMessage: "Copy paused at file boundary.");
 
@@ -1300,7 +1303,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         StateBadgeBackground = "#78350F";
         StateBadgeForeground = "#FBBF24";
         SafetyBadgeText = _activeOperationBadges.PausedText;
-        SafetyBadgeColor = "#D97706";
+        SafetyBadgeColor = COLOR_ATTENTION;
         StatusMessage = _activeOperationBadges.PausedStatusMessage;
     }
 
