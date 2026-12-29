@@ -16,7 +16,6 @@ public sealed class EtaSmoother
 
     private double _smoothedSeconds = -1.0;
     private long _lastUiUpdateTimestampMs = -1;
-    private string _currentEtaText = DEFAULT_ETA_TEXT;
 
     public EtaSmoother(
         double alpha = DEFAULT_ALPHA,
@@ -28,7 +27,12 @@ public sealed class EtaSmoother
         _timestampProviderMs = timestampProviderMs ?? (() => _stopwatch.ElapsedMilliseconds);
     }
 
-    public string CurrentEtaText => _currentEtaText;
+    /// <summary>
+    /// The smoothed estimate, held still between UI updates. Zero while it is unknown.
+    /// </summary>
+    public TimeSpan CurrentEstimate { get; private set; }
+
+    public string CurrentEtaText => FormatTimeSpan(CurrentEstimate);
 
     public double SmoothedSeconds => _smoothedSeconds;
 
@@ -36,7 +40,7 @@ public sealed class EtaSmoother
     {
         _smoothedSeconds = -1.0;
         _lastUiUpdateTimestampMs = -1;
-        _currentEtaText = DEFAULT_ETA_TEXT;
+        CurrentEstimate = TimeSpan.Zero;
         _stopwatch.Restart();
     }
 
@@ -46,12 +50,7 @@ public sealed class EtaSmoother
 
         if (rawEstimate <= TimeSpan.Zero)
         {
-            if (_smoothedSeconds < 0.0)
-            {
-                _currentEtaText = DEFAULT_ETA_TEXT;
-            }
-
-            return _currentEtaText;
+            return CurrentEtaText;
         }
 
         double rawSeconds = rawEstimate.TotalSeconds;
@@ -68,11 +67,10 @@ public sealed class EtaSmoother
         if (_lastUiUpdateTimestampMs < 0 || (now - _lastUiUpdateTimestampMs) >= _minUpdateIntervalMs)
         {
             _lastUiUpdateTimestampMs = now;
-            TimeSpan smoothedSpan = TimeSpan.FromSeconds(Math.Max(0.0, _smoothedSeconds));
-            _currentEtaText = FormatTimeSpan(smoothedSpan);
+            CurrentEstimate = TimeSpan.FromSeconds(_smoothedSeconds);
         }
 
-        return _currentEtaText;
+        return CurrentEtaText;
     }
 
     public static string FormatTimeSpan(TimeSpan timeSpan)
