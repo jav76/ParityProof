@@ -135,6 +135,40 @@ public sealed class DuplicateScanTests : IDisposable
     }
 
     [Fact]
+    public async Task RunAsync_LiveBackupTelemetry_NamesTheBackupInsteadOfTheCard()
+    {
+        WriteFile(_cardDir, "IMG_0001.JPG", fill: 1);
+        WriteFile(_ssd.RootPath, "IMG_0001.JPG", fill: 1);
+        using ManualResetEventSlim liveReported = new();
+        VerificationProgress? live = null;
+
+        // Only the scanner's periodic reports carry telemetry, so the file report holds the scan open until one arrives.
+        await RunAsync(onProgress: progress =>
+        {
+            if (!progress.Phase.StartsWith($"{SSD_PHASE} (", StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (progress.SourceTelemetry is null && progress.DestinationTelemetries is null)
+            {
+                liveReported.Wait(_timeout);
+                return;
+            }
+
+            live = progress;
+            liveReported.Set();
+        });
+
+        Assert.NotNull(live);
+        Assert.Null(live.SourceTelemetry);
+        Assert.NotNull(live.DestinationTelemetries);
+        DestinationTelemetryInfo backup = Assert.Single(live.DestinationTelemetries);
+        Assert.Equal("ssd-id", backup.DestinationId);
+        Assert.Equal("SSD", backup.DestinationName);
+    }
+
+    [Fact]
     public async Task RunAsync_ScansTheBackupsAtTheSameTime()
     {
         WriteFile(_cardDir, "IMG_0001.JPG", fill: 1);
@@ -180,10 +214,12 @@ public sealed class DuplicateScanTests : IDisposable
         WriteFile(_cardDir, "IMG_0001.JPG", fill: 1);
         WriteFile(_ssd.RootPath, "IMG_0001.JPG", fill: 1);
         using CancellationTokenSource cancellation = new();
+        ConcurrentQueue<string> phases = new();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => RunAsync(
             onProgress: progress =>
             {
+                phases.Enqueue(progress.Phase);
                 if (progress.Phase.StartsWith(cancelledPhase, StringComparison.Ordinal))
                 {
                     cancellation.Cancel();
@@ -191,6 +227,9 @@ public sealed class DuplicateScanTests : IDisposable
             },
             cancellationToken: cancellation.Token));
 
+        Assert.DoesNotContain(
+            phases,
+            phase => phase.StartsWith($"{cancelledPhase} Complete", StringComparison.Ordinal));
         Assert.False(_analyzer.Entered.IsCompleted);
     }
 
