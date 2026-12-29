@@ -17,13 +17,12 @@ using ParityProof.App.Views;
 using ParityProof.Core.Interfaces;
 using ParityProof.Core.Models;
 using ParityProof.Engine.Cache;
-using ParityProof.Engine.Matching;
 using Xunit;
 
 namespace ParityProof.App.Tests;
 
 /// <summary>
-/// The real main window and view model, with a scripted engine, a temporary cache and no drive detection.
+/// The real main window and view model, with scripted engines, a temporary cache and no drive detection.
 /// </summary>
 internal sealed class MainWindowHarness : IDisposable
 {
@@ -32,13 +31,14 @@ internal sealed class MainWindowHarness : IDisposable
     public MainWindowHarness(double width, double height, int backupCount)
     {
         _rootDir = Path.Combine(Path.GetTempPath(), "ParityProof_Window_" + Guid.NewGuid().ToString("N"));
+        CardDir = CreateDirectory("EOS_DIGITAL");
         ViewModel = new MainViewModel(
             Engine,
-            new DuplicateAnalyzer(),
+            DuplicateAnalyzer,
             new SqliteIndexCache(CreatePath("cache_index.db")),
             new NoDriveDetector())
         {
-            SourcePath = CreateDirectory("EOS_DIGITAL")
+            SourcePath = CardDir
         };
         for (int i = 1; i <= backupCount; i++)
         {
@@ -51,6 +51,10 @@ internal sealed class MainWindowHarness : IDisposable
     }
 
     public ScriptedVerificationEngine Engine { get; } = new();
+
+    public ScriptedDuplicateAnalyzer DuplicateAnalyzer { get; } = new();
+
+    public string CardDir { get; }
 
     public MainViewModel ViewModel { get; }
 
@@ -76,6 +80,20 @@ internal sealed class MainWindowHarness : IDisposable
 
         Settle();
     }
+
+    /// <summary>
+    /// Starts a duplicate scan that stays in progress. Disposing the harness cancels it.
+    /// </summary>
+    public async Task StartScanningDuplicatesAsync()
+    {
+        WriteCardPhoto();
+        DuplicateAnalyzer.KeepRunning = true;
+        _ = ViewModel.ScanDuplicatesCommand.ExecuteAsync(null);
+        await DuplicateAnalyzer.Entered;
+        Settle();
+    }
+
+    public void WriteCardPhoto() => File.WriteAllBytes(Path.Combine(CardDir, "IMG_0001.JPG"), new byte[1024]);
 
     public async Task WaitUntilOperationEndsAsync()
     {
