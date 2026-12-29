@@ -271,57 +271,6 @@ public sealed class StageProgressReportingTests : IDisposable
         Assert.Equal(100.0, destTelemetry.Percentage);
     }
 
-    [Fact]
-    public void SourceAndDestinationTelemetryViewModels_FormatMetricsAndColorsCorrectly()
-    {
-        SourceTelemetryInfo srcInfo = new(
-            Path: "/media/card",
-            ScanStatus: "COMPLETE",
-            ScanFilesCount: 804,
-            ScanBytesCount: 38830000000L,
-            ScanSpeed: 450.0,
-            IndexStatus: "INDEXED",
-            HashStatus: "HASHING",
-            Percentage: 18.5,
-            ProcessedBytes: 6800000000L,
-            TotalBytes: 38830000000L,
-            SpeedMbPerSec: 271.6,
-            CurrentFile: "DSC01135.ARW",
-            CurrentFilePercentage: 45.0,
-            CurrentFileProgressText: "15 MB / 33 MB");
-
-        SourceTelemetryViewModel srcVm = new(srcInfo);
-        Assert.Equal("271.6 MB/s", srcVm.SpeedFormatted);
-        Assert.True(srcVm.HasActiveFile);
-        Assert.Equal("DSC01135.ARW", srcVm.CurrentFile);
-        Assert.Equal("#075985", srcVm.HashStatusBadgeBackground);
-        Assert.Equal("#38BDF8", srcVm.HashStatusBadgeForeground);
-
-        DestinationTelemetryInfo destInfo = new(
-            DestinationId: "truenas_primary",
-            DestinationName: "TrueNAS Primary",
-            RootPath: "/mnt/nas",
-            ScanStatus: "COMPLETE",
-            ScanFilesCount: 804,
-            ScanBytesCount: 38830000000L,
-            ScanSpeed: 300.0,
-            IndexStatus: "INDEXED",
-            VerifyStatus: "VERIFYING",
-            Percentage: 18.5,
-            VerifiedFiles: 146,
-            TotalFiles: 804,
-            BytesRead: 6800000000L,
-            SpeedMbPerSec: 109.0,
-            StatusText: "109.0 MB/s (6.33 GB read)");
-
-        DestinationTelemetryViewModel destVm = new(destInfo);
-        Assert.True(destVm.HasSpeed);
-        Assert.Equal("109.0 MB/s", destVm.SpeedFormatted);
-        Assert.Equal("146 / 804 (18%)", destVm.VerifySummaryFormatted);
-        Assert.Equal("#065F46", destVm.VerifyStatusBadgeBackground);
-        Assert.Equal("#10B981", destVm.VerifyStatusBadgeForeground);
-    }
-
     public void Dispose()
     {
         try

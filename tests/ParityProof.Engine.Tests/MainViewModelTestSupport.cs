@@ -200,7 +200,7 @@ internal sealed class VerdictTestHarness : IDisposable
     public const string SAFE_BADGE_PREFIX = "SAFE TO FORMAT";
     public const string UNSAFE_BADGE_PREFIX = "UNSAFE TO FORMAT";
     public const string INPUTS_CHANGED_BADGE = "INPUTS CHANGED - RE-VERIFY BEFORE FORMATTING";
-    public const string COLOR_SAFE = "#10B981";
+    public const string COLOR_SAFE = "#047857";
 
     private const int PHOTO_SIZE_BYTES = 64 * 1024;
 

@@ -206,9 +206,9 @@ public sealed class MainViewModelOperationStateTests
     }
 
     [Theory]
-    [InlineData("verify", "VERIFICATION PAUSED", "VERIFICATION IN PROGRESS", "#0284C7")]
-    [InlineData("duplicate-audit", DUPLICATE_AUDIT_PAUSED_BADGE, DUPLICATE_AUDIT_RUNNING_BADGE, "#D97706")]
-    [InlineData("copy", "BACKUP COPY PAUSED", "BACKUP COPY IN PROGRESS", "#0284C7")]
+    [InlineData("verify", "VERIFICATION PAUSED", "VERIFICATION IN PROGRESS", "#0369A1")]
+    [InlineData("duplicate-audit", DUPLICATE_AUDIT_PAUSED_BADGE, DUPLICATE_AUDIT_RUNNING_BADGE, "#B45309")]
+    [InlineData("copy", "BACKUP COPY PAUSED", "BACKUP COPY IN PROGRESS", "#0369A1")]
     public void PausingAnOperation_ReachesPausedStateAndResumesToCompletion(
         string operation,
         string pausedBadgeText,
