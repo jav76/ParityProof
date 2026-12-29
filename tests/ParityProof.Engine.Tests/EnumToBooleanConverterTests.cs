@@ -181,50 +181,53 @@ public sealed class EnumToBooleanConverterTests
     }
 
     [Fact]
-    public async Task MainViewModel_VerifyAsync_ExecutesWithSelectedMode_AndUpdatesDisplayedScanMode()
+    public void MainViewModel_VerifyAsync_ExecutesWithSelectedMode_AndUpdatesDisplayedScanMode()
     {
-        string tempDir = Path.Combine(Path.GetTempPath(), "pp_test_" + Guid.NewGuid().ToString("N"));
-        string sourceDir = Path.Combine(tempDir, "source");
-        string destDir = Path.Combine(tempDir, "dest");
-
-        Directory.CreateDirectory(sourceDir);
-        Directory.CreateDirectory(destDir);
-
-        try
+        UiThreadSimulator.Run(async () =>
         {
-            byte[] fileBytes = new byte[1024];
-            Random.Shared.NextBytes(fileBytes);
-            File.WriteAllBytes(Path.Combine(sourceDir, "DSC_0001.JPG"), fileBytes);
-            File.WriteAllBytes(Path.Combine(destDir, "DSC_0001.JPG"), fileBytes);
+            string tempDir = Path.Combine(Path.GetTempPath(), "pp_test_" + Guid.NewGuid().ToString("N"));
+            string sourceDir = Path.Combine(tempDir, "source");
+            string destDir = Path.Combine(tempDir, "dest");
 
-            using MainViewModel vm = new();
-            vm.SourcePath = sourceDir;
-            vm.AddDestinationCommand.Execute(destDir);
+            Directory.CreateDirectory(sourceDir);
+            Directory.CreateDirectory(destDir);
 
-            vm.SelectedMode = VerificationMode.SuperFast;
-            Assert.Equal("Super-Fast", vm.DisplayedScanMode);
-
-            await vm.VerifyCommand.ExecuteAsync(null);
-
-            Assert.True(vm.HasResults);
-            Assert.Equal(1, vm.VerifiedCount);
-            Assert.Equal("Super-Fast", vm.DisplayedScanMode);
-
-            vm.SelectedMode = VerificationMode.Full;
-            Assert.False(vm.HasResults);
-            Assert.Equal("Full", vm.DisplayedScanMode);
-
-            await vm.VerifyCommand.ExecuteAsync(null);
-            Assert.True(vm.HasResults);
-            Assert.Equal("Full", vm.DisplayedScanMode);
-        }
-        finally
-        {
-            if (Directory.Exists(tempDir))
+            try
             {
-                Directory.Delete(tempDir, recursive: true);
+                byte[] fileBytes = new byte[1024];
+                Random.Shared.NextBytes(fileBytes);
+                File.WriteAllBytes(Path.Combine(sourceDir, "DSC_0001.JPG"), fileBytes);
+                File.WriteAllBytes(Path.Combine(destDir, "DSC_0001.JPG"), fileBytes);
+
+                using MainViewModel vm = new();
+                vm.SourcePath = sourceDir;
+                vm.AddDestinationCommand.Execute(destDir);
+
+                vm.SelectedMode = VerificationMode.SuperFast;
+                Assert.Equal("Super-Fast", vm.DisplayedScanMode);
+
+                await vm.VerifyCommand.ExecuteAsync(null);
+
+                Assert.True(vm.HasResults);
+                Assert.Equal(1, vm.VerifiedCount);
+                Assert.Equal("Super-Fast", vm.DisplayedScanMode);
+
+                vm.SelectedMode = VerificationMode.Full;
+                Assert.False(vm.HasResults);
+                Assert.Equal("Full", vm.DisplayedScanMode);
+
+                await vm.VerifyCommand.ExecuteAsync(null);
+                Assert.True(vm.HasResults);
+                Assert.Equal("Full", vm.DisplayedScanMode);
             }
-        }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
+        });
     }
 
     [Fact]

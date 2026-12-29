@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using ParityProof.App.Operations;
 using ParityProof.Core.Models;
 
 namespace ParityProof.App.ViewModels;
@@ -29,6 +30,9 @@ public sealed partial class DriveActivityViewModel : ViewModelBase
 
     public void Update(DestinationTelemetryInfo info) =>
         Update(info.ScanStatus, info.ScanFilesCount, info.VerifyStatus, info.SpeedMbPerSec);
+
+    public void Update(DriveReading reading) =>
+        Update(reading.ScanStatus, reading.FilesFound, reading.WorkStatus, reading.MegabytesPerSecond);
 
     private void Update(string scanStatus, int scannedFiles, string workStatus, double speedMbPerSec)
     {

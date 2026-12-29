@@ -12,12 +12,14 @@ using ParityProof.Core.Threading;
 namespace ParityProof.App.Tests;
 
 /// <summary>
-/// Finishes at once with the given files, or reports progress and keeps running until it is cancelled.
+/// Finishes at once with the given files, or reports progress and keeps running until it is cancelled or told to finish.
 /// </summary>
 internal sealed class ScriptedVerificationEngine : IVerificationEngine
 {
     private const long FILE_LENGTH = 47_000_000;
     private const long BYTES_PER_GIGABYTE = 1_000_000_000;
+
+    private readonly TaskCompletionSource _finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public bool KeepRunning { get; set; }
 
@@ -25,6 +27,8 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
     /// One file per entry, with that status on every backup.
     /// </summary>
     public IReadOnlyList<MediaStatus> Files { get; set; } = Array.Empty<MediaStatus>();
+
+    public void Finish() => _finish.SetResult();
 
     public async Task<(VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results)> VerifyAsync(
         string sourcePath,
@@ -39,7 +43,7 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
         if (KeepRunning)
         {
             progress?.Report(CreateRunningReport(sourcePath, destinations));
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            await _finish.Task.WaitAsync(cancellationToken);
         }
 
         List<VerificationResultItem> results = Files

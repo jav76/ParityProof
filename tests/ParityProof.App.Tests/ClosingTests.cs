@@ -60,6 +60,18 @@ public sealed class ClosingTests : MainWindowTest
         Assert.False(_isClosed);
     }
 
+    [AvaloniaFact]
+    public async Task FinishingWhileTheQuestionIsOpen_Closes()
+    {
+        MainWindowHarness app = await CloseWhileVerifyingAsync();
+
+        app.Engine.Finish();
+        await app.WaitUntilOperationEndsAsync();
+
+        Assert.True(_isClosed);
+        Assert.False(app.ViewModel.ShowCancelConfirmation);
+    }
+
     private async Task<MainWindowHarness> CloseWhileVerifyingAsync()
     {
         MainWindowHarness app = OpenAndWatchForClose();
