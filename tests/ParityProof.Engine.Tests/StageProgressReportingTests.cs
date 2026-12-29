@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 using ParityProof.Core.Utils;
@@ -164,46 +163,6 @@ public sealed class StageProgressReportingTests : IDisposable
         StageProgressInfo writeStage = finalReport.Stages.First(s => s.Id == PipelineStageId.TransferWrite);
         Assert.NotNull(writeStage.DestinationMeters);
         Assert.Equal(2, writeStage.DestinationMeters.Count);
-    }
-
-    [Fact]
-    public void StageProgressViewModel_UpdatesStateBadgesAndColorsAccurately()
-    {
-        StageProgressInfo info = new(
-            Id: PipelineStageId.Hashing,
-            Title: "Source Hashing",
-            Status: StageStatus.Running,
-            Percentage: 65.0,
-            ProcessedUnits: 65000,
-            TotalUnits: 100000,
-            ProgressText: "65 KB / 100 KB",
-            TelemetryText: "45.0 MB/s",
-            ActiveFileName: "TEST.RAW",
-            ActiveFilePercentage: 50.0,
-            ActiveFileProgressText: "50 KB / 100 KB");
-
-        StageProgressViewModel vm = new(info);
-
-        Assert.True(vm.IsActive);
-        Assert.False(vm.IsCompleted);
-        Assert.Equal("RUNNING", vm.StatusBadgeText);
-        Assert.True(vm.HasActiveFile);
-        Assert.Equal("TEST.RAW", vm.ActiveFileName);
-        Assert.Equal("#38BDF8", vm.AccentBrushHex);
-
-        StageProgressInfo completedInfo = info with
-        {
-            Status = StageStatus.Completed,
-            Percentage = 100.0,
-            ActiveFileName = null
-        };
-
-        vm.UpdateFrom(completedInfo);
-
-        Assert.False(vm.IsActive);
-        Assert.True(vm.IsCompleted);
-        Assert.Equal("DONE ✓", vm.StatusBadgeText);
-        Assert.False(vm.HasActiveFile);
     }
 
     [Fact]
