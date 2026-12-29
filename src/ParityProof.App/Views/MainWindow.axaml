@@ -1076,7 +1076,8 @@
                     <!-- Duplicates Explorer View (Visible on Duplicates Tab) -->
                     <Grid Grid.Row="1" RowDefinitions="Auto,Auto,*" IsVisible="{Binding IsDuplicatesTabActive}">
                         <!-- Duplicates Summary Header Strip -->
-                        <Border Grid.Row="0" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
+                        <Border Grid.Row="0" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,10"
+                                IsVisible="{Binding HasDuplicateScanResult}">
                             <Grid ColumnDefinitions="*,*,*,*">
                                 <StackPanel Grid.Column="0" Spacing="2">
                                     <TextBlock Text="DUPLICATE GROUPS" FontSize="10" Foreground="#94A3B8" FontWeight="Bold"/>
@@ -1098,7 +1099,8 @@
                         </Border>
 
                         <!-- Filter Pills -->
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,0,0,10">
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,0,0,10"
+                                    IsVisible="{Binding CanFilterDuplicateGroups}">
                             <Button Content="All Groups" Command="{Binding SetDuplicateFilterModeCommand}" CommandParameter="All"
                                     Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155" Padding="10,5" FontSize="11"/>
                             <Button Content="Same-Drive Waste Only" Command="{Binding SetDuplicateFilterModeCommand}" CommandParameter="DuplicatesOnly"
@@ -1107,18 +1109,30 @@
                                     Background="#1E293B" Foreground="#38BDF8" BorderBrush="#334155" Padding="10,5" FontSize="11"/>
                         </StackPanel>
 
-                        <!-- Empty state when no duplicates -->
+                        <!-- Shown whenever the group list is not: says whether a scan ran and what it found -->
                         <Border Grid.Row="2" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="8" Padding="24"
-                                IsVisible="{Binding !HasDuplicateGroups}" HorizontalAlignment="Stretch" VerticalAlignment="Top">
+                                IsVisible="{Binding !HasVisibleDuplicateGroups}" HorizontalAlignment="Stretch" VerticalAlignment="Top">
                             <StackPanel Spacing="8" HorizontalAlignment="Center">
-                                <TextBlock Text="✓ No duplicate files detected" FontSize="16" FontWeight="Bold" Foreground="#10B981" HorizontalAlignment="Center"/>
-                                <TextBlock Text="All verified destination files have unique content with zero redundant copies." FontSize="12" Foreground="#94A3B8" HorizontalAlignment="Center"/>
+                                <Grid ColumnDefinitions="Auto,*" HorizontalAlignment="Center">
+                                    <TextBlock Grid.Column="0" Text="✓" FontSize="16" FontWeight="Bold" Foreground="#10B981" Margin="0,0,8,0"
+                                               IsVisible="{Binding IsDuplicateAllClear}" AutomationProperties.AccessibilityView="Raw"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding DuplicateMessage}" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC"
+                                               TextWrapping="Wrap" TextAlignment="Center"/>
+                                </Grid>
+                                <TextBlock Text="{Binding DuplicateMessageDetail}" FontSize="12" Foreground="#94A3B8"
+                                           TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
+                                <Button Content="Scan for duplicates" Command="{Binding ScanDuplicatesCommand}"
+                                        IsVisible="{Binding IsDuplicateScanNeeded}" HorizontalAlignment="Center" Margin="0,8,0,0"
+                                        Background="#0F766E" Foreground="#F8FAFC" Padding="14,8" FontSize="12"/>
+                                <Button Content="Clear filter" Command="{Binding ClearDuplicateFiltersCommand}"
+                                        IsVisible="{Binding AreDuplicateGroupsHiddenByFilter}" HorizontalAlignment="Center" Margin="0,8,0,0"
+                                        Background="#334155" Foreground="#F8FAFC" Padding="14,8" FontSize="12"/>
                             </StackPanel>
                         </Border>
 
                         <!-- Virtualized ListBox of Duplicate Groups -->
                         <ListBox Grid.Row="2" ItemsSource="{Binding FilteredDuplicateGroups}"
-                                 IsVisible="{Binding HasDuplicateGroups}"
+                                 IsVisible="{Binding HasVisibleDuplicateGroups}"
                                  Background="Transparent" BorderThickness="0" Padding="0">
                             <ListBox.ItemsPanel>
                                 <ItemsPanelTemplate>

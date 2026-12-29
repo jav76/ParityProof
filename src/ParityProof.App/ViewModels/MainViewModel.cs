@@ -345,8 +345,66 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private bool _hasDuplicates;
 
-    [ObservableProperty]
-    private bool _hasDuplicateGroups;
+    // Never HiddenByFilter: that is derived below, so it cannot disagree with the visible list.
+    private DuplicateState _duplicateOutcome = DuplicateState.NotScanned;
+    private int _duplicateCheckedBackupCount;
+    private int _duplicateUncheckedBackupCount;
+
+    public DuplicateState DuplicateState =>
+        _duplicateOutcome == DuplicateState.HasGroups && FilteredDuplicateGroups.Count == 0
+            ? DuplicateState.HiddenByFilter
+            : _duplicateOutcome;
+
+    public bool HasVisibleDuplicateGroups => DuplicateState == DuplicateState.HasGroups;
+
+    public bool HasDuplicateScanResult => _duplicateOutcome is DuplicateState.NoneFound or DuplicateState.HasGroups;
+
+    public bool CanFilterDuplicateGroups => _duplicateOutcome == DuplicateState.HasGroups;
+
+    public bool IsDuplicateAllClear => DuplicateState == DuplicateState.NoneFound;
+
+    public bool IsDuplicateScanNeeded => DuplicateState == DuplicateState.NotScanned;
+
+    public bool AreDuplicateGroupsHiddenByFilter => DuplicateState == DuplicateState.HiddenByFilter;
+
+    public string DuplicateMessage => DuplicateState switch
+    {
+        DuplicateState.NotScanned => "Duplicates have not been checked yet.",
+        DuplicateState.NoSourceMedia => "No media found on the card, so backups were not checked for duplicates.",
+        DuplicateState.NoneFound => $"No duplicates found on {FormatBackupCount(_duplicateCheckedBackupCount)}.",
+        DuplicateState.HiddenByFilter => "No groups match this filter.",
+        _ => string.Empty
+    };
+
+    public string DuplicateMessageDetail => DuplicateState switch
+    {
+        DuplicateState.NotScanned when _duplicateUncheckedBackupCount > 0 => FormatUncheckedBackups(),
+        DuplicateState.NotScanned => "Scan to find extra copies of this card's files on your backups.",
+        DuplicateState.NoSourceMedia => "Check the source folder and the media filter.",
+        DuplicateState.NoneFound when _duplicateUncheckedBackupCount > 0 => FormatUncheckedBackups(),
+        DuplicateState.NoneFound => "Only copies of files on this card were compared.",
+        DuplicateState.HiddenByFilter => "Clear the search and group filter to see all groups.",
+        _ => string.Empty
+    };
+
+    private static string FormatBackupCount(int count) => count == 1 ? "1 backup" : $"{count} backups";
+
+    private string FormatUncheckedBackups() =>
+        $"{FormatBackupCount(_duplicateUncheckedBackupCount)} {(_duplicateUncheckedBackupCount == 1 ? "was" : "were")} " +
+        "not connected, so not checked for duplicates.";
+
+    private void NotifyDuplicateStateChanged()
+    {
+        OnPropertyChanged(nameof(DuplicateState));
+        OnPropertyChanged(nameof(HasVisibleDuplicateGroups));
+        OnPropertyChanged(nameof(HasDuplicateScanResult));
+        OnPropertyChanged(nameof(CanFilterDuplicateGroups));
+        OnPropertyChanged(nameof(IsDuplicateAllClear));
+        OnPropertyChanged(nameof(IsDuplicateScanNeeded));
+        OnPropertyChanged(nameof(AreDuplicateGroupsHiddenByFilter));
+        OnPropertyChanged(nameof(DuplicateMessage));
+        OnPropertyChanged(nameof(DuplicateMessageDetail));
+    }
 
     [ObservableProperty]
     private string _duplicateFilterMode = "All";
@@ -360,6 +418,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public void SetDuplicateFilterMode(string mode)
     {
         DuplicateFilterMode = mode;
+    }
+
+    [RelayCommand]
+    private void ClearDuplicateFilters()
+    {
+        SearchText = string.Empty;
+        DuplicateFilterMode = "All";
+        ApplyFilter();
     }
 
     [ObservableProperty]
@@ -801,7 +867,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         _verificationInputsVersion++;
 
-        bool hadResults = _lastSummary is not null || AllItems.Count > 0 || AllDuplicateGroups.Count > 0;
+        bool hadResults = _lastSummary is not null || AllItems.Count > 0 ||
+            _duplicateOutcome != DuplicateState.NotScanned;
 
         _lastSummary = null;
         _lastResults = Array.Empty<VerificationResultItem>();
@@ -811,19 +878,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SelectedMediaItem = null;
         AllItems.Clear();
         FilteredItems.Clear();
-        AllDuplicateGroups.Clear();
-        FilteredDuplicateGroups.Clear();
+        ClearDuplicateResults();
 
         TotalFiles = 0;
         TotalSizeFormatted = "0.0 GB";
         VerifiedCount = 0;
         MissingCount = 0;
         CorruptCount = 0;
-        DuplicateFilesCount = 0;
-        ReclaimableSpaceFormatted = "0 B";
-        CrossDestinationRedundantCount = 0;
-        HasDuplicates = false;
-        HasDuplicateGroups = false;
         HasResults = false;
         UnprotectedFileCount = 0;
 
@@ -845,6 +906,48 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SafetyBadgeColor = COLOR_IDLE;
         StatusMessage = $"{reason}. Previous results were cleared; verify again before formatting.";
     }
+
+    private void ClearDuplicateResults()
+    {
+        AllDuplicateGroups.Clear();
+        FilteredDuplicateGroups.Clear();
+        DuplicateFilesCount = 0;
+        ReclaimableSpaceFormatted = "0 B";
+        CrossDestinationRedundantCount = 0;
+        HasDuplicates = false;
+        _duplicateOutcome = DuplicateState.NotScanned;
+        _duplicateCheckedBackupCount = 0;
+        _duplicateUncheckedBackupCount = 0;
+        NotifyDuplicateStateChanged();
+    }
+
+    // The caller must run ApplyFilter afterwards to fill the visible list.
+    private void ApplyDuplicateResult(
+        DuplicateAnalysisResult result,
+        bool hasSourceMedia,
+        int checkedBackupCount,
+        int totalBackupCount)
+    {
+        DuplicateFilesCount = result.TotalDuplicateCopies;
+        ReclaimableSpaceFormatted = FormatBytes(result.TotalReclaimableBytes);
+        CrossDestinationRedundantCount = result.CrossDestinationRedundantFileCount;
+        HasDuplicates = result.TotalDuplicateCopies > 0;
+        AllDuplicateGroups.ReplaceAll(result.Groups.Select(group => new DuplicateGroupViewModel(group)).ToList());
+
+        _duplicateCheckedBackupCount = checkedBackupCount;
+        _duplicateUncheckedBackupCount = totalBackupCount - checkedBackupCount;
+        _duplicateOutcome = (hasSourceMedia, checkedBackupCount, result.Groups.Count) switch
+        {
+            (false, _, _) => DuplicateState.NoSourceMedia,
+            (_, _, > 0) => DuplicateState.HasGroups,
+            (_, 0, _) => DuplicateState.NotScanned,
+            _ => DuplicateState.NoneFound
+        };
+    }
+
+    // The scanner returns an empty list for a missing folder, so an unplugged backup looks like a clean one.
+    private static Task<int> CountConnectedBackupsAsync(IReadOnlyList<BackupDestination> destinations) =>
+        Task.Run(() => destinations.Count(destination => Directory.Exists(destination.RootPath)));
 
     private static string CanonicalizePath(string path) =>
         Path.GetFullPath(path.Trim()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
@@ -983,6 +1086,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         FilteredDuplicateGroups.ReplaceAll(matchedGroups);
+        NotifyDuplicateStateChanged();
     }
 
     [RelayCommand]
@@ -1453,6 +1557,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 EtaText = _etaSmoother.RegisterSample(p.EstimatedTimeRemaining);
             });
 
+            bool scanDuplicates = ScanDuplicatesDuringVerification;
+
             // Offload to background thread pool to ensure UI Dispatcher never blocks during I/O
             (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) =
                 await Task.Run(() => _verificationEngine.VerifyAsync(
@@ -1463,7 +1569,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     progress,
                     _cts.Token,
                     _pauseTokenSource.Token,
-                    scanDuplicates: ScanDuplicatesDuringVerification)).ConfigureAwait(true);
+                    scanDuplicates: scanDuplicates)).ConfigureAwait(true);
+
+            int connectedBackupCount = scanDuplicates
+                ? await CountConnectedBackupsAsync(destinationModels).ConfigureAwait(true)
+                : 0;
 
             if (inputsVersion != _verificationInputsVersion)
             {
@@ -1508,28 +1618,18 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
             AllItems.ReplaceAll(newItems);
 
-            if (summary.DuplicateAnalysis is not null)
+            if (scanDuplicates)
             {
-                DuplicateFilesCount = summary.DuplicateAnalysis.TotalDuplicateCopies;
-                ReclaimableSpaceFormatted = FormatBytes(summary.DuplicateAnalysis.TotalReclaimableBytes);
-                CrossDestinationRedundantCount = summary.DuplicateAnalysis.CrossDestinationRedundantFileCount;
-                HasDuplicates = summary.DuplicateAnalysis.TotalDuplicateCopies > 0;
-                HasDuplicateGroups = summary.DuplicateAnalysis.Groups.Count > 0;
+                ApplyDuplicateResult(
+                    summary.DuplicateAnalysis ?? DuplicateAnalysisResult.Empty,
+                    hasSourceMedia: summary.TotalFiles > 0,
+                    connectedBackupCount,
+                    destinationModels.Count);
 
-                List<DuplicateGroupViewModel> newGroups = new(summary.DuplicateAnalysis.Groups.Count);
-                foreach (DuplicateGroup group in summary.DuplicateAnalysis.Groups)
+                if (!HasDuplicateScanResult)
                 {
-                    newGroups.Add(new DuplicateGroupViewModel(group));
+                    _lastSummary = summary with { DuplicateAnalysis = null };
                 }
-                AllDuplicateGroups.ReplaceAll(newGroups);
-            }
-            else
-            {
-                DuplicateFilesCount = 0;
-                ReclaimableSpaceFormatted = "0 B";
-                CrossDestinationRedundantCount = 0;
-                HasDuplicates = false;
-                HasDuplicateGroups = false;
             }
 
             HasResults = true;
@@ -1699,6 +1799,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         IsRunning = true;
         IsOperationActive = true;
+
+        // Retire earlier results before the first await so a cancelled or failed scan cannot leave them behind.
+        ClearDuplicateResults();
+        if (_lastSummary is not null)
+        {
+            _lastSummary = _lastSummary with { DuplicateAnalysis = null };
+        }
+        int inputsVersion = _verificationInputsVersion;
+
         IsBatchIndeterminate = true;
         IsPausing = false;
         IsPaused = false;
@@ -1816,7 +1925,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 EtaText = _etaSmoother.RegisterSample(p.EstimatedTimeRemaining);
             });
 
-            DuplicateAnalysisResult result = await Task.Run(async () =>
+            DuplicateAnalysisResult? analysis = await Task.Run(async () =>
             {
                 _cts.Token.ThrowIfCancellationRequested();
                 IReadOnlyList<MediaFile> sourceFiles = await FastDirectoryScanner.ScanDirectoryAsync(
@@ -1831,7 +1940,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
                 if (sourceFiles.Count == 0)
                 {
-                    return DuplicateAnalysisResult.Empty;
+                    return null;
                 }
 
                 Task<(string Id, IReadOnlyList<MediaFile> Files)>[] destScanTasks = destinationModels
@@ -1869,37 +1978,54 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     _pauseTokenSource.Token).ConfigureAwait(false);
             }).ConfigureAwait(true);
 
-            DuplicateFilesCount = result.TotalDuplicateCopies;
-            ReclaimableSpaceFormatted = FormatBytes(result.TotalReclaimableBytes);
-            CrossDestinationRedundantCount = result.CrossDestinationRedundantFileCount;
-            HasDuplicates = result.TotalDuplicateCopies > 0;
-            HasDuplicateGroups = result.Groups.Count > 0;
-            DisplayedScanMode = FormatScanMode(SelectedMode);
+            int connectedBackupCount = await CountConnectedBackupsAsync(destinationModels).ConfigureAwait(true);
 
-            List<DuplicateGroupViewModel> newDuplicateGroups = new(result.Groups.Count);
-            foreach (DuplicateGroup group in result.Groups)
+            if (inputsVersion != _verificationInputsVersion)
             {
-                newDuplicateGroups.Add(new DuplicateGroupViewModel(group));
+                _logger.Warning(
+                    "Discarding duplicate scan results for {SourcePath}: inputs changed during the scan",
+                    trimmedSource);
+                ShowSafetyBannerAfterDuplicateAudit(SAFETY_BADGE_INPUTS_CHANGED, COLOR_IDLE);
+                StatusMessage = "Inputs changed during the duplicate scan. Results were discarded; scan again.";
+                CurrentProgressPhase = StatusMessage;
+                return;
             }
-            AllDuplicateGroups.ReplaceAll(newDuplicateGroups);
+
+            DuplicateAnalysisResult result = analysis ?? DuplicateAnalysisResult.Empty;
+            ApplyDuplicateResult(result, analysis is not null, connectedBackupCount, destinationModels.Count);
+            DisplayedScanMode = FormatScanMode(SelectedMode);
 
             ActiveTab = "Duplicates";
             ApplyFilter();
 
-            if (_lastSummary is not null)
+            if (_lastSummary is not null && HasDuplicateScanResult)
             {
                 _lastSummary = _lastSummary with { DuplicateAnalysis = result };
             }
 
-            ShowSafetyBannerAfterDuplicateAudit("DUPLICATE AUDIT COMPLETE", COLOR_IDLE);
+            ShowSafetyBannerAfterDuplicateAudit(
+                HasDuplicateScanResult ? "DUPLICATE AUDIT COMPLETE" : "DUPLICATES NOT CHECKED",
+                COLOR_IDLE);
 
-            StatusMessage = $"Duplicate scan complete: {result.TotalDuplicateCopies} duplicates found. {ReclaimableSpaceFormatted} reclaimable.";
+            string uncheckedBackupsText = _duplicateUncheckedBackupCount > 0 ? $" {FormatUncheckedBackups()}" : string.Empty;
+            StatusMessage = _duplicateOutcome switch
+            {
+                DuplicateState.HasGroups =>
+                    $"Duplicate scan complete: {result.TotalDuplicateCopies} " +
+                    $"{(result.TotalDuplicateCopies == 1 ? "duplicate" : "duplicates")} found. " +
+                    $"{ReclaimableSpaceFormatted} reclaimable.{uncheckedBackupsText}",
+                DuplicateState.NoneFound => $"Duplicate scan complete: {DuplicateMessage}{uncheckedBackupsText}",
+                DuplicateState.NotScanned => FormatUncheckedBackups(),
+                _ => DuplicateMessage
+            };
             StateBadgeText = "FINISHED";
             StateBadgeBackground = "#064E3B";
             StateBadgeForeground = "#10B981";
             CurrentProgressPhase = StatusMessage;
             BatchProgressPercentage = 100;
-            BatchProgressSummaryText = $"{result.Groups.Count} duplicate groups found";
+            BatchProgressSummaryText = HasDuplicateScanResult
+                ? $"{result.Groups.Count} duplicate groups found"
+                : "Duplicates not checked";
 
             _logger.Information(
                 "Duplicate scan completed: {TotalDuplicates} duplicates across {GroupCount} groups, {Reclaimable} reclaimable",

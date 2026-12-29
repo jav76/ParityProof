@@ -170,7 +170,7 @@ public sealed class MainViewModelExportStateTests
 
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            Assert.True(vm.HasDuplicateGroups);
+            Assert.Equal(DuplicateState.HasGroups, vm.DuplicateState);
             DuplicateAnalysisResult? exported = vm.LastVerificationSummary?.DuplicateAnalysis;
             Assert.NotNull(exported);
             Assert.Equal(vm.AllDuplicateGroups.Count, exported.Groups.Count);
