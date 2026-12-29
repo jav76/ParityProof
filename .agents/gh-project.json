@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "repo": "jav76/ParityProof",
+  "project": {
+    "owner": "jav76",
+    "number": 8,
+    "id": "PVT_kwHOBC_e9M4BxdLA",
+    "title": "ParityProof",
+    "url": "https://github.com/users/jav76/projects/8"
+  },
+  "status_field": "Status",
+  "states": {
+    "backlog": "Backlog",
+    "ready": "Ready",
+    "in_progress": "In progress",
+    "in_review": "In review",
+    "done": "Done"
+  },
+  "priority_field": "Priority",
+  "size_field": "Size",
+  "fields": {
+    "Title": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ28",
+      "type": "TITLE"
+    },
+    "Assignees": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ3A",
+      "type": "ASSIGNEES"
+    },
+    "Status": {
+      "id": "PVTSSF_lAHOBC_e9M4BxdLAzhvVJ3E",
+      "type": "SINGLE_SELECT",
+      "options": [
+        {
+          "name": "Backlog",
+          "id": "f75ad846"
+        },
+        {
+          "name": "Ready",
+          "id": "61e4505c"
+        },
+        {
+          "name": "In progress",
+          "id": "47fc9ee4"
+        },
+        {
+          "name": "In review",
+          "id": "df73e18b"
+        },
+        {
+          "name": "Done",
+          "id": "98236657"
+        }
+      ]
+    },
+    "Labels": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ3I",
+      "type": "LABELS"
+    },
+    "Linked pull requests": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ3M",
+      "type": "LINKED_PULL_REQUESTS"
+    },
+    "Milestone": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ3Q",
+      "type": "MILESTONE"
+    },
+    "Repository": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ3U",
+      "type": "REPOSITORY"
+    },
+    "Reviewers": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ3c",
+      "type": "REVIEWERS"
+    },
+    "Parent issue": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ3g",
+      "type": "PARENT_ISSUE"
+    },
+    "Sub-issues progress": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ3k",
+      "type": "SUB_ISSUES_PROGRESS"
+    },
+    "Created": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ3o",
+      "type": "CREATED"
+    },
+    "Updated": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ3s",
+      "type": "UPDATED"
+    },
+    "Closed": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ3w",
+      "type": "CLOSED"
+    },
+    "Priority": {
+      "id": "PVTSSF_lAHOBC_e9M4BxdLAzhvVJ30",
+      "type": "SINGLE_SELECT",
+      "options": [
+        {
+          "name": "P0",
+          "id": "79628723"
+        },
+        {
+          "name": "P1",
+          "id": "0a877460"
+        },
+        {
+          "name": "P2",
+          "id": "da944a9c"
+        }
+      ]
+    },
+    "Size": {
+      "id": "PVTSSF_lAHOBC_e9M4BxdLAzhvVJ34",
+      "type": "SINGLE_SELECT",
+      "options": [
+        {
+          "name": "XS",
+          "id": "6c6483d2"
+        },
+        {
+          "name": "S",
+          "id": "f784b110"
+        },
+        {
+          "name": "M",
+          "id": "7515a9f1"
+        },
+        {
+          "name": "L",
+          "id": "817d0097"
+        },
+        {
+          "name": "XL",
+          "id": "db339eb2"
+        }
+      ]
+    },
+    "Estimate": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ38",
+      "type": "NUMBER"
+    },
+    "Start date": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ4A",
+      "type": "DATE"
+    },
+    "Target date": {
+      "id": "PVTF_lAHOBC_e9M4BxdLAzhvVJ4E",
+      "type": "DATE"
+    }
+  }
+}
