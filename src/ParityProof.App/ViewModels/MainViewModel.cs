@@ -1864,7 +1864,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             RetireDuplicateResults();
         }
-        else if (_lastSummary is not null)
+        else
         {
             ClearVerificationResults("Verification did not complete");
         }

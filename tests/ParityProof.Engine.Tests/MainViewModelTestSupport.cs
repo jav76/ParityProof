@@ -250,6 +250,10 @@ internal sealed class GatedDuplicateAnalyzer : IDuplicateAnalyzer
 
     public Task Finishing => _finishing.Task;
 
+    public VerificationMode? LastMode { get; private set; }
+
+    public IReadOnlyList<MediaFile> LastSourceFiles { get; private set; } = Array.Empty<MediaFile>();
+
     public async Task<DuplicateAnalysisResult> AnalyzeDuplicatesAsync(
         IReadOnlyList<MediaFile> sourceFiles,
         IReadOnlyList<BackupDestination> destinations,
@@ -259,6 +263,8 @@ internal sealed class GatedDuplicateAnalyzer : IDuplicateAnalyzer
         CancellationToken cancellationToken = default,
         PauseToken pauseToken = default)
     {
+        LastMode = mode;
+        LastSourceFiles = sourceFiles;
         _entered.TrySetResult(progress);
         await Gate.PassAsync(cancellationToken).ConfigureAwait(false);
 

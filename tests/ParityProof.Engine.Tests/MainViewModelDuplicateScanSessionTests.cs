@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
+using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 using Xunit;
 
@@ -19,6 +21,8 @@ public sealed class MainViewModelDuplicateScanSessionTests
     private const string RUNNING_BADGE = "DUPLICATE AUDIT IN PROGRESS";
     private const string CANCELLED_STATUS = "Duplicate scan cancelled by user.";
     private const long MEGABYTE = 1024 * 1024;
+
+    private const string NO_DURATION = "--:--";
 
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(10);
 
@@ -87,6 +91,100 @@ public sealed class MainViewModelDuplicateScanSessionTests
 
             harness.DuplicateAudit.Gate.Open();
             await scan.WaitAsync(_timeout);
+        });
+    }
+
+    [Fact]
+    public void Scan_UsesTheSelectedModeAndPreset()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = SetUpBackedUpCard(harness);
+            harness.WriteBackedUpPhoto("CLIP_0001.MP4");
+            harness.WriteBackedUpPhoto("IMG_0001.XMP");
+            vm.SelectedMode = VerificationMode.Full;
+            vm.SelectedPreset = FilterPreset.PhotosAndVideos;
+
+            await vm.ScanDuplicatesCommand.ExecuteAsync(null);
+
+            Assert.Equal(VerificationMode.Full, harness.DuplicateAudit.LastMode);
+            Assert.Equal(
+                new[] { "CLIP_0001.MP4", PHOTO },
+                harness.DuplicateAudit.LastSourceFiles.Select(file => file.RelativePath).Order());
+        });
+    }
+
+    [Fact]
+    public void CompletedScan_ShowsItsOutcome()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = SetUpBackedUpCard(harness);
+            AddDuplicateToBackup(harness);
+            harness.DuplicateAudit.FinishGate.Close();
+            (Task scan, IProgress<VerificationProgress> progress) = await StartHeldScanAsync(harness);
+            harness.DuplicateAudit.Gate.Open();
+            await harness.DuplicateAudit.Finishing.WaitAsync(_timeout);
+            progress.Report(Report("Quick Scan", files: 3, totalFiles: 4));
+            await Task.Yield();
+            Assert.Equal(75, vm.BatchProgressPercentage);
+            harness.DuplicateAudit.FinishGate.Open();
+
+            await scan.WaitAsync(_timeout);
+
+            Assert.Equal(COMPLETE_BADGE, vm.SafetyBadgeText);
+            Assert.Equal("FINISHED", vm.StateBadgeText);
+            Assert.StartsWith("Duplicate scan complete: 1 duplicate found.", vm.StatusMessage);
+            Assert.Equal(vm.StatusMessage, vm.CurrentProgressPhase);
+            Assert.Equal(100, vm.BatchProgressPercentage);
+            Assert.Equal("1 duplicate groups found", vm.BatchProgressSummaryText);
+            Assert.NotEqual(NO_DURATION, vm.DurationFormatted);
+            Assert.True(vm.IsDuplicatesTabActive);
+        });
+    }
+
+    // An empty analysis in the report would read as "no duplicates".
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ScanWithEveryBackupMissing_SaysNothingWasChecked(bool hasVerdict)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = await SetUpAsync(harness, hasVerdict);
+            Directory.Delete(harness.BackupDir, recursive: true);
+
+            await vm.ScanDuplicatesCommand.ExecuteAsync(null);
+
+            Assert.Equal("Duplicates not checked", vm.BatchProgressSummaryText);
+            AssertNoDuplicateResults(vm);
+            AssertVerdictOrBadge(vm, hasVerdict, "DUPLICATES NOT CHECKED");
+        });
+    }
+
+    [Fact]
+    public void CancellingAPausedScan_LeavesNothingPaused()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = SetUpBackedUpCard(harness);
+            (Task scan, IProgress<VerificationProgress> progress) = await StartHeldScanAsync(harness);
+            vm.RequestPauseResumeCommand.Execute(null);
+            progress.Report(Report("Quick Scan", isPaused: true));
+            await Task.Yield();
+            Assert.True(vm.IsPaused);
+
+            vm.ConfirmCancelCommand.Execute(null);
+            await scan.WaitAsync(_timeout);
+
+            Assert.False(vm.IsPaused);
+            Assert.Equal("⏸ PAUSE", vm.PauseResumeButtonText);
+            Assert.Equal("Cancelled.", vm.CurrentProgressPhase);
+            Assert.Equal("DUPLICATE AUDIT CANCELLED", vm.SafetyBadgeText);
         });
     }
 
@@ -258,6 +356,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
 
             Assert.Equal(VerdictTestHarness.INPUTS_CHANGED_BADGE, vm.SafetyBadgeText);
             Assert.StartsWith("Inputs changed during the duplicate scan.", vm.StatusMessage);
+            Assert.Equal(vm.StatusMessage, vm.CurrentProgressPhase);
             AssertNoDuplicateResults(vm);
             harness.AssertVerdictCleared();
         });

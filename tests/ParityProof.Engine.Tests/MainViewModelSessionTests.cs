@@ -103,6 +103,96 @@ public sealed class MainViewModelSessionTests
         });
     }
 
+    // Every change is announced at once, so a listener can still interrupt the run after its verdict was applied.
+    [Theory]
+    [InlineData("cancel", CANCELLED_BADGE)]
+    [InlineData("fail", FAILED_BADGE)]
+    [InlineData("change inputs", VerdictTestHarness.INPUTS_CHANGED_BADGE)]
+    public void InterruptionWhileTheVerdictIsApplied_TakesItBack(string interruption, string expectedBadge)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = SetUpBackedUpCard(harness);
+            bool wasInterrupted = false;
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName != nameof(MainViewModel.VerifiedCount) || vm.VerifiedCount == 0)
+                {
+                    return;
+                }
+
+                wasInterrupted = true;
+                Assert.NotNull(vm.LastVerificationSummary);
+                switch (interruption)
+                {
+                    case "cancel":
+                        vm.ConfirmCancelCommand.Execute(null);
+                        break;
+                    case "fail":
+                        throw new InvalidOperationException("The view failed");
+                    default:
+                        vm.SelectedPreset = vm.FilterPresets[1];
+                        break;
+                }
+            };
+
+            await vm.VerifyCommand.ExecuteAsync(null);
+
+            Assert.True(wasInterrupted);
+            Assert.False(vm.IsOperationActive);
+            Assert.Equal(expectedBadge, vm.SafetyBadgeText);
+            harness.AssertVerdictCleared();
+        });
+    }
+
+    [Fact]
+    public void VerificationAfterADuplicateScan_ShowsItsOwnTexts()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = SetUpBackedUpCard(harness);
+            await vm.ScanDuplicatesCommand.ExecuteAsync(null);
+            Assert.Equal("DUPLICATE AUDIT COMPLETE", vm.SafetyBadgeText);
+            harness.Engine.Gate.Close();
+            harness.Engine.FinishGate.Close();
+
+            Task run = vm.VerifyCommand.ExecuteAsync(null);
+
+            Assert.True(vm.IsOperationActive);
+            Assert.Equal("MEDIA VERIFICATION", vm.OperationTitle);
+            Assert.Equal("#38BDF8", vm.OperationAccentColor);
+            Assert.Equal("VERIFICATION IN PROGRESS", vm.SafetyBadgeText);
+            Assert.Equal("Scanning source and destination directories...", vm.StatusMessage);
+            Assert.Equal("Scanning Source Directory...", vm.CurrentProgressPhase);
+            Assert.Equal("Traversing file tree...", vm.CurrentFileDetailText);
+            Assert.Equal("Scanning directory...", vm.BatchProgressSummaryText);
+            Assert.Equal("0 found", vm.FilesCounterText);
+            Assert.Equal("0.0 MB/s", vm.ThroughputText);
+
+            harness.Engine.Gate.Open();
+            IProgress<VerificationProgress> progress = await harness.Engine.Finishing.WaitAsync(_timeout);
+            progress.Report(new VerificationProgress(
+                CurrentFile: "DCIM/100CANON",
+                ProcessedFiles: 0,
+                TotalFiles: 0,
+                ProcessedBytes: 0,
+                TotalBytes: 0,
+                Phase: "Indexing"));
+            await Task.Yield();
+            Assert.Equal("Traversing: DCIM/100CANON", vm.CurrentFileDetailText);
+
+            vm.ConfirmCancelCommand.Execute(null);
+            harness.Engine.FinishGate.Open();
+            await run.WaitAsync(_timeout);
+
+            Assert.Equal(CANCELLED_BADGE, vm.SafetyBadgeText);
+            Assert.Equal("Verification cancelled by user.", vm.StatusMessage);
+            harness.AssertVerdictCleared();
+        });
+    }
+
     // Commands are called directly, as a caller that skips CanExecute would.
     [Theory]
     [InlineData("verify", "verify")]
@@ -196,6 +286,14 @@ public sealed class MainViewModelSessionTests
             await run.WaitAsync(_timeout);
             Assert.True(wasAnnounced);
         });
+    }
+
+    private static MainViewModel SetUpBackedUpCard(VerdictTestHarness harness)
+    {
+        harness.WriteBackedUpPhoto("IMG_0001.JPG");
+        harness.ViewModel.SourcePath = harness.CardDir;
+        harness.ViewModel.AddDestination(harness.BackupDir);
+        return harness.ViewModel;
     }
 
     private static Task StartAsync(MainViewModel vm, string operation) => operation switch
