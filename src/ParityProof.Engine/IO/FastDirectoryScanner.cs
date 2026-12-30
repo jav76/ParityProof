@@ -137,6 +137,10 @@ public static class FastDirectoryScanner
             cancellationToken: cancellationToken).GetAwaiter().GetResult();
     }
 
+    /// <param name="excludedDirectory">
+    /// A folder whose files are left out, also when it is reached through another path. Backups are scanned without
+    /// the card, because a card inside a backup folder would otherwise count as its own backup.
+    /// </param>
     /// <param name="onUnreadableDirectory">
     /// Called with the relative path of each folder that could not be read completely ("." for the root), possibly
     /// from several threads at once. Files in such a folder can be absent from the result.
@@ -153,6 +157,7 @@ public static class FastDirectoryScanner
         PauseToken pauseToken = default,
         string? destinationId = null,
         string? destinationName = null,
+        string? excludedDirectory = null,
         Action<string>? onUnreadableDirectory = null)
     {
         List<MediaFile> emptyList = new();
@@ -166,6 +171,22 @@ public static class FastDirectoryScanner
         ConcurrentDictionary<string, byte> visitedDirectories = new(
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         visitedDirectories.TryAdd(normalizedRoot, 0);
+
+        if (!string.IsNullOrWhiteSpace(excludedDirectory))
+        {
+            string realRoot = RealPath.Resolve(rootPath);
+            string realExcluded = RealPath.Resolve(excludedDirectory);
+            if (RealPath.IsSameOrInside(realRoot, realExcluded))
+            {
+                return emptyList;
+            }
+
+            if (RealPath.IsSameOrInside(realExcluded, realRoot))
+            {
+                string excludedSubDir = Path.GetRelativePath(realRoot, realExcluded);
+                visitedDirectories.TryAdd(Path.Combine(normalizedRoot, excludedSubDir), 0);
+            }
+        }
 
         int workerCount = StorageMediaDetector.GetRecommendedWorkerCount(rootPath);
         Channel<string> dirQueue = Channel.CreateUnbounded<string>(new UnboundedChannelOptions
