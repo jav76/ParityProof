@@ -77,6 +77,15 @@ Choose the right balance of speed and depth for your shoot:
 | **Deep Probe** | Samples multiple slices across the file (header, interior sections, and trailer). | High-resolution RAW bursts and large video files where interior integrity matters. | Seconds to tens of seconds |
 | **Full** | Reads every single byte sequentially to guarantee bit-for-bit parity. | Archival workflows, mission-critical commercial projects, or suspect memory cards. | Limited only by card reader read speed |
 
+### Checking what is really on the drive
+
+Two things can keep a check from reading a file from the drive itself:
+
+- **Memory**: your operating system keeps recently copied or opened files in memory, and a check may read them from there.
+- **Stored hashes**: ParityProof saves the hash of each file it reads. A later check in the same mode reuses it if the file's size and modified time are unchanged.
+
+To make a Full check read the drive, eject and reconnect the drive **before the first Full check** of those files.
+
 ---
 
 ## Quick Start: 3 Simple Steps
@@ -108,8 +117,8 @@ ParityProof knows these formats. The file filter decides which of them are check
 For DITs, systems engineers, and technical creators who want to know how ParityProof delivers its speed:
 
 - **NativeAOT Compiled**: Built with C# (.NET 10) and compiled ahead-of-time into a standalone native binary. Starts up in under 50 ms with a memory footprint under 50 MB.
-- **Hardware-Accelerated Hashing**: Uses SIMD-accelerated `XxHash3` (AVX2, AVX-512, and ARM Neon), hashing data at speeds between 15 GB/s and 30 GB/s per core.
-- **Direct I/O Engine**: Bypasses operating system file caching using unbuffered direct I/O (`FILE_FLAG_NO_BUFFERING` on Windows, `fcntl F_NOCACHE` on macOS/Linux) to test true physical media integrity without false cache hits.
+- **Hardware-Accelerated Hashing**: Uses SIMD-accelerated `XxHash3` with 128-bit instructions (SSE on Intel and AMD, Neon on ARM). One core of an Intel Core i7-13700KF hashes about 35 GB/s, so the drive sets the pace, not the processor.
+- **Read-Back After Copying**: After ParityProof copies a file, it flushes the file to the drive, then reads its first and last 64 KB back and compares them with the original. This read bypasses or clears the operating system's file cache where the drive allows it (`FILE_FLAG_NO_BUFFERING` on Windows, `posix_fadvise` on Linux, `msync` on macOS). Verification runs can use the cache: see [Checking what is really on the drive](#checking-what-is-really-on-the-drive).
 - **Persistent SQLite Index**: Caches backup directory file signatures so repeat scans against multi-terabyte drives execute almost instantly.
 - **Cross-Platform Dark UI**: Modern dark theme built with Avalonia UI, designed to match professional creative suites like DaVinci Resolve and Lightroom.
 
