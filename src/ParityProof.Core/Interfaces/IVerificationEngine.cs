@@ -11,7 +11,8 @@ namespace ParityProof.Core.Interfaces;
 public interface IVerificationEngine
 {
     /// <param name="progress">
-    /// Called from background threads. Between the scan and the duplicate scan, calls come one at a time:
+    /// The first report comes from the calling thread, all others can come from background threads. Between the scan and
+    /// the duplicate scan, calls come one at a time:
     /// <list type="number">
     /// <item>
     /// One report with <see cref="VerificationProgress.Files"/>, before any result. A card without files has none.
