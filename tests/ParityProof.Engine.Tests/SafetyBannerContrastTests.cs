@@ -27,6 +27,13 @@ public sealed class SafetyBannerContrastTests
                 .Select(state => $"{state.Key}: {state.Value} is {ContrastWithWhite(state.Value):F2}:1")
                 .ToArray();
             Assert.Empty(unreadable);
+
+            Assert.Equal("Safe", Assert.Single(colorByState, state => state.Value == VerdictTestHarness.COLOR_SAFE).Key);
+            Assert.Equal(
+                "Unsafe",
+                Assert.Single(colorByState, state => state.Value == VerdictTestHarness.COLOR_UNSAFE).Key);
+            Assert.Equal(VerdictTestHarness.COLOR_ATTENTION, colorByState["Partial"]);
+            Assert.NotEqual(colorByState["NotChecked"], colorByState["NoMedia"]);
         });
     }
 
@@ -43,11 +50,9 @@ public sealed class SafetyBannerContrastTests
     {
         string[] expectedStates =
         {
-            "READY FOR VERIFICATION", "VERIFICATION IN PROGRESS", "VERIFICATION PAUSED", "CANCELLING",
-            "VERIFICATION CANCELLED", "VERIFICATION FAILED", "SAFE TO FORMAT", "PARTIALLY BACKED UP",
-            "UNSAFE TO FORMAT", "NO MEDIA DETECTED", "INPUTS CHANGED", "DUPLICATE AUDIT IN PROGRESS",
-            "DUPLICATE AUDIT PAUSED", "DUPLICATE AUDIT COMPLETE", "DUPLICATE AUDIT CANCELLED",
-            "DUPLICATE AUDIT FAILED", "BACKUP COPY IN PROGRESS", "BACKUP COPY PAUSED", "BACKUP COPY CANCELLED"
+            "NotChecked", "InputsChanged", "Safe", "Partial", "Unsafe", "NoMedia", "Cancelling...",
+            "Verification in progress", "Verification paused", "Duplicate scan in progress",
+            "Duplicate scan paused", "Backup copy in progress", "Backup copy paused"
         };
 
         using (VerdictTestHarness harness = new())
@@ -61,13 +66,13 @@ public sealed class SafetyBannerContrastTests
             harness.WritePhoto(harness.CardDir, "IMG_0001.JPG");
             await PauseThenCancelAsync(
                 vm,
-                "VERIFICATION",
+                "Verification",
                 () => Task.CompletedTask,
                 () => vm.VerifyCommand.ExecuteAsync(null));
             await FailAsync(harness.Engine.Gate, vm.VerifyCommand.ExecuteAsync);
             await PauseThenCancelAsync(
                 vm,
-                "DUPLICATE AUDIT",
+                "Duplicate scan",
                 () => Task.CompletedTask,
                 () => vm.ScanDuplicatesCommand.ExecuteAsync(null));
             await FailAsync(harness.DuplicateAudit.Gate, vm.ScanDuplicatesCommand.ExecuteAsync);
@@ -75,7 +80,7 @@ public sealed class SafetyBannerContrastTests
 
             await PauseThenCancelAsync(
                 vm,
-                "BACKUP COPY",
+                "Backup copy",
                 harness.VerifyCardWithNewPhotoAsync,
                 () => vm.CopyMissingCommand.ExecuteAsync(null));
             await vm.VerifyCommand.ExecuteAsync(null);
@@ -84,23 +89,23 @@ public sealed class SafetyBannerContrastTests
             await vm.VerifyCommand.ExecuteAsync(null);
         }
 
-        string[] unvisited = expectedStates
-            .Where(state => !colorByState.Keys.Any(text => text.StartsWith(state, StringComparison.Ordinal)))
-            .ToArray();
-        Assert.Empty(unvisited);
+        Assert.Empty(expectedStates.Except(colorByState.Keys));
     }
 
     private static void Record(MainViewModel vm, Dictionary<string, string> colorByState)
     {
-        colorByState[vm.SafetyBadgeText] = vm.SafetyBadgeColor;
+        void RecordState() =>
+            colorByState[vm.IsOperationActive ? vm.OperationHeadline : vm.Verdict.Kind.ToString()] = vm.BannerColor;
 
-        // Every state assigns its text, then its color, then usually the status message. The message event covers
-        // states that share a color with the previous one, which raise no color event.
+        RecordState();
+
+        // An operation state assigns its headline, then its color, then its status text. The text event covers states
+        // that share a color with the previous one, which raise no color event.
         vm.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(MainViewModel.SafetyBadgeColor) or nameof(MainViewModel.StatusMessage))
+            if (e.PropertyName is nameof(MainViewModel.BannerColor) or nameof(MainViewModel.OperationStatusText))
             {
-                colorByState[vm.SafetyBadgeText] = vm.SafetyBadgeColor;
+                RecordState();
             }
         };
     }
@@ -114,10 +119,10 @@ public sealed class SafetyBannerContrastTests
         // Cancelling resumes the operation first, so a short one can still finish instead of being cancelled.
         for (int attempt = 0; attempt < OperationPauser.MAX_ATTEMPTS; attempt++)
         {
-            Task run = await OperationPauser.StartAndPauseAsync(vm, $"{operation} PAUSED", prepareAsync, startAsync);
+            Task run = await OperationPauser.StartAndPauseAsync(vm, $"{operation} paused", prepareAsync, startAsync);
             vm.ConfirmCancelCommand.Execute(null);
             await run;
-            if (vm.SafetyBadgeText == $"{operation} CANCELLED")
+            if (vm.Notice?.Message.EndsWith("cancelled by user.", StringComparison.Ordinal) == true)
             {
                 return;
             }

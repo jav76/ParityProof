@@ -184,7 +184,11 @@ public sealed class ContentAddressedMatcher
         Dictionary<(long Length, string Name), List<MediaFile>> unclaimed = destinationFiles
             .GroupBy(NameAndSizeOf)
             .ToDictionary(group => group.Key, group => group.ToList());
-        MediaFile?[] matches = sourceFiles.Select(ClaimSamePath).ToArray();
+        MediaFile?[] matches = sourceFiles.Select(file => ClaimSamePath(file, StringComparison.Ordinal)).ToArray();
+        for (int i = 0; i < matches.Length; i++)
+        {
+            matches[i] ??= ClaimSamePath(sourceFiles[i], StringComparison.OrdinalIgnoreCase);
+        }
 
         foreach (IGrouping<(long Length, string Name), int> group in Enumerable.Range(0, sourceFiles.Count)
             .Where(index => matches[index] is null)
@@ -210,7 +214,7 @@ public sealed class ContentAddressedMatcher
             MatchedFilePath: matches[index]?.FullPath,
             FailureReason: matches[index] is not null ? null : DescribeMissing(sourceFile))).ToArray();
 
-        MediaFile? ClaimSamePath(MediaFile sourceFile)
+        MediaFile? ClaimSamePath(MediaFile sourceFile, StringComparison comparison)
         {
             if (!unclaimed.TryGetValue(NameAndSizeOf(sourceFile), out List<MediaFile>? candidates))
             {
@@ -220,7 +224,7 @@ public sealed class ContentAddressedMatcher
             int index = candidates.FindIndex(candidate => string.Equals(
                 candidate.RelativePath,
                 sourceFile.RelativePath,
-                StringComparison.OrdinalIgnoreCase));
+                comparison));
             if (index < 0)
             {
                 return null;
@@ -263,7 +267,7 @@ public sealed class ContentAddressedMatcher
                 nameof(mode));
         }
 
-        inMemoryCache ??= new ConcurrentDictionary<string, MediaFile>(StringComparer.OrdinalIgnoreCase);
+        inMemoryCache ??= new ConcurrentDictionary<string, MediaFile>(StringComparer.Ordinal);
 
         if (!destinationIndexByLength.TryGetValue(sourceFile.FileLength, out List<MediaFile>? candidates) ||
             candidates.Count == 0)
@@ -313,8 +317,7 @@ public sealed class ContentAddressedMatcher
 
             readError?.Throw();
 
-            MediaFile? samePathCandidate = candidates.FirstOrDefault(c =>
-                string.Equals(c.RelativePath, sourceFile.RelativePath, StringComparison.OrdinalIgnoreCase));
+            MediaFile? samePathCandidate = FindSamePath(candidates, sourceFile.RelativePath);
 
             if (inMemoryCache is not null && samePathCandidate is not null &&
                 inMemoryCache.TryGetValue(samePathCandidate.FullPath, out MediaFile? cachedSamePathQuick))
@@ -370,8 +373,7 @@ public sealed class ContentAddressedMatcher
 
             readError?.Throw();
 
-            MediaFile? samePathCandidate = candidates.FirstOrDefault(c =>
-                string.Equals(c.RelativePath, sourceFile.RelativePath, StringComparison.OrdinalIgnoreCase));
+            MediaFile? samePathCandidate = FindSamePath(candidates, sourceFile.RelativePath);
 
             if (inMemoryCache is not null && samePathCandidate is not null &&
                 inMemoryCache.TryGetValue(samePathCandidate.FullPath, out MediaFile? cachedSamePathDeep))
@@ -544,8 +546,7 @@ public sealed class ContentAddressedMatcher
 
                 readError?.Throw();
 
-                MediaFile? samePathCandidate = candidates.FirstOrDefault(c =>
-                    string.Equals(c.RelativePath, sourceFile.RelativePath, StringComparison.OrdinalIgnoreCase));
+                MediaFile? samePathCandidate = FindSamePath(candidates, sourceFile.RelativePath);
 
                 if (inMemoryCache is not null && samePathCandidate is not null &&
                     inMemoryCache.TryGetValue(samePathCandidate.FullPath, out MediaFile? cachedSamePathFull))
@@ -596,6 +597,11 @@ public sealed class ContentAddressedMatcher
 
     private static (long Length, string Name) NameAndSizeOf(MediaFile file) =>
         (file.FileLength, Path.GetFileName(file.FullPath).ToUpperInvariant());
+
+    // The exact path comes first: a good file whose name differs only in case must not be reported as the damaged one.
+    private static MediaFile? FindSamePath(List<MediaFile> candidates, string relativePath) =>
+        candidates.Find(file => string.Equals(file.RelativePath, relativePath, StringComparison.Ordinal)) ??
+        candidates.Find(file => string.Equals(file.RelativePath, relativePath, StringComparison.OrdinalIgnoreCase));
 
     // Prefer the backup at the same relative path, then the same file name, so identical-size candidates are
     // checked in the order most likely to match and a same-path match is the one reported.

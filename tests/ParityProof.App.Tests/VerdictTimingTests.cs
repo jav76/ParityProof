@@ -32,7 +32,7 @@ public sealed class VerdictTimingTests : MainWindowTest
         await Dispatcher.UIThread.InvokeAsync(() => vm.VerifyCommand.ExecuteAsync(null), priority);
         app.Settle();
 
-        Assert.StartsWith("SAFE TO FORMAT", vm.SafetyBadgeText);
+        Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
         Assert.False(wasActiveInTheNextJob);
     }
 }

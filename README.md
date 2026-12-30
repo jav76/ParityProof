@@ -19,11 +19,14 @@ Every photographer knows the anxiety of formatting a memory card after a shoot.
 
 ## The "Safe to Format" Verdict
 
-When you run a scan, ParityProof gives you a prominent, color-coded status banner right at the top of the screen:
+After a verification, the banner at the top of the window answers one question: can you format this card?
 
-- 🟢 **Safe to Format**: Every file on the card is verified and safely backed up across all your selected backup drives. You can format with complete confidence.
-- 🟡 **Partially Backed Up**: Media exists on some drives (e.g., your laptop SSD), but is missing from other backup targets (e.g., your external backup drive).
-- 🔴 **Unsafe to Format**: One or more files on the card are completely missing from your backups or are corrupt. Do not format your card!
+- 🟢 **This card is safe to format**: Every file on the card has a match on all your selected backups.
+- 🟡 **Some backups are missing files**: Every file is on at least one backup (e.g., your laptop SSD), but not on all of them (e.g., your external backup drive).
+- 🔴 **Do not format this card**: One or more files are missing from every backup, or have a corrupt copy.
+- 🔵 **Check this card again before you format it**: The card, backups or settings changed after the last verification, so its result no longer applies.
+
+While an operation runs, the banner shows its progress instead. Errors, drive events and other messages appear below the banner and do not replace the verdict.
 
 ---
 

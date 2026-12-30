@@ -88,7 +88,7 @@ public sealed class MainViewModelDuplicateStateTests
             Assert.Equal(
                 "No media found on the card, so backups were not checked for duplicates.",
                 vm.DuplicateMessage);
-            Assert.DoesNotContain("0 duplicates", vm.StatusMessage);
+            Assert.DoesNotContain("0 duplicates", vm.Notice?.Message);
         });
     }
 
@@ -156,7 +156,7 @@ public sealed class MainViewModelDuplicateStateTests
             }
 
             AssertNotScanned(vm);
-            Assert.DoesNotContain("Duplicate scan complete", vm.StatusMessage);
+            Assert.DoesNotContain("Duplicate scan complete", vm.Notice?.Message);
         });
     }
 
@@ -211,7 +211,7 @@ public sealed class MainViewModelDuplicateStateTests
             await run;
 
             AssertNotScanned(vm);
-            Assert.StartsWith("Inputs changed during the duplicate scan", vm.StatusMessage);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Inputs changed during the duplicate scan");
         });
     }
 
@@ -250,7 +250,7 @@ public sealed class MainViewModelDuplicateStateTests
             await RunDuplicateCheckAsync(vm, operation);
 
             AssertNotScanned(vm);
-            Assert.DoesNotContain("0 duplicates", vm.StatusMessage);
+            Assert.DoesNotContain("0 duplicates", vm.Notice?.Message);
             Assert.Null(vm.LastVerificationSummary?.DuplicateAnalysis);
         });
     }
