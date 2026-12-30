@@ -100,20 +100,35 @@ public sealed class CaseOnlyFileNameTests : IDisposable
     }
 
     [LinuxTheory]
+    [InlineData(VerificationMode.Quick)]
+    [InlineData(VerificationMode.Deep)]
+    [InlineData(VerificationMode.Full)]
+    public async Task DamagedBackupInAFolderWithOtherCase_IsStillFound(VerificationMode mode)
+    {
+        WritePhoto(_cardDir, "DCIM", "IMG_0001.JPG");
+        string damaged = WritePhoto(_backupDir, "dcim", "IMG_0001.JPG");
+
+        (_, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync(mode);
+
+        FileMatchStatus status = Assert.Single(results).DestinationStatuses["ssd"];
+        Assert.Equal(MediaStatus.Corrupt, status.Status);
+        Assert.Equal(damaged, status.MatchedFilePath);
+    }
+
+    [Theory]
     [InlineData("Trip", "trip")]
     [InlineData("trip", "Trip")]
-    public async Task SuperFast_ReportsThePhotoThatIsMissing(string backedUpFolder, string missingFolder)
+    public void SuperFast_ReportsThePhotoThatIsMissing(string firstFolder, string secondFolder)
     {
-        string backup = Path.Combine(_backupDir, backedUpFolder, "IMG_0001.JPG");
-        Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
-        File.Copy(WritePhoto(_cardDir, backedUpFolder, "IMG_0001.JPG"), backup);
-        WritePhoto(_cardDir, missingFolder, "IMG_0001.JPG");
+        MediaFile first = DescribeUnread(_cardDir, firstFolder);
+        MediaFile second = DescribeUnread(_cardDir, secondFolder);
 
-        (_, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync(VerificationMode.SuperFast);
+        IReadOnlyList<FileMatchStatus> statuses = ContentAddressedMatcher.MatchByNameAndSize(
+            [first, second],
+            new BackupDestination("ssd", "SSD", _backupDir),
+            [DescribeUnread(_backupDir, secondFolder)]);
 
-        Assert.Equal(
-            Path.Combine(missingFolder, "IMG_0001.JPG"),
-            Assert.Single(results, item => !item.IsFullyVerified).SourceFile.RelativePath);
+        Assert.Equal([MediaStatus.Missing, MediaStatus.Verified], statuses.Select(status => status.Status));
     }
 
     [LinuxTheory]
@@ -183,6 +198,13 @@ public sealed class CaseOnlyFileNameTests : IDisposable
         path,
         PHOTO_SIZE_BYTES,
         File.GetLastWriteTimeUtc(path),
+        MediaCategory.PhotoStandard);
+
+    private static MediaFile DescribeUnread(string root, string folder) => new(
+        Path.Combine(folder, "IMG_0001.JPG"),
+        Path.Combine(root, folder, "IMG_0001.JPG"),
+        PHOTO_SIZE_BYTES,
+        DateTime.UnixEpoch,
         MediaCategory.PhotoStandard);
 
     private static string WritePhoto(string root, params string[] relativeParts)
