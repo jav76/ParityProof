@@ -354,6 +354,22 @@ public sealed class ReportGeneratorTests : IDisposable
     }
 
     [Fact]
+    public async Task Html_FileTable_TellsMissingPartialAndVerifiedFilesApart()
+    {
+        VerificationResultItem[] results =
+        {
+            CreateItem("DCIM/IMG_0001.CR3", ("/mnt/T7", MediaStatus.Missing), ("/mnt/NAS", MediaStatus.Missing)),
+            CreateItem("DCIM/IMG_0002.CR3", ("/mnt/T7", MediaStatus.Verified), ("/mnt/NAS", MediaStatus.Missing)),
+            CreateItem("DCIM/IMG_0003.CR3", ("/mnt/T7", MediaStatus.Verified), ("/mnt/NAS", MediaStatus.Verified)),
+        };
+        VerificationSummary summary = CreateSummary(3, 1, 1, 1, 0, OverallSafetyStatus.UnsafeToFormat);
+
+        string html = await GenerateAsync(new HtmlReportGenerator(), summary, results, "missing.html");
+
+        Assert.Equal(["Missing", "Partial", "Verified"], GetFileStatuses(html));
+    }
+
+    [Fact]
     public async Task HtmlAndCsv_CorruptBackups_ReportedAsCorruptWithCountsMatchingEngineSummary()
     {
         VerificationResultItem allVerified = CreateItem(
