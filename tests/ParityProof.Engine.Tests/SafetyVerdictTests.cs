@@ -85,6 +85,9 @@ public sealed class SafetyVerdictTests
         Assert.EndsWith(
             " The file filter left out 1 file that was not checked (.hif).",
             SafetyVerdict.From(safe with { SkippedFileTypes = [new(".hif", 1)] }).Explanation);
+        Assert.EndsWith(
+            " (.mp4, .ctg, no extension).",
+            SafetyVerdict.From(safe with { SkippedFileTypes = types[..3] }).Explanation);
         Assert.All(
             Enum.GetValues<OverallSafetyStatus>(),
             status => Assert.EndsWith(
