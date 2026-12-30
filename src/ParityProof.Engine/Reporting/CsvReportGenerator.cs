@@ -97,6 +97,16 @@ public sealed class CsvReportGenerator : IReportGenerator
             }
         }
 
+        if (summary.UnreadableFolders.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("UnreadableFolder");
+            foreach (string folder in summary.UnreadableFolders)
+            {
+                sb.AppendLine(FormatCsvField(folder));
+            }
+        }
+
         await File.WriteAllTextAsync(outputPath, sb.ToString(), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
     }
 

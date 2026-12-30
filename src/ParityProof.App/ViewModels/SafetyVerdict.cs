@@ -67,6 +67,12 @@ public sealed record SafetyVerdict
     private static string ExplainUnsafe(VerificationSummary summary)
     {
         List<string> sentences = new();
+        if (summary.UnreadableFolders.Count > 0)
+        {
+            sentences.Add(
+                $"{FormatFolders(summary)} could not be read completely, so some files may not have been checked.");
+        }
+
         if (summary.MissingFiles > 0)
         {
             sentences.Add($"{FormatFiles(summary.MissingFiles, "is", "are")} missing from every backup.");
@@ -91,6 +97,19 @@ public sealed record SafetyVerdict
         }
 
         return string.Join(" ", sentences);
+    }
+
+    private static string FormatFolders(VerificationSummary summary)
+    {
+        string firstFolder = summary.UnreadableFolders[0] == "."
+            ? summary.SourcePath
+            : summary.UnreadableFolders[0];
+        return summary.UnreadableFolders.Count switch
+        {
+            1 => $"The folder {firstFolder}",
+            2 => $"The folder {firstFolder} and 1 other",
+            int count => $"The folder {firstFolder} and {count - 1} others"
+        };
     }
 
     private static string FormatFiles(int count, string singularVerb, string pluralVerb) =>

@@ -21,6 +21,9 @@ public static class FastDirectoryScanner
 {
     private const int PROGRESS_REPORT_INTERVAL_MS = 50;
 
+    // Every ext4 drive has this folder at its root, and only the administrator can read it.
+    private const string LINUX_REPAIR_FOLDER = "lost+found";
+
     private static readonly HashSet<string> RawExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".cr2", ".cr3", ".nef", ".arw", ".raf", ".dng", ".rw2", ".orf", ".iiq", ".3fr"
@@ -129,6 +132,10 @@ public static class FastDirectoryScanner
             cancellationToken: cancellationToken).GetAwaiter().GetResult();
     }
 
+    /// <param name="onUnreadableDirectory">
+    /// Called with the relative path of each folder that could not be read completely ("." for the root), possibly
+    /// from several threads at once. Files in such a folder can be absent from the result.
+    /// </param>
     [LogMethod]
     public static async Task<IReadOnlyList<MediaFile>> ScanDirectoryAsync(
         string rootPath,
@@ -140,7 +147,8 @@ public static class FastDirectoryScanner
         CancellationToken cancellationToken = default,
         PauseToken pauseToken = default,
         string? destinationId = null,
-        string? destinationName = null)
+        string? destinationName = null,
+        Action<string>? onUnreadableDirectory = null)
     {
         List<MediaFile> emptyList = new();
         if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
@@ -317,7 +325,7 @@ public static class FastDirectoryScanner
         EnumerationOptions enumOptions = new()
         {
             RecurseSubdirectories = false,
-            IgnoreInaccessible = true,
+            IgnoreInaccessible = false,
             AttributesToSkip = FileAttributes.System | FileAttributes.Hidden,
             MatchCasing = MatchCasing.CaseInsensitive
         };
@@ -347,6 +355,7 @@ public static class FastDirectoryScanner
                         currentActiveFolder = isRootDir ? currentDir : normalizedRelativeDir;
 
                         List<string> subDirectoriesToEnqueue = new();
+                        Exception? readError = null;
                         try
                         {
                             FileSystemEnumerable<bool> fileSystemEnumerable = new(
@@ -393,6 +402,12 @@ public static class FastDirectoryScanner
                                     string fullPath = Path.Combine(currentDir, fileName);
                                     string relativePath = isRootDir ? fileName : $"{normalizedRelativeDir}/{fileName}";
                                     long fileLength = entry.Length;
+                                    if (fileLength == 0 && FindLookupError(fullPath) is { } lookupError)
+                                    {
+                                        readError = lookupError;
+                                        return false;
+                                    }
+
                                     DateTime lastWriteTimeUtc = entry.LastWriteTimeUtc.UtcDateTime;
                                     string extString = extSpan.ToString();
                                     MediaCategory category = CategorizeExtension(extString);
@@ -471,7 +486,13 @@ public static class FastDirectoryScanner
                         }
                         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                         {
-                            // Inaccessible directory skipped safely
+                            readError = ex;
+                        }
+
+                        if (readError is not null && relativeDir != LINUX_REPAIR_FOLDER)
+                        {
+                            AppLogger.Logger.Warning(readError, "Could not read all of folder {FolderPath}", currentDir);
+                            onUnreadableDirectory?.Invoke(isRootDir ? "." : normalizedRelativeDir);
                         }
 
                         if (subDirectoriesToEnqueue.Count > 0)
@@ -531,6 +552,20 @@ public static class FastDirectoryScanner
             Stages: CreateScanStages(finalResults.Count, totalDiscoveredBytes, finalRate, isCompleted: true)));
 
         return finalResults;
+    }
+
+    // Linux reports a file that it cannot look up as an empty file instead of raising an error.
+    private static Exception? FindLookupError(string filePath)
+    {
+        try
+        {
+            _ = new FileInfo(filePath).Length;
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ex;
+        }
     }
 
     private static IReadOnlyList<StageProgressInfo> CreateScanStages(

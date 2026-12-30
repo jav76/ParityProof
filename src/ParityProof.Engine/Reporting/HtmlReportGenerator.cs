@@ -40,6 +40,10 @@ public sealed class HtmlReportGenerator : IReportGenerator
             OverallSafetyStatus.NoMediaFound => "NO MEDIA DETECTED - DO NOT FORMAT",
             _ => $"UNSAFE TO FORMAT - {summary.MissingFiles:N0} MISSING, {summary.CorruptFiles:N0} CORRUPT"
         };
+        if (summary.UnreadableFolders.Count > 0)
+        {
+            badgeText += $", {summary.UnreadableFolders.Count:N0} UNREADABLE FOLDERS";
+        }
 
         sb.AppendLine("<!DOCTYPE html>");
         sb.AppendLine("<html lang=\"en\">");
@@ -87,6 +91,7 @@ public sealed class HtmlReportGenerator : IReportGenerator
         }
         sb.AppendLine("    </div>");
 
+        AppendUnreadableFolders(sb, summary);
         AppendDestinationsTable(sb, results);
 
         sb.AppendLine("    <h2>Media Verification Details</h2>");
@@ -191,6 +196,23 @@ public sealed class HtmlReportGenerator : IReportGenerator
         sb.AppendLine("</html>");
 
         await File.WriteAllTextAsync(outputPath, sb.ToString(), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static void AppendUnreadableFolders(StringBuilder sb, VerificationSummary summary)
+    {
+        if (summary.UnreadableFolders.Count == 0)
+        {
+            return;
+        }
+
+        sb.AppendLine("    <h2>Folders That Could Not Be Read</h2>");
+        sb.AppendLine("    <p>Files in these folders on the card may be missing from this report.</p>");
+        sb.AppendLine("    <ul>");
+        foreach (string folder in summary.UnreadableFolders)
+        {
+            sb.AppendLine($"      <li><code>{WebUtility.HtmlEncode(folder)}</code></li>");
+        }
+        sb.AppendLine("    </ul>");
     }
 
     private static void AppendDestinationsTable(StringBuilder sb, IReadOnlyList<VerificationResultItem> results)

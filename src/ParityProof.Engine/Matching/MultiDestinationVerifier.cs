@@ -138,6 +138,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             DestinationTelemetries: initialDestTelemetries));
 
         // Launch concurrent directory scans across source media and all active backup targets simultaneously
+        ConcurrentBag<string> unreadableFolderBag = new();
         Task<IReadOnlyList<MediaFile>> sourceScanTask = FastDirectoryScanner.ScanDirectoryAsync(
             sourcePath,
             filterPreset,
@@ -146,7 +147,8 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             referenceTotalBytes: 0,
             progress: progress,
             cancellationToken: cancellationToken,
-            pauseToken: pauseToken);
+            pauseToken: pauseToken,
+            onUnreadableDirectory: unreadableFolderBag.Add);
 
         Task<(BackupDestination Dest, IReadOnlyList<MediaFile> Files)>[] destScanTasks = activeDestinations
             .Select(async dest =>
@@ -171,6 +173,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
         IReadOnlyList<MediaFile> sourceFiles = await sourceScanTask.ConfigureAwait(false);
         long totalBytes = sourceFiles.Sum(f => f.FileLength);
         int totalFiles = sourceFiles.Count;
+        string[] unreadableFolders = unreadableFolderBag.Order(StringComparer.Ordinal).ToArray();
 
         if (totalFiles == 0)
         {
@@ -185,8 +188,13 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                 PartiallyVerifiedFiles: 0,
                 MissingFiles: 0,
                 CorruptFiles: 0,
-                SafetyStatus: OverallSafetyStatus.NoMediaFound,
-                Duration: stopwatch.Elapsed);
+                SafetyStatus: unreadableFolders.Length > 0
+                    ? OverallSafetyStatus.UnsafeToFormat
+                    : OverallSafetyStatus.NoMediaFound,
+                Duration: stopwatch.Elapsed)
+            {
+                UnreadableFolders = unreadableFolders
+            };
 
             return (emptySummary, Array.Empty<VerificationResultItem>());
         }
@@ -867,7 +875,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
         {
             overallStatus = OverallSafetyStatus.NoMediaFound;
         }
-        else if (corruptCount > 0 || missingCount > 0)
+        else if (corruptCount > 0 || missingCount > 0 || unreadableFolders.Length > 0)
         {
             overallStatus = OverallSafetyStatus.UnsafeToFormat;
         }
@@ -909,7 +917,10 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             CorruptFiles: corruptCount,
             SafetyStatus: overallStatus,
             Duration: stopwatch.Elapsed,
-            DuplicateAnalysis: duplicateAnalysis);
+            DuplicateAnalysis: duplicateAnalysis)
+        {
+            UnreadableFolders = unreadableFolders
+        };
 
         Dictionary<string, long> finalDriveSnapshot = new(driveBytesRead);
         progress?.Report(new VerificationProgress(

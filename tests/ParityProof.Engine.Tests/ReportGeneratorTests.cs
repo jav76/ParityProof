@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -37,6 +38,49 @@ public sealed class ReportGeneratorTests : IDisposable
     {
         _testDir = Path.Combine(Path.GetTempPath(), "ParityProof_ReportTests_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_testDir);
+    }
+
+    [Fact]
+    public async Task Reports_ListFoldersThatCouldNotBeRead()
+    {
+        VerificationSummary summary = new(
+            TimestampUtc: DateTime.UtcNow,
+            SourcePath: "/card",
+            Mode: VerificationMode.Quick,
+            TotalFiles: 0,
+            TotalBytes: 0,
+            FullyVerifiedFiles: 0,
+            PartiallyVerifiedFiles: 0,
+            MissingFiles: 0,
+            CorruptFiles: 0,
+            SafetyStatus: OverallSafetyStatus.UnsafeToFormat,
+            Duration: TimeSpan.FromSeconds(1))
+        {
+            UnreadableFolders = ["DCIM/<101>", "=MISC"]
+        };
+
+        foreach (IReportGenerator generator in new IReportGenerator[]
+                 {
+                     new HtmlReportGenerator(), new CsvReportGenerator(), new JsonReportGenerator()
+                 })
+        {
+            await generator.GenerateReportAsync(summary, [], Path.Combine(_testDir, "report" + generator.FileExtension));
+        }
+
+        string html = await File.ReadAllTextAsync(Path.Combine(_testDir, "report.html"));
+        Assert.Contains("UNSAFE TO FORMAT - 0 MISSING, 0 CORRUPT, 2 UNREADABLE FOLDERS", html);
+        Assert.Contains("<li><code>DCIM/&lt;101&gt;</code></li>", html);
+
+        string csv = await File.ReadAllTextAsync(Path.Combine(_testDir, "report.csv"));
+        Assert.EndsWith(
+            string.Join(Environment.NewLine, "", "UnreadableFolder", "\"DCIM/<101>\"", "\"'=MISC\"", ""),
+            csv);
+
+        using JsonDocument json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_testDir, "report.json")));
+        Assert.Equal(
+            ["DCIM/<101>", "=MISC"],
+            json.RootElement.GetProperty("summary").GetProperty("unreadableFolders").EnumerateArray()
+                .Select(folder => folder.GetString()));
     }
 
     [Fact]
