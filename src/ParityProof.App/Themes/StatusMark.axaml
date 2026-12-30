@@ -2,7 +2,24 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:controls="using:ParityProof.App.Controls">
 
-    <!-- Each shape is drawn in a box of 10 by 16. A normal file is a slot of 10 by 12 in the middle of it. -->
+    <!-- Each shape is drawn in a box of 10 by 16. A normal file is a slot of 10 by 12 in the middle of it.
+         ParityStrip stretches the same shapes. -->
+
+    <!-- A dash: nothing is known -->
+    <StreamGeometry x:Key="StatusShapeNotChecked">M0,7 H10 V9 H0 Z</StreamGeometry>
+
+    <!-- A full slot -->
+    <StreamGeometry x:Key="StatusShapeVerified">M0,2 H10 V14 H0 Z</StreamGeometry>
+
+    <!-- A slot that is half full -->
+    <StreamGeometry x:Key="StatusShapePartial">F0 M0,2 H10 V14 H0 Z M5,3 H9 V13 H5 Z</StreamGeometry>
+
+    <!-- An empty slot, open at the top -->
+    <StreamGeometry x:Key="StatusShapeMissing">M0,2 H2 V10 H8 V2 H10 V14 H0 Z</StreamGeometry>
+
+    <!-- Stands taller than its slot, with a crack through it -->
+    <StreamGeometry x:Key="StatusShapeCorrupt">M0,0 H10 V5 L0,9 Z M10,8 V16 H0 V12 Z</StreamGeometry>
+
     <ControlTheme x:Key="{x:Type controls:StatusMark}" TargetType="controls:StatusMark">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
         <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
@@ -18,47 +35,42 @@
             </ControlTemplate>
         </Setter>
 
-        <!-- A dash: nothing is known -->
         <Style Selector="^[Status=NotChecked]">
             <Setter Property="Label" Value="Not checked"/>
             <Style Selector="^ /template/ Path#Mark">
-                <Setter Property="Data" Value="M0,7 H10 V9 H0 Z"/>
+                <Setter Property="Data" Value="{StaticResource StatusShapeNotChecked}"/>
                 <Setter Property="Fill" Value="{DynamicResource StatusNotChecked}"/>
             </Style>
         </Style>
 
-        <!-- A full slot -->
         <Style Selector="^[Status=Verified]">
             <Setter Property="Label" Value="Verified"/>
             <Style Selector="^ /template/ Path#Mark">
-                <Setter Property="Data" Value="M0,2 H10 V14 H0 Z"/>
+                <Setter Property="Data" Value="{StaticResource StatusShapeVerified}"/>
                 <Setter Property="Fill" Value="{DynamicResource StatusVerified}"/>
             </Style>
         </Style>
 
-        <!-- A slot that is half full -->
         <Style Selector="^[Status=Partial]">
             <Setter Property="Label" Value="Partial"/>
             <Style Selector="^ /template/ Path#Mark">
-                <Setter Property="Data" Value="F0 M0,2 H10 V14 H0 Z M5,3 H9 V13 H5 Z"/>
+                <Setter Property="Data" Value="{StaticResource StatusShapePartial}"/>
                 <Setter Property="Fill" Value="{DynamicResource StatusPartial}"/>
             </Style>
         </Style>
 
-        <!-- An empty slot, open at the top -->
         <Style Selector="^[Status=Missing]">
             <Setter Property="Label" Value="Missing"/>
             <Style Selector="^ /template/ Path#Mark">
-                <Setter Property="Data" Value="M0,2 H2 V10 H8 V2 H10 V14 H0 Z"/>
+                <Setter Property="Data" Value="{StaticResource StatusShapeMissing}"/>
                 <Setter Property="Fill" Value="{DynamicResource StatusMissing}"/>
             </Style>
         </Style>
 
-        <!-- Stands taller than its slot, with a crack through it -->
         <Style Selector="^[Status=Corrupt]">
             <Setter Property="Label" Value="Corrupt"/>
             <Style Selector="^ /template/ Path#Mark">
-                <Setter Property="Data" Value="M0,0 H10 V5 L0,9 Z M10,8 V16 H0 V12 Z"/>
+                <Setter Property="Data" Value="{StaticResource StatusShapeCorrupt}"/>
                 <Setter Property="Fill" Value="{DynamicResource StatusCorrupt}"/>
             </Style>
         </Style>
