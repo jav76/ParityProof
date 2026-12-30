@@ -147,7 +147,7 @@ public static class AsyncDoubleBufferedFileHasher
 
             if (read <= 0)
             {
-                break;
+                throw new EndOfStreamException(ChunkReader.ENDED_EARLY_MESSAGE);
             }
 
             totalRead += read;

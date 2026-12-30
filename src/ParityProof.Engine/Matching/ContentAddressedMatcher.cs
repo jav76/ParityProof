@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -90,6 +91,7 @@ public sealed class ContentAddressedMatcher
             if (!updated.HeadHash.HasValue || !updated.TailHash.HasValue)
             {
                 (ulong head, ulong tail) = ChunkReader.ComputeHeadTailHash(file.FullPath);
+                ScannedFile.ThrowIfSizeChanged(file);
                 updated = updated with { HeadHash = head, TailHash = tail };
                 onBytesRead?.Invoke(ChunkReader.DEFAULT_CHUNK_SIZE * 2);
 
@@ -116,6 +118,7 @@ public sealed class ContentAddressedMatcher
                     file.FullPath,
                     onBytesRead: onBytesRead,
                     cancellationToken: cancellationToken);
+                ScannedFile.ThrowIfSizeChanged(file);
 
                 updated = updated with { DeepHash = deepHash };
 
@@ -142,6 +145,7 @@ public sealed class ContentAddressedMatcher
                     file.FullPath,
                     onBytesRead: onBytesRead,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
+                ScannedFile.ThrowIfSizeChanged(file);
 
                 updated = updated with
                 {
@@ -256,7 +260,8 @@ public sealed class ContentAddressedMatcher
         ChannelWriter<MediaFile>? persistenceWriter = null,
         Action<long>? onSourceBytesRead = null,
         Action<long>? onDestBytesRead = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ConcurrentDictionary<string, ExceptionDispatchInfo>? unreadableFiles = null)
     {
         if (mode == VerificationMode.SuperFast)
         {
@@ -266,6 +271,7 @@ public sealed class ContentAddressedMatcher
         }
 
         inMemoryCache ??= new ConcurrentDictionary<string, MediaFile>(StringComparer.Ordinal);
+        ExceptionDispatchInfo? readError = null;
 
         if (!destinationIndexByLength.TryGetValue(sourceFile.FileLength, out List<MediaFile>? candidates) ||
             candidates.Count == 0)
@@ -295,13 +301,11 @@ public sealed class ContentAddressedMatcher
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                MediaFile hydratedCandidate = await EnsureHashesAsync(
-                    candidate,
-                    VerificationMode.Quick,
-                    inMemoryCache,
-                    persistenceWriter,
-                    onDestBytesRead,
-                    cancellationToken).ConfigureAwait(false);
+                MediaFile? hydratedCandidate = await TryHashCandidateAsync(candidate, VerificationMode.Quick).ConfigureAwait(false);
+                if (hydratedCandidate is null)
+                {
+                    continue;
+                }
 
                 if (hydratedSource.HeadHash == hydratedCandidate.HeadHash &&
                     hydratedSource.TailHash == hydratedCandidate.TailHash)
@@ -315,6 +319,8 @@ public sealed class ContentAddressedMatcher
                         DestinationTailHash: hydratedCandidate.TailHash);
                 }
             }
+
+            readError?.Throw();
 
             MediaFile? samePathCandidate = FindSamePath(candidates, sourceFile.RelativePath);
 
@@ -352,13 +358,11 @@ public sealed class ContentAddressedMatcher
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                MediaFile hydratedCandidate = await EnsureHashesAsync(
-                    candidate,
-                    VerificationMode.Deep,
-                    inMemoryCache,
-                    persistenceWriter,
-                    onDestBytesRead,
-                    cancellationToken).ConfigureAwait(false);
+                MediaFile? hydratedCandidate = await TryHashCandidateAsync(candidate, VerificationMode.Deep).ConfigureAwait(false);
+                if (hydratedCandidate is null)
+                {
+                    continue;
+                }
 
                 if (hydratedSource.DeepHash == hydratedCandidate.DeepHash)
                 {
@@ -372,6 +376,8 @@ public sealed class ContentAddressedMatcher
                         DestinationDeepHash: hydratedCandidate.DeepHash);
                 }
             }
+
+            readError?.Throw();
 
             MediaFile? samePathCandidate = FindSamePath(candidates, sourceFile.RelativePath);
 
@@ -439,6 +445,8 @@ public sealed class ContentAddressedMatcher
                             DestinationFullHash: candHash.FullHash);
                     }
 
+                    ScannedFile.ThrowIfSizeChanged(candidate);
+
                     hydratedCandidate = candidate with
                     {
                         FullHash = candHash.FullHash,
@@ -499,13 +507,11 @@ public sealed class ContentAddressedMatcher
                 foreach (MediaFile candidate in orderedCandidates)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    MediaFile quickCand = await EnsureHashesAsync(
-                        candidate,
-                        VerificationMode.Quick,
-                        inMemoryCache,
-                        persistenceWriter,
-                        onDestBytesRead,
-                        cancellationToken).ConfigureAwait(false);
+                    MediaFile? quickCand = await TryHashCandidateAsync(candidate, VerificationMode.Quick).ConfigureAwait(false);
+                    if (quickCand is null)
+                    {
+                        continue;
+                    }
 
                     if (quickSource.HeadHash == quickCand.HeadHash &&
                         quickSource.TailHash == quickCand.TailHash)
@@ -527,13 +533,11 @@ public sealed class ContentAddressedMatcher
                     foreach (MediaFile qualifiedCand in qualifiedCandidates)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        MediaFile hydratedCand = await EnsureHashesAsync(
-                            qualifiedCand,
-                            VerificationMode.Full,
-                            inMemoryCache,
-                            persistenceWriter,
-                            onDestBytesRead,
-                            cancellationToken).ConfigureAwait(false);
+                        MediaFile? hydratedCand = await TryHashCandidateAsync(qualifiedCand, VerificationMode.Full).ConfigureAwait(false);
+                        if (hydratedCand is null)
+                        {
+                            continue;
+                        }
 
                         if (hydratedSource.FullHash == hydratedCand.FullHash)
                         {
@@ -549,6 +553,8 @@ public sealed class ContentAddressedMatcher
                         }
                     }
                 }
+
+                readError?.Throw();
 
                 MediaFile? samePathCandidate = FindSamePath(candidates, sourceFile.RelativePath);
 
@@ -577,6 +583,36 @@ public sealed class ContentAddressedMatcher
             DestinationId: destination.Id,
             DestinationRootPath: destination.RootPath,
             Status: MediaStatus.Missing);
+
+        // A backup file that cannot be read may be the match, so it is an error unless another file matches.
+        // It is tried only once: with an unplugged backup, every photo would otherwise try every file on it again.
+        async Task<MediaFile?> TryHashCandidateAsync(MediaFile candidate, VerificationMode hashMode)
+        {
+            if (unreadableFiles is not null &&
+                unreadableFiles.TryGetValue(candidate.FullPath, out ExceptionDispatchInfo? earlierError))
+            {
+                readError ??= earlierError;
+                return null;
+            }
+
+            try
+            {
+                return await EnsureHashesAsync(
+                    candidate,
+                    hashMode,
+                    inMemoryCache,
+                    persistenceWriter,
+                    onDestBytesRead,
+                    cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ExceptionDispatchInfo error = ExceptionDispatchInfo.Capture(ex);
+                unreadableFiles?.TryAdd(candidate.FullPath, error);
+                readError ??= error;
+                return null;
+            }
+        }
     }
 
     private static (long Length, string Name) NameAndSizeOf(MediaFile file) =>
