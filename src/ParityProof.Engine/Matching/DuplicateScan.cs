@@ -66,7 +66,8 @@ public sealed class DuplicateScan
                     cancellationToken: cancellationToken,
                     pauseToken: pauseToken,
                     destinationId: destination.Id,
-                    destinationName: destination.Name).ConfigureAwait(false);
+                    destinationName: destination.Name,
+                    excludedDirectory: sourcePath).ConfigureAwait(false);
                 return (destination.Id, files);
             })
             .ToArray();

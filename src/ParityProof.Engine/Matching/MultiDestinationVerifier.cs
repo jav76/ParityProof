@@ -161,7 +161,8 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                     cancellationToken: cancellationToken,
                     pauseToken: pauseToken,
                     destinationId: dest.Id,
-                    destinationName: dest.Name).ConfigureAwait(false);
+                    destinationName: dest.Name,
+                    excludedDirectory: sourcePath).ConfigureAwait(false);
                 return (dest, files);
             })
             .ToArray();

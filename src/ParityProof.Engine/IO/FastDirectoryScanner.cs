@@ -129,6 +129,10 @@ public static class FastDirectoryScanner
             cancellationToken: cancellationToken).GetAwaiter().GetResult();
     }
 
+    /// <param name="excludedDirectory">
+    /// A folder whose files are left out, also when it is reached through another path. Backups are scanned without
+    /// the card, because a card inside a backup folder would otherwise count as its own backup.
+    /// </param>
     [LogMethod]
     public static async Task<IReadOnlyList<MediaFile>> ScanDirectoryAsync(
         string rootPath,
@@ -140,7 +144,8 @@ public static class FastDirectoryScanner
         CancellationToken cancellationToken = default,
         PauseToken pauseToken = default,
         string? destinationId = null,
-        string? destinationName = null)
+        string? destinationName = null,
+        string? excludedDirectory = null)
     {
         List<MediaFile> emptyList = new();
         if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
@@ -155,6 +160,22 @@ public static class FastDirectoryScanner
         ConcurrentDictionary<string, byte> visitedDirectories = new(
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         visitedDirectories.TryAdd(normalizedRoot, 0);
+
+        if (excludedDirectory is not null)
+        {
+            string realRoot = RealPath.Resolve(rootPath);
+            string realExcluded = RealPath.Resolve(excludedDirectory);
+            if (RealPath.IsSameOrInside(realRoot, realExcluded))
+            {
+                return emptyList;
+            }
+
+            if (RealPath.IsSameOrInside(realExcluded, realRoot))
+            {
+                string excludedSubDir = Path.GetRelativePath(realRoot, realExcluded);
+                visitedDirectories.TryAdd(Path.Combine(normalizedRoot, excludedSubDir), 0);
+            }
+        }
 
         int workerCount = StorageMediaDetector.GetRecommendedWorkerCount(rootPath);
         Channel<string> dirQueue = Channel.CreateUnbounded<string>(new UnboundedChannelOptions
