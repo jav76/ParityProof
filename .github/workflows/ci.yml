@@ -1,10 +1,9 @@
 name: CI
 
 on:
-  push:
-    branches: [ master, main ]
-  # No base-branch filter, so stacked PRs that target another feature branch are checked too.
-  pull_request:
+  # GitHub-hosted runners are kept for releases, so pull requests and pushes do not start this workflow.
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -96,28 +95,3 @@ jobs:
           path: ./format-report.json
           if-no-files-found: ignore
           retention-days: 7
-
-  cross-platform-build-check:
-    name: Build Check (${{ matrix.rid }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            rid: linux-x64
-          - os: windows-latest
-            rid: win-x64
-          - os: macos-latest
-            rid: osx-arm64
-    runs-on: ${{ matrix.os }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Verify build for ${{ matrix.rid }}
-        run: dotnet build src/ParityProof.App/ParityProof.App.csproj --configuration Release -p:nodeReuse=false

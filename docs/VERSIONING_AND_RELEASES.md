@@ -36,11 +36,14 @@ $$\text{v}\mathbf{MAJOR}.\mathbf{MINOR}.\mathbf{PATCH}[-\mathbf{PRERELEASE}]$$
 ## 2. GitHub Actions Workflows
 
 ### Continuous Integration (`ci.yml`)
-- **Trigger**: Automatic on `push` to `master`/`main` and any `pull_request`.
+- **Trigger**: Called by `release.yml` before each release, or started manually via `workflow_dispatch`. It does not run on pull requests or pushes, to save GitHub-hosted runner usage.
 - **Jobs**:
   - `test`: Executes the unit test suite on Linux (`ubuntu-latest`) and collects code coverage.
   - `check-format`: Validates C# code style via `dotnet format --verify-no-changes`.
-  - `cross-platform-build-check`: Compiles the project across Ubuntu, Windows, and macOS runners.
+
+### Cross-Platform Build Check (`build-check.yml`)
+- **Trigger**: Manual only, via `workflow_dispatch`, because a release builds every platform itself.
+- **Jobs**: Compiles the project across Ubuntu, Windows, and macOS runners.
 
 ### Release Automation (`release.yml`)
 - **Trigger**: Push of any Git tag matching `v*` (e.g., `v1.0.0`, `v1.0.0-rc.1`) or manual trigger via `workflow_dispatch`.
@@ -71,7 +74,16 @@ Every release job aggregates all archives and installers, computing a unified `c
 ## 4. How to Cut a Release
 
 ### Step 1: Ensure Main Branch is Healthy
-Ensure all pull request checks pass in [ci.yml](file:///home/jaret/Documents/GitHub/ImageVerifier/.github/workflows/ci.yml).
+Pull requests are not checked automatically, so run the checks locally on `main` before tagging:
+```bash
+dotnet test ParityProof.slnx -c Release
+dotnet format ParityProof.slnx --verify-no-changes --severity warn
+```
+
+To also check the Windows and macOS builds, start [build-check.yml](../.github/workflows/build-check.yml) manually:
+```bash
+gh workflow run build-check.yml --ref main
+```
 
 ### Step 2: Create and Push Git Tag
 
@@ -90,10 +102,11 @@ git push origin v1.0.0-rc.1
 ### Step 3: Automated Workflow Execution
 The `release.yml` workflow will automatically:
 1. Extract `1.0.0` or `1.0.0-rc.1`.
-2. Compile Native AOT binaries across all 7 targets in parallel.
-3. Generate `.zip`, `.tar.gz`, `.msi`, `.deb`, and `.dmg` assets.
-4. Calculate SHA-256 hashes.
-5. Create the GitHub Release with attached assets and release notes.
+2. Run the unit tests and the formatting check. If either fails, nothing is built or published.
+3. Compile Native AOT binaries across all 7 targets in parallel.
+4. Generate `.zip`, `.tar.gz`, `.msi`, `.deb`, and `.dmg` assets.
+5. Calculate SHA-256 hashes.
+6. Create the GitHub Release with attached assets and release notes.
 
 ---
 
