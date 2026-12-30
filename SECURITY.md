@@ -12,4 +12,4 @@ Only the latest release gets security fixes.
 
 ## Pull requests from forks
 
-Checks run on GitHub-hosted runners with a read-only token and no access to secrets. GitHub may hold the first run until the maintainer approves it.
+Checks run on GitHub-hosted runners with a read-only token and no access to secrets. The maintainer approves each run before it starts.

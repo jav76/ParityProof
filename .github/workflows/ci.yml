@@ -45,7 +45,14 @@ jobs:
         run: dotnet restore ParityProof.slnx
 
       - name: Build solution in Release mode
-        run: dotnet build ParityProof.slnx --configuration Release --no-restore
+        # Windows can lock a newly built file for longer than the SDK waits. Only that error gets a second try.
+        run: |
+          build() { dotnet build ParityProof.slnx --configuration Release --no-restore --disable-build-servers; }
+          if ! build 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            grep -q "being used by another process" "$RUNNER_TEMP/build.log" || exit 1
+            echo "::warning::A build file was locked by another process, so the build runs once more."
+            build
+          fi
 
       - name: Execute unit test suite
         run: |
