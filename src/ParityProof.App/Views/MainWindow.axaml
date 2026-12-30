@@ -27,12 +27,12 @@
         <KeyBinding Gesture="Ctrl+P" Command="{Binding RequestPauseResumeCommand}"/>
         <KeyBinding Gesture="Ctrl+Shift+C" Command="{Binding CopyMissingCommand}"/>
         <KeyBinding Gesture="Ctrl+D" Command="{Binding ScanDuplicatesCommand}"/>
-        <KeyBinding Gesture="Ctrl+1" Command="{Binding SetActiveTabCommand}" CommandParameter="All"/>
-        <KeyBinding Gesture="Ctrl+2" Command="{Binding SetActiveTabCommand}" CommandParameter="Verified"/>
-        <KeyBinding Gesture="Ctrl+3" Command="{Binding SetActiveTabCommand}" CommandParameter="Missing"/>
-        <KeyBinding Gesture="Ctrl+4" Command="{Binding SetActiveTabCommand}" CommandParameter="Partial"/>
-        <KeyBinding Gesture="Ctrl+5" Command="{Binding SetActiveTabCommand}" CommandParameter="Corrupt"/>
-        <KeyBinding Gesture="Ctrl+6" Command="{Binding SetActiveTabCommand}" CommandParameter="Duplicates"/>
+        <KeyBinding Gesture="Ctrl+D1" Command="{Binding SetActiveTabCommand}" CommandParameter="All"/>
+        <KeyBinding Gesture="Ctrl+D2" Command="{Binding SetActiveTabCommand}" CommandParameter="Verified"/>
+        <KeyBinding Gesture="Ctrl+D3" Command="{Binding SetActiveTabCommand}" CommandParameter="Missing"/>
+        <KeyBinding Gesture="Ctrl+D4" Command="{Binding SetActiveTabCommand}" CommandParameter="Partial"/>
+        <KeyBinding Gesture="Ctrl+D5" Command="{Binding SetActiveTabCommand}" CommandParameter="Corrupt"/>
+        <KeyBinding Gesture="Ctrl+D6" Command="{Binding SetActiveTabCommand}" CommandParameter="Duplicates"/>
         <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding IncreaseTextScaleCommand}"/>
         <KeyBinding Gesture="Ctrl+Add" Command="{Binding IncreaseTextScaleCommand}"/>
         <KeyBinding Gesture="Ctrl+OemMinus" Command="{Binding DecreaseTextScaleCommand}"/>
@@ -342,61 +342,64 @@
         <!-- 3. Main Workspace: Left Controls Panel & Right Media Grid -->
         <Grid Grid.Row="2" ColumnDefinitions="Auto,Auto,*">
             <!-- Left Controls Panel -->
-            <Border Grid.Column="0" Width="{Binding SidebarWidth}" MinWidth="240" MaxWidth="500" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="8" Padding="16">
+            <Border x:Name="SetupPanel" Grid.Column="0" Width="{Binding SidebarWidth}" MinWidth="240" MaxWidth="500" Classes="panel"
+                    TextElement.FontFamily="{StaticResource FontText}">
                 <Grid RowDefinitions="*,Auto">
                 <ScrollViewer Grid.Row="0">
                     <StackPanel Spacing="16">
                         <!-- Source Card Section -->
                         <StackPanel Spacing="6" IsEnabled="{Binding CanStartOperation}">
-                            <TextBlock Text="SOURCE STORAGE (CARD / FOLDER)" FontSize="11" FontWeight="Bold" Foreground="#64748B"/>
+                            <TextBlock Text="Source storage (card or folder)" Classes="caption"/>
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBox Grid.Column="0" Text="{Binding SourcePath, Mode=TwoWay}" PlaceholderText="Path to SD card or folder..."
-                                         AutomationProperties.Name="Source Media Storage Path" TabIndex="1"
-                                         Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155"/>
+                                         AutomationProperties.Name="Source Media Storage Path" TabIndex="1"/>
                                 <Button Grid.Column="1" Content="Browse" Click="OnBrowseSourceClicked"
                                         AutomationProperties.Name="Browse for Source Storage Folder" TabIndex="2"
-                                        Background="#334155" Foreground="#F8FAFC" Margin="6,0,0,0"/>
+                                        Classes="secondary compact" VerticalAlignment="Stretch" VerticalContentAlignment="Center" Margin="6,0,0,0"/>
                             </Grid>
                         </StackPanel>
 
                         <!-- Destinations Section -->
                         <StackPanel Spacing="6" IsEnabled="{Binding CanStartOperation}">
                             <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Grid.Column="0" Text="BACKUP DESTINATIONS" FontSize="11" FontWeight="Bold" Foreground="#64748B" VerticalAlignment="Center"/>
+                                <TextBlock Grid.Column="0" Text="Backup destinations" Classes="caption" VerticalAlignment="Center"/>
                                 <Button Grid.Column="1" Content="+ Add Dest" Click="OnAddDestinationClicked"
                                         AutomationProperties.Name="Add Backup Destination Folder" TabIndex="3"
-                                        Background="#1E293B" Foreground="#38BDF8" BorderBrush="#334155" Padding="8,4" FontSize="11"/>
+                                        Classes="secondary compact"/>
                             </Grid>
 
                             <ItemsControl ItemsSource="{Binding Destinations}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:BackupDestinationViewModel">
-                                        <Border Background="#1E293B" CornerRadius="6" Padding="10,8" Margin="0,0,0,6" BorderBrush="#334155" BorderThickness="1">
+                                        <Border Classes="panel" Padding="10,8" Margin="0,0,0,6">
                                             <StackPanel Spacing="6">
                                                 <Grid ColumnDefinitions="Auto,*,Auto">
-                                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                              AutomationProperties.Name="{Binding Name, StringFormat='Use {0}'}"/>
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" Foreground="#F8FAFC"/>
-                                                        <TextBlock Text="{Binding RootPath}" FontSize="11" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeSmall}"/>
+                                                        <TextBlock Text="{Binding RootPath}" Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RootPath}"/>
                                                     </StackPanel>
                                                     <Button Grid.Column="2" Content="✕"
                                                             Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveDestinationCommand}"
                                                             CommandParameter="{Binding}"
-                                                            Background="Transparent" Foreground="#EF4444" FontSize="12" Padding="4"/>
+                                                            AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}"
+                                                            Classes="quiet compact"/>
                                                 </Grid>
 
                                                 <!-- Capacity Gauge Strip -->
                                                 <StackPanel Spacing="3" IsVisible="{Binding HasSpaceInfo}">
                                                     <Grid ColumnDefinitions="*,Auto">
-                                                        <TextBlock Grid.Column="0" Text="{Binding CapacityFormatted}" FontSize="10" Foreground="#94A3B8"/>
-                                                        <TextBlock Grid.Column="1" Text="{Binding CapacityUsedPercentage, StringFormat='{}{0:F0}% used'}" FontSize="10" FontWeight="SemiBold" Foreground="{Binding CapacityBarColor}"/>
+                                                        <TextBlock Grid.Column="0" Text="{Binding CapacityFormatted}" Classes="caption"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding CapacityUsedPercentage, StringFormat='{}{0:F0}% used'}" Classes="caption"/>
                                                     </Grid>
-                                                    <ProgressBar Value="{Binding CapacityUsedPercentage}" Maximum="100" Height="4" CornerRadius="2"
-                                                                 Foreground="{Binding CapacityBarColor}" Background="#0F172A"/>
+                                                    <ProgressBar Value="{Binding CapacityUsedPercentage}" Maximum="100" Height="4" Classes="capacity"
+                                                                 Classes.low="{Binding SpaceLevel, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Low}"
+                                                                 Classes.critical="{Binding SpaceLevel, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Critical}"
+                                                                 AutomationProperties.Name="Used Space"/>
                                                     <!-- Low / Insufficient Space Alert -->
-                                                    <Border Background="#450A0A" BorderBrush="#EF4444" BorderThickness="1" CornerRadius="4" Padding="6,3" Margin="0,2,0,0"
-                                                            IsVisible="{Binding HasCapacityWarning}">
-                                                        <TextBlock Text="{Binding CapacityWarningText}" FontSize="10" Foreground="#FCA5A5" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <Border Classes="notice error" Margin="0,2,0,0" IsVisible="{Binding HasCapacityWarning}">
+                                                        <TextBlock Text="{Binding CapacityWarningText}" Classes="supporting" TextWrapping="Wrap"/>
                                                     </Border>
                                                 </StackPanel>
                                             </StackPanel>
@@ -408,99 +411,40 @@
 
                         <!-- Verification Mode -->
                         <StackPanel Spacing="6" IsEnabled="{Binding CanStartOperation}">
-                            <TextBlock Text="VERIFICATION MODE" FontSize="11" FontWeight="Bold" Foreground="#64748B"/>
-                            <StackPanel Spacing="8">
-                                <RadioButton IsChecked="{Binding SelectedMode, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter={x:Static core:VerificationMode.SuperFast}}"
-                                             GroupName="ModeGroup" Foreground="#E2E8F0">
-                                    <ToolTip.Tip>
-                                        <StackPanel MaxWidth="340" Spacing="4">
-                                            <TextBlock Text="Super-Fast Mode" FontWeight="Bold" FontSize="12" Foreground="#38BDF8"/>
-                                            <TextBlock Text="Checks only that each backup has a file with the same name and exact size. It does not read the files, so it cannot find damage, or an older photo that happens to have the same name and size. Renamed copies show as missing. Use it as a quick sanity check, and run Quick or a deeper mode before you format a card."
-                                                       TextWrapping="Wrap" FontSize="11" Foreground="#CBD5E1"/>
+                            <TextBlock Text="Verification mode" Classes="caption"/>
+                            <ListBox ItemsSource="{Binding ModeOptions}" Classes="choices"
+                                     SelectedValue="{Binding SelectedMode, Mode=TwoWay}"
+                                     SelectedValueBinding="{Binding Mode, DataType={x:Type vm:VerificationModeOption}}"
+                                     AutomationProperties.Name="Verification Mode">
+                                <ListBox.Styles>
+                                    <Style Selector="ListBoxItem" x:DataType="vm:VerificationModeOption">
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                                        <Setter Property="AutomationProperties.HelpText" Value="{Binding Summary}"/>
+                                    </Style>
+                                </ListBox.Styles>
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:VerificationModeOption">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent">
+                                            <ToolTip.Tip>
+                                                <StackPanel MaxWidth="340" Spacing="4">
+                                                    <TextBlock Text="{Binding Summary}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Details}" Classes="supporting" TextWrapping="Wrap"/>
+                                                </StackPanel>
+                                            </ToolTip.Tip>
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                            <PathIcon Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-5h2v-4h-2v4zm0-6h2V7h-2v2z"
+                                                      Foreground="{DynamicResource TextMuted}" Width="13" Height="13" VerticalAlignment="Center"/>
                                         </StackPanel>
-                                    </ToolTip.Tip>
-                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <TextBlock Text="Super-Fast" VerticalAlignment="Center"/>
-                                        <Border Width="15" Height="15" CornerRadius="7.5"
-                                                Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
-                                                VerticalAlignment="Center">
-                                            <TextBlock Text="i" FontSize="10" FontWeight="Bold" FontFamily="Courier New, monospace"
-                                                       Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Margin="0,-1,0,0"/>
-                                        </Border>
-                                    </StackPanel>
-                                </RadioButton>
-
-                                <RadioButton IsChecked="{Binding SelectedMode, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter={x:Static core:VerificationMode.Quick}}"
-                                             GroupName="ModeGroup" Foreground="#E2E8F0">
-                                    <ToolTip.Tip>
-                                        <StackPanel MaxWidth="340" Spacing="4">
-                                            <TextBlock Text="Quick Mode" FontWeight="Bold" FontSize="12" Foreground="#38BDF8"/>
-                                            <TextBlock Text="High-speed boundary checksum verification. Validates file size and computes fast 64 KB xxHash3 checksums at the start (head) and end (tail) of each file (128 KB total read per file). Detects truncated files, missing metadata, and transfer cutoffs with minimal disk reads."
-                                                       TextWrapping="Wrap" FontSize="11" Foreground="#CBD5E1"/>
-                                        </StackPanel>
-                                    </ToolTip.Tip>
-                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <TextBlock Text="Quick" VerticalAlignment="Center"/>
-                                        <Border Width="15" Height="15" CornerRadius="7.5"
-                                                Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
-                                                VerticalAlignment="Center">
-                                            <TextBlock Text="i" FontSize="10" FontWeight="Bold" FontFamily="Courier New, monospace"
-                                                       Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Margin="0,-1,0,0"/>
-                                        </Border>
-                                    </StackPanel>
-                                </RadioButton>
-
-                                <RadioButton IsChecked="{Binding SelectedMode, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter={x:Static core:VerificationMode.Deep}}"
-                                             GroupName="ModeGroup" Foreground="#E2E8F0">
-                                    <ToolTip.Tip>
-                                        <StackPanel MaxWidth="340" Spacing="4">
-                                            <TextBlock Text="Deep Probe Mode" FontWeight="Bold" FontSize="12" Foreground="#38BDF8"/>
-                                            <TextBlock Text="Dynamic scale-adaptive multi-point sampling. Reads 100% of files under 4 MB sequentially. For RAW photos (4-128 MB), samples head, tail, and three 256 KB interior slices at 25%, 50%, and 75%. For video files (>128 MB), samples head, tail, and seven 1 MB interior slices from 10% to 90%. Catches interior write corruptions and bit rot while saving 95% to 99.9% of full disk I/O."
-                                                       TextWrapping="Wrap" FontSize="11" Foreground="#CBD5E1"/>
-                                        </StackPanel>
-                                    </ToolTip.Tip>
-                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <TextBlock Text="Deep Probe" VerticalAlignment="Center"/>
-                                        <Border Width="15" Height="15" CornerRadius="7.5"
-                                                Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
-                                                VerticalAlignment="Center">
-                                            <TextBlock Text="i" FontSize="10" FontWeight="Bold" FontFamily="Courier New, monospace"
-                                                       Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Margin="0,-1,0,0"/>
-                                        </Border>
-                                    </StackPanel>
-                                </RadioButton>
-
-                                <RadioButton IsChecked="{Binding SelectedMode, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter={x:Static core:VerificationMode.Full}}"
-                                             GroupName="ModeGroup" Foreground="#E2E8F0">
-                                    <ToolTip.Tip>
-                                        <StackPanel MaxWidth="340" Spacing="4">
-                                            <TextBlock Text="Full Verification Mode" FontWeight="Bold" FontSize="12" Foreground="#38BDF8"/>
-                                            <TextBlock Text="Exhaustive bit-for-bit sequential verification. Reads 100% of every file from start to finish using asynchronous 4 MB double-buffering and xxHash3 to guarantee complete archival integrity. Uses fast-path candidate qualification and early 64 KB head aborts to minimize redundant reads on mismatches."
-                                                       TextWrapping="Wrap" FontSize="11" Foreground="#CBD5E1"/>
-                                        </StackPanel>
-                                    </ToolTip.Tip>
-                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                        <TextBlock Text="Full" VerticalAlignment="Center"/>
-                                        <Border Width="15" Height="15" CornerRadius="7.5"
-                                                Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
-                                                VerticalAlignment="Center">
-                                            <TextBlock Text="i" FontSize="10" FontWeight="Bold" FontFamily="Courier New, monospace"
-                                                       Foreground="#94A3B8" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                       Margin="0,-1,0,0"/>
-                                        </Border>
-                                    </StackPanel>
-                                </RadioButton>
-                            </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
                         </StackPanel>
 
                         <!-- Filter Preset -->
                         <StackPanel Spacing="6" IsEnabled="{Binding CanStartOperation}">
-                            <TextBlock Text="MEDIA FILTER PRESET" FontSize="11" FontWeight="Bold" Foreground="#64748B"/>
+                            <TextBlock Text="Media filter preset" Classes="caption"/>
                             <ComboBox ItemsSource="{Binding FilterPresets}" SelectedItem="{Binding SelectedPreset}"
-                                      HorizontalAlignment="Stretch" Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155">
+                                      HorizontalAlignment="Stretch">
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="models:FilterPreset">
                                         <TextBlock Text="{Binding Name}"/>
@@ -511,10 +455,10 @@
 
                         <!-- Additional Options -->
                         <StackPanel Spacing="6" IsEnabled="{Binding CanStartOperation}">
-                            <TextBlock Text="ADDITIONAL OPTIONS" FontSize="11" FontWeight="Bold" Foreground="#64748B"/>
+                            <TextBlock Text="Additional options" Classes="caption"/>
                             <CheckBox Content="Scan for duplicates during verification"
                                       IsChecked="{Binding ScanDuplicatesDuringVerification}"
-                                      Foreground="#E2E8F0" FontSize="12"/>
+                                      FontSize="{StaticResource FontSizeSmall}"/>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
@@ -525,20 +469,20 @@
                             HotKey="Ctrl+R" AutomationProperties.Name="Verify Backups (Ctrl+R)"
                             TabIndex="10"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                            Background="#2563EB" Foreground="#FFFFFF" FontWeight="Bold" Padding="14"/>
+                            Classes="primary" Padding="14"/>
 
                     <Button Content="SCAN FOR DUPLICATES" Command="{Binding ScanDuplicatesCommand}"
                             HotKey="Ctrl+D" AutomationProperties.Name="Scan for Duplicates (Ctrl+D)"
                             TabIndex="11"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                            Background="#0F766E" Foreground="#FFFFFF" FontWeight="Bold" Padding="12"/>
+                            Classes="secondary" Padding="12"/>
 
                     <Button Content="{Binding CopyToBackupButtonText}" Command="{Binding CopyMissingCommand}"
                             HotKey="Ctrl+Shift+C" AutomationProperties.Name="Copy Unprotected Files to Backup Destinations (Ctrl+Shift+C)"
                             TabIndex="12"
                             IsVisible="{Binding HasUnprotectedFiles}"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                            Background="#B45309" Foreground="#FFFFFF" FontWeight="Bold" Padding="14"/>
+                            Classes="secondary" Padding="12"/>
                 </StackPanel>
                 </Grid>
             </Border>
@@ -549,113 +493,90 @@
                     PointerMoved="OnSidebarSplitterPointerMoved"
                     PointerReleased="OnSidebarSplitterPointerReleased"
                     ToolTip.Tip="Drag to resize controls sidebar">
-                <Border Width="2" Background="#1F2937" HorizontalAlignment="Center" VerticalAlignment="Stretch" CornerRadius="1"/>
+                <Border Width="2" Background="{DynamicResource Line}" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
             </Border>
 
             <!-- Right Media Grid Panel -->
-            <Border Grid.Column="2" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="8" Padding="16">
+            <Border Grid.Column="2" Classes="panel">
                 <Grid RowDefinitions="Auto,*">
                     <!-- Filter Tabs & Search -->
-                    <WrapPanel Grid.Row="0" ItemSpacing="16" LineSpacing="8" Margin="0,0,0,12">
+                    <WrapPanel x:Name="FileToolbar" Grid.Row="0" ItemSpacing="16" LineSpacing="8" Margin="0,0,0,12"
+                               TextElement.FontFamily="{StaticResource FontText}">
                         <!-- Filter Tabs -->
                         <StackPanel Orientation="Horizontal" Spacing="4">
-                            <Button Command="{Binding SetActiveTabCommand}" CommandParameter="All"
-                                    AutomationProperties.Name="Filter All Media Files (Ctrl+1)"
-                                    Background="{Binding ActiveTab, Converter={x:Static conv:TabActiveBackgroundConverter.Instance}, ConverterParameter=All}"
-                                    BorderBrush="{Binding ActiveTab, Converter={x:Static conv:TabActiveBorderBrushConverter.Instance}, ConverterParameter=All}"
-                                    BorderThickness="1" CornerRadius="6"
-                                    Foreground="#F8FAFC" Padding="12,6" FontSize="12">
+                            <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=All}"
+                                         AutomationProperties.Name="Filter All Media Files (Ctrl+1)" GroupName="FileTabs" Classes="tab">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <TextBlock Text="All"/>
-                                    <TextBlock Text="{Binding TotalFiles}" FontWeight="Bold" IsVisible="{Binding HasResults}"/>
+                                    <TextBlock Text="{Binding TotalFiles}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasResults}"/>
                                 </StackPanel>
-                            </Button>
-                            <Button Command="{Binding SetActiveTabCommand}" CommandParameter="Verified"
-                                    AutomationProperties.Name="Filter Verified Media Files (Ctrl+2)"
-                                    Background="{Binding ActiveTab, Converter={x:Static conv:TabActiveBackgroundConverter.Instance}, ConverterParameter=Verified}"
-                                    BorderBrush="{Binding ActiveTab, Converter={x:Static conv:TabActiveBorderBrushConverter.Instance}, ConverterParameter=Verified}"
-                                    BorderThickness="1" CornerRadius="6"
-                                    Foreground="#34D399" Padding="12,6" FontSize="12">
+                            </RadioButton>
+                            <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Verified}"
+                                         AutomationProperties.Name="Filter Verified Media Files (Ctrl+2)" GroupName="FileTabs" Classes="tab">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <controls:StatusMark Status="Verified" ShowLabel="False" Size="12"/>
                                     <TextBlock Text="Verified"/>
-                                    <TextBlock Text="{Binding VerifiedCount}" FontWeight="Bold" IsVisible="{Binding HasResults}"/>
+                                    <TextBlock Text="{Binding VerifiedCount}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasResults}"/>
                                 </StackPanel>
-                            </Button>
-                            <Button Command="{Binding SetActiveTabCommand}" CommandParameter="Missing"
-                                    AutomationProperties.Name="Filter Missing Media Files (Ctrl+3)"
-                                    Background="{Binding ActiveTab, Converter={x:Static conv:TabActiveBackgroundConverter.Instance}, ConverterParameter=Missing}"
-                                    BorderBrush="{Binding ActiveTab, Converter={x:Static conv:TabActiveBorderBrushConverter.Instance}, ConverterParameter=Missing}"
-                                    BorderThickness="1" CornerRadius="6"
-                                    Foreground="#FB7185" Padding="12,6" FontSize="12">
+                            </RadioButton>
+                            <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Missing}"
+                                         AutomationProperties.Name="Filter Missing Media Files (Ctrl+3)" GroupName="FileTabs" Classes="tab">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <controls:StatusMark Status="Missing" ShowLabel="False" Size="12"/>
                                     <TextBlock Text="Missing"/>
-                                    <TextBlock Text="{Binding MissingCount}" FontWeight="Bold" IsVisible="{Binding HasResults}"/>
+                                    <TextBlock Text="{Binding MissingCount}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasResults}"/>
                                 </StackPanel>
-                            </Button>
-                            <Button Command="{Binding SetActiveTabCommand}" CommandParameter="Partial"
-                                    AutomationProperties.Name="Filter Partially Backed Up Media Files (Ctrl+4)"
-                                    Background="{Binding ActiveTab, Converter={x:Static conv:TabActiveBackgroundConverter.Instance}, ConverterParameter=Partial}"
-                                    BorderBrush="{Binding ActiveTab, Converter={x:Static conv:TabActiveBorderBrushConverter.Instance}, ConverterParameter=Partial}"
-                                    BorderThickness="1" CornerRadius="6"
-                                    Foreground="#FDE047" Padding="12,6" FontSize="12">
+                            </RadioButton>
+                            <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Partial}"
+                                         AutomationProperties.Name="Filter Partially Backed Up Media Files (Ctrl+4)" GroupName="FileTabs" Classes="tab">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <controls:StatusMark Status="Partial" ShowLabel="False" Size="12"/>
                                     <TextBlock Text="Partial"/>
-                                    <TextBlock Text="{Binding PartialCount}" FontWeight="Bold" IsVisible="{Binding HasResults}"/>
+                                    <TextBlock Text="{Binding PartialCount}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasResults}"/>
                                 </StackPanel>
-                            </Button>
-                            <Button Command="{Binding SetActiveTabCommand}" CommandParameter="Corrupt"
-                                    AutomationProperties.Name="Filter Corrupt Media Files (Ctrl+5)"
-                                    Background="{Binding ActiveTab, Converter={x:Static conv:TabActiveBackgroundConverter.Instance}, ConverterParameter=Corrupt}"
-                                    BorderBrush="{Binding ActiveTab, Converter={x:Static conv:TabActiveBorderBrushConverter.Instance}, ConverterParameter=Corrupt}"
-                                    BorderThickness="1" CornerRadius="6"
-                                    Foreground="#FBBF24" Padding="12,6" FontSize="12">
+                            </RadioButton>
+                            <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Corrupt}"
+                                         AutomationProperties.Name="Filter Corrupt Media Files (Ctrl+5)" GroupName="FileTabs" Classes="tab">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <controls:StatusMark Status="Corrupt" ShowLabel="False" Size="12"/>
                                     <TextBlock Text="Corrupt"/>
-                                    <TextBlock Text="{Binding CorruptCount}" FontWeight="Bold" IsVisible="{Binding HasResults}"/>
+                                    <TextBlock Text="{Binding CorruptCount}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasResults}"/>
                                 </StackPanel>
-                            </Button>
-                            <Button Command="{Binding SetActiveTabCommand}" CommandParameter="Duplicates"
-                                    AutomationProperties.Name="Filter Duplicate Media Files (Ctrl+6)"
-                                    Background="{Binding ActiveTab, Converter={x:Static conv:TabActiveBackgroundConverter.Instance}, ConverterParameter=Duplicates}"
-                                    BorderBrush="{Binding ActiveTab, Converter={x:Static conv:TabActiveBorderBrushConverter.Instance}, ConverterParameter=Duplicates}"
-                                    BorderThickness="1" CornerRadius="6"
-                                    Foreground="#F59E0B" Padding="12,6" FontSize="12">
+                            </RadioButton>
+                            <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Duplicates}"
+                                         AutomationProperties.Name="Filter Duplicate Media Files (Ctrl+6)" GroupName="FileTabs" Classes="tab">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <TextBlock Text="Duplicates"/>
-                                    <Border Background="#78350F" CornerRadius="6" Padding="4,1" Margin="2,0,0,0" IsVisible="{Binding HasDuplicates}">
-                                        <TextBlock Text="{Binding DuplicateFilesCount}" FontSize="10" Foreground="#FBBF24" FontWeight="Bold"/>
-                                    </Border>
+                                    <TextBlock Text="{Binding DuplicateFilesCount}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasDuplicates}"/>
                                 </StackPanel>
-                            </Button>
+                            </RadioButton>
                         </StackPanel>
 
                         <!-- Search Box & Column Visibility Flyout & Inspector Toggle -->
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBox x:Name="SearchBox" Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="Search files... (Ctrl+F)" Width="200"
                                      AutomationProperties.Name="Search Media Files (Ctrl+F)"
-                                     ToolTip.Tip="Search media by filename or relative path (Ctrl+F)"
-                                     Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155"/>
+                                     ToolTip.Tip="Search media by filename or relative path (Ctrl+F)"/>
                             <ToggleButton IsChecked="{Binding IsInspectorOpen, Mode=TwoWay}"
                                           Content="Inspector ◫"
                                           AutomationProperties.Name="Toggle Media Inspector Panel (Esc)"
-                                          Background="#1E293B" Foreground="#94A3B8" BorderBrush="#334155"
-                                          Padding="10,6" FontSize="12"
+                                          Classes="secondary compact"
                                           ToolTip.Tip="Toggle Media Inspector Panel (Esc)"/>
                             <Button Content="Columns ▾"
                                     AutomationProperties.Name="Toggle Column Visibility"
-                                    Background="#1E293B" Foreground="#94A3B8" BorderBrush="#334155" Padding="10,6" FontSize="12">
+                                    Classes="secondary compact">
                                 <Button.Flyout>
                                     <Flyout Placement="BottomEdgeAlignedRight">
-                                        <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="6" Padding="12,10">
+                                        <Border Classes="panel" TextElement.FontFamily="{StaticResource FontText}">
                                             <StackPanel Spacing="6" MinWidth="140">
-                                                <TextBlock Text="TOGGLE COLUMNS" FontSize="10" FontWeight="Bold" Foreground="#64748B" Margin="0,0,0,4"/>
-                                                <CheckBox Content="File Type" IsChecked="{Binding ShowTypeColumn}" Foreground="#E2E8F0" FontSize="12"/>
-                                                <CheckBox Content="File Name" IsChecked="{Binding ShowFileColumn}" Foreground="#E2E8F0" FontSize="12"/>
-                                                <CheckBox Content="Format" IsChecked="{Binding ShowFormatColumn}" Foreground="#E2E8F0" FontSize="12"/>
-                                                <CheckBox Content="Size" IsChecked="{Binding ShowSizeColumn}" Foreground="#E2E8F0" FontSize="12"/>
-                                                <CheckBox Content="Status" IsChecked="{Binding ShowStatusColumn}" Foreground="#E2E8F0" FontSize="12"/>
-                                                <CheckBox Content="Destinations" IsChecked="{Binding ShowDestinationsColumn}" Foreground="#E2E8F0" FontSize="12"/>
-                                                <CheckBox Content="Relative Path" IsChecked="{Binding ShowRelativePathColumn}" Foreground="#E2E8F0" FontSize="12"/>
+                                                <TextBlock Text="Columns" Classes="caption" Margin="0,0,0,4"/>
+                                                <CheckBox Content="File Type" IsChecked="{Binding ShowTypeColumn}" FontSize="{StaticResource FontSizeSmall}"/>
+                                                <CheckBox Content="File Name" IsChecked="{Binding ShowFileColumn}" FontSize="{StaticResource FontSizeSmall}"/>
+                                                <CheckBox Content="Format" IsChecked="{Binding ShowFormatColumn}" FontSize="{StaticResource FontSizeSmall}"/>
+                                                <CheckBox Content="Size" IsChecked="{Binding ShowSizeColumn}" FontSize="{StaticResource FontSizeSmall}"/>
+                                                <CheckBox Content="Status" IsChecked="{Binding ShowStatusColumn}" FontSize="{StaticResource FontSizeSmall}"/>
+                                                <CheckBox Content="Destinations" IsChecked="{Binding ShowDestinationsColumn}" FontSize="{StaticResource FontSizeSmall}"/>
+                                                <CheckBox Content="Relative Path" IsChecked="{Binding ShowRelativePathColumn}" FontSize="{StaticResource FontSizeSmall}"/>
                                             </StackPanel>
                                         </Border>
                                     </Flyout>
@@ -667,7 +588,7 @@
                     <!-- Main Media View with Collapsible Inspector Drawer (Visible when not on Duplicates Tab) -->
                     <Grid Grid.Row="1" ColumnDefinitions="*,Auto" IsVisible="{Binding !IsDuplicatesTabActive}">
                         <!-- Media Grid -->
-                        <DataGrid Grid.Column="0" ItemsSource="{Binding FilteredItems}"
+                        <DataGrid x:Name="FileList" Grid.Column="0" ItemsSource="{Binding FilteredItems}" Classes="files"
                                   SelectedItem="{Binding SelectedMediaItem, Mode=TwoWay}"
                                   AutoGenerateColumns="False"
                                   IsReadOnly="True" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
@@ -678,10 +599,9 @@
                                   RowHeight="32"
                                   HorizontalScrollBarVisibility="Auto"
                                   DoubleTapped="OnDataGridDoubleTapped"
-                                  Sorting="OnDataGridSorting"
-                                  Background="#0B0F17" BorderBrush="#1F2937" BorderThickness="1">
+                                  Sorting="OnDataGridSorting">
                             <DataGrid.ContextMenu>
-                                <ContextMenu Background="#1E293B" BorderBrush="#334155">
+                                <ContextMenu>
                                     <MenuItem Header="🔍 Inspect Details"
                                               Command="{Binding InspectDetailsCommand}"
                                               CommandParameter="{Binding SelectedMediaItem}"/>
@@ -691,7 +611,7 @@
                                     <MenuItem Header="📁 Reveal in File Manager"
                                               Command="{Binding RevealInFileManagerCommand}"
                                               CommandParameter="{Binding SelectedMediaItem}"/>
-                                    <Separator Background="#334155"/>
+                                    <Separator Background="{DynamicResource Line}"/>
                                     <MenuItem Header="📋 Copy Relative Path"
                                               Command="{Binding CopyRelativePathCommand}"
                                               CommandParameter="{Binding SelectedMediaItem}"/>
@@ -708,16 +628,15 @@
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate x:DataType="vm:MediaItemViewModel">
                                             <TextBlock Text="{Binding CategoryGlyph}"
-                                                       Foreground="{Binding CategoryColor}"
                                                        ToolTip.Tip="{Binding CategoryTooltip}"
-                                                       FontSize="13"
+                                                       Classes="supporting"
                                                        HorizontalAlignment="Center"
                                                        VerticalAlignment="Center"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="File" Binding="{Binding FileName}" Width="180" MinWidth="90" IsVisible="{Binding ShowFileColumn}"/>
-                                <DataGridTextColumn Header="Format" Binding="{Binding Extension}" Width="80" MinWidth="50" IsVisible="{Binding ShowFormatColumn}"/>
+                                <DataGridTextColumn Header="File" Binding="{Binding FileName}" FontFamily="{StaticResource FontData}" FontSize="{StaticResource FontSizeSmall}" Width="180" MinWidth="90" IsVisible="{Binding ShowFileColumn}"/>
+                                <DataGridTextColumn Header="Format" Binding="{Binding Extension}" Width="80" MinWidth="56" IsVisible="{Binding ShowFormatColumn}"/>
                                 <DataGridTemplateColumn Header="Size" Width="95" MinWidth="65" SortMemberPath="FileLength" IsVisible="{Binding ShowSizeColumn}">
                                     <DataGridTemplateColumn.HeaderTemplate>
                                         <DataTemplate>
@@ -727,11 +646,11 @@
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate x:DataType="vm:MediaItemViewModel">
                                             <TextBlock Text="{Binding SizeFormatted}"
-                                                       FontFamily="Inter, monospace"
+                                                       Classes="figures"
+                                                       Foreground="{DynamicResource TextSecondary}"
                                                        HorizontalAlignment="Right"
                                                        VerticalAlignment="Center"
-                                                       Margin="0,0,8,0"
-                                                       Foreground="#94A3B8"/>
+                                                       Margin="0,0,8,0"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
@@ -743,7 +662,7 @@
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
                                 <DataGridTextColumn Header="Destinations" Binding="{Binding DestinationSummary}" Width="200" MinWidth="90" IsVisible="{Binding ShowDestinationsColumn}"/>
-                                <DataGridTextColumn Header="Relative Path" Binding="{Binding RelativePath}" Width="*" MinWidth="100" IsVisible="{Binding ShowRelativePathColumn}"/>
+                                <DataGridTextColumn Header="Relative Path" Binding="{Binding RelativePath}" Width="*" MinWidth="94" IsVisible="{Binding ShowRelativePathColumn}"/>
                             </DataGrid.Columns>
                         </DataGrid>
 

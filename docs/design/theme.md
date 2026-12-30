@@ -13,7 +13,7 @@ One place decides how the app looks: `src/ParityProof.App/Themes`.
 - Use a token, never a color literal.
 - Pick a token by what the value means, not by its color.
 - Status colors are only for the status of files, the verdict on the card, warnings and errors. Buttons, links,
-  progress and totals stay gray.
+  progress and totals stay gray. A drive is gray until it is 85% full.
 - Show a status color as an edge or a mark. Text stays on a surface token: white on a status color is hard to read.
 - Never show a status by color alone. Add a shape or a label.
 - No text below 12 px.
@@ -97,15 +97,19 @@ Barlow has no Cyrillic, Greek or Asian letters. File names with those letters us
 | Class | On | Use |
 | :--- | :--- | :--- |
 | `primary` | `Button` | The one main action of a view |
-| `secondary` | `Button` | Other actions |
+| `secondary` | `Button`, `ToggleButton` | Other actions |
 | `quiet` | `Button` | Minor actions, without a border |
-| `compact` | `Button` | Together with one of the above: a smaller button for rows and dialogs |
+| `compact` | `Button`, `ToggleButton` | Together with one of the above: a smaller button for rows and dialogs |
 | `panel` | `Border` | A panel |
 | `badge` | `Border` | A short label on a raised surface |
 | `banner` | `Border` | The verdict: add `safe`, `partial`, `incomplete` or `unsafe`, or `operation` while something runs |
 | `notice` | `Border` | A message: add `warning` or `error` |
 | `total` | `HeaderedContentControl` | A number with its name. Add `compact` for a smaller one |
 | `operation` | `ProgressBar` | Progress of a running operation |
+| `capacity` | `ProgressBar` | Used space of a drive: add `low` or `critical` |
+| `tab` | `RadioButton` | One of several views of the same list |
+| `choices` | `ListBox` | A short list with one choice, drawn as radio buttons |
+| `files` | `DataGrid` | A table of files |
 | `heading` | `TextBlock` | Headings. Add `verdict` for the verdict |
 | `supporting` | `TextBlock` | Supporting sentences |
 | `caption` | `TextBlock` | Small explanations |

@@ -7,9 +7,8 @@ namespace ParityProof.App.ViewModels;
 
 public sealed partial class BackupDestinationViewModel : ViewModelBase
 {
-    private const string COLOR_SAFE = "#10B981"; // Emerald
-    private const string COLOR_WARNING = "#F59E0B"; // Amber
-    private const string COLOR_CRITICAL = "#EF4444"; // Rose
+    private const double LOW_SPACE_USED_PERCENTAGE = 85;
+    private const double CRITICAL_SPACE_USED_PERCENTAGE = 95;
 
     [ObservableProperty]
     private string _id;
@@ -36,10 +35,8 @@ public sealed partial class BackupDestinationViewModel : ViewModelBase
     private string _capacityFormatted = "Checking capacity...";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SpaceLevel))]
     private double _capacityUsedPercentage;
-
-    [ObservableProperty]
-    private string _capacityBarColor = COLOR_SAFE;
 
     [ObservableProperty]
     private bool _hasSpaceInfo;
@@ -65,6 +62,13 @@ public sealed partial class BackupDestinationViewModel : ViewModelBase
 
         RefreshCapacity();
     }
+
+    public DriveSpaceLevel SpaceLevel => CapacityUsedPercentage switch
+    {
+        >= CRITICAL_SPACE_USED_PERCENTAGE => DriveSpaceLevel.Critical,
+        >= LOW_SPACE_USED_PERCENTAGE => DriveSpaceLevel.Low,
+        _ => DriveSpaceLevel.Normal
+    };
 
     public void RefreshCapacity()
     {
@@ -110,12 +114,6 @@ public sealed partial class BackupDestinationViewModel : ViewModelBase
                     : 0;
 
                 CapacityFormatted = $"{FormatBytes(FreeSpaceBytes)} free of {FormatBytes(TotalSpaceBytes)}";
-                CapacityBarColor = CapacityUsedPercentage switch
-                {
-                    >= 95.0 => COLOR_CRITICAL,
-                    >= 85.0 => COLOR_WARNING,
-                    _ => COLOR_SAFE
-                };
             }
             else
             {
