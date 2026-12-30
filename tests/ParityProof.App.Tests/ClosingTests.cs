@@ -72,6 +72,32 @@ public sealed class ClosingTests : MainWindowTest
         Assert.False(app.ViewModel.ShowCancelConfirmation);
     }
 
+    // The window must not close between the copy and its verification: nothing has checked the new files yet.
+    [AvaloniaFact]
+    public async Task CopyFinishingWhileTheQuestionIsOpen_ClosesOnlyAfterItsVerification()
+    {
+        MainWindowHarness app = OpenAndWatchForClose();
+        Task copy = await app.StartCopyingAsync();
+        app.Window.Close();
+        Assert.True(app.ViewModel.ShowCancelConfirmation);
+
+        while (app.ViewModel.SafetyBadgeText != "VERIFICATION IN PROGRESS")
+        {
+            Assert.False(copy.IsCompleted);
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        app.Settle();
+        Assert.False(_isClosed);
+        Assert.True(app.ViewModel.ShowCancelConfirmation);
+
+        app.Engine.Finish();
+        await copy;
+        app.Settle();
+
+        Assert.True(_isClosed);
+    }
+
     private async Task<MainWindowHarness> CloseWhileVerifyingAsync()
     {
         MainWindowHarness app = OpenAndWatchForClose();

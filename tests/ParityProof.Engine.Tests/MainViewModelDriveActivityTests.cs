@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using ParityProof.App.Operations;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Interfaces;
@@ -111,9 +112,9 @@ public sealed class MainViewModelDriveActivityTests
     public void Copying_ShowsNoPerDriveSpeed()
     {
         DriveActivityViewModel card = new("card", "Card");
-        card.Update(Card("COMPLETE", "READING", speed: 90));
+        card.Update(new DriveReading("card", "Card", "COMPLETE", 1169, "READING", 90));
         DriveActivityViewModel backup = new("ssd", "Field SSD");
-        backup.Update(Backup("ssd", "Field SSD", "COMPLETE", "WRITING", speed: 90));
+        backup.Update(new DriveReading("ssd", "Field SSD", "COMPLETE", 1169, "WRITING", 90));
 
         Assert.Equal(("Reading", string.Empty), (card.ActivityText, card.SpeedText));
         Assert.Equal(("Writing", string.Empty), (backup.ActivityText, backup.SpeedText));

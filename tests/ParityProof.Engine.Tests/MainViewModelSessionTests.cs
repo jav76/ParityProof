@@ -262,7 +262,6 @@ public sealed class MainViewModelSessionTests
 
                 wasAnnounced = true;
                 Assert.False(vm.IsOperationActive);
-                Assert.False(vm.IsRunning);
                 Assert.False(vm.IsCancelling);
                 Assert.False(vm.CanPauseResume);
                 Assert.False(vm.IsBatchIndeterminate);

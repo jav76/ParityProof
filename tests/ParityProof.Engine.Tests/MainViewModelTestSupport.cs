@@ -291,14 +291,18 @@ internal sealed class GatedDuplicateAnalyzer : IDuplicateAnalyzer
 internal sealed class GatedMediaCopier : IMediaCopier
 {
     private readonly MediaCopier _inner = new();
-    private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<IProgress<CopyProgressInfo>?> _entered =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _finishing = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public OperationGate Gate { get; } = new();
 
     public OperationGate FinishGate { get; } = new();
 
-    public Task Entered => _entered.Task;
+    /// <summary>
+    /// Completes with the caller's progress sink when the first copy starts, before <see cref="Gate"/>.
+    /// </summary>
+    public Task<IProgress<CopyProgressInfo>?> Entered => _entered.Task;
 
     public Task Finishing => _finishing.Task;
 
@@ -306,6 +310,11 @@ internal sealed class GatedMediaCopier : IMediaCopier
     /// Every file fails to reach this backup, while the others are copied.
     /// </summary>
     public string? UnwritableDestination { get; set; }
+
+    /// <summary>
+    /// Replaces the failures in the result. The files are still copied.
+    /// </summary>
+    public Func<IReadOnlyList<MediaFile>, IReadOnlyList<CopyFailure>>? ScriptedFailures { get; set; }
 
     public Task<CopyBatchResult> CopyMissingFilesAsync(
         IReadOnlyList<MediaFile> missingFiles,
@@ -322,7 +331,7 @@ internal sealed class GatedMediaCopier : IMediaCopier
         CancellationToken cancellationToken = default,
         PauseToken pauseToken = default)
     {
-        _entered.TrySetResult();
+        _entered.TrySetResult(progress);
         await Gate.PassAsync(cancellationToken).ConfigureAwait(false);
 
         CopyBatchResult result = await _inner.CopyMissingFilesAsync(
@@ -334,6 +343,16 @@ internal sealed class GatedMediaCopier : IMediaCopier
 
         _finishing.TrySetResult();
         await FinishGate.PassAsync(CancellationToken.None).ConfigureAwait(false);
+
+        if (ScriptedFailures is not null)
+        {
+            IReadOnlyList<CopyFailure> failures = ScriptedFailures(missingFiles);
+            return result with
+            {
+                Failures = failures,
+                FailedFileCount = failures.Select(failure => failure.RelativePath).Distinct().Count()
+            };
+        }
 
         if (UnwritableDestination is null)
         {

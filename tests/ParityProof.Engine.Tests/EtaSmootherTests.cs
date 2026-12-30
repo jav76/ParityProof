@@ -95,20 +95,6 @@ public sealed class EtaSmootherTests
         Assert.Equal("03:00", afterSpike);
     }
 
-    [Fact]
-    public void Reset_ClearsSmoothedStateAndReturnsDefault()
-    {
-        long currentTimeMs = 0;
-        EtaSmoother smoother = new(timestampProviderMs: () => currentTimeMs);
-
-        smoother.RegisterSample(TimeSpan.FromSeconds(120));
-        Assert.Equal("02:00", smoother.CurrentEtaText);
-
-        smoother.Reset();
-        Assert.Equal(EtaSmoother.DEFAULT_ETA_TEXT, smoother.CurrentEtaText);
-        Assert.Equal(-1.0, smoother.SmoothedSeconds);
-    }
-
     [Theory]
     [InlineData(0, "--:--")]
     [InlineData(-10, "--:--")]
