@@ -243,8 +243,12 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
 
             if (!currentSource.HeadHash.HasValue || !currentSource.TailHash.HasValue)
             {
-                (ulong head, ulong tail) = ChunkReader.ComputeHeadTailHash(currentSource.FullPath);
-                currentSource = currentSource with { HeadHash = head, TailHash = tail };
+                if (TryHashHeadAndTail(currentSource) is not { } hashedSource)
+                {
+                    continue;
+                }
+
+                currentSource = hashedSource;
                 cacheUpsertBag.Add(currentSource);
             }
 
@@ -261,7 +265,7 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
                 sf.TailHash ?? 0UL));
         }
 
-        DestinationFileEntry[] hydratedArray = new DestinationFileEntry[flatCandidates.Count];
+        DestinationFileEntry?[] hydratedArray = new DestinationFileEntry?[flatCandidates.Count];
 
         await Parallel.ForEachAsync(
             Enumerable.Range(0, flatCandidates.Count),
@@ -292,8 +296,12 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
 
                 if (!currentFile.HeadHash.HasValue || !currentFile.TailHash.HasValue)
                 {
-                    (ulong head, ulong tail) = ChunkReader.ComputeHeadTailHash(currentFile.FullPath);
-                    currentFile = currentFile with { HeadHash = head, TailHash = tail };
+                    if (TryHashHeadAndTail(currentFile) is not { } hashedFile)
+                    {
+                        return;
+                    }
+
+                    currentFile = hashedFile;
                     cacheUpsertBag.Add(currentFile);
                 }
 
@@ -325,7 +333,7 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
                     Stages: CreateDuplicateStages(srcFilesCount, srcFilesBytes, totalCandidates, completed, mbPerSec, currentFile.RelativePath, isCompleted: false)));
             }).ConfigureAwait(false);
 
-        List<DestinationFileEntry> hydratedCandidates = hydratedArray.ToList();
+        List<DestinationFileEntry> hydratedCandidates = hydratedArray.OfType<DestinationFileEntry>().ToList();
 
         // Sub-group candidate destination files by (FileLength, HeadHash, TailHash),
         // filtering out any destination files that do not match a source file's head/tail hash
@@ -701,6 +709,21 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
                 isCompleted: false)));
 
         await pauseToken.WaitWhilePausedAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    // A file that disappeared since the scan is no copy of anything, and no reason to give up on the others.
+    private static MediaFile? TryHashHeadAndTail(MediaFile file)
+    {
+        try
+        {
+            (ulong head, ulong tail) = ChunkReader.ComputeHeadTailHash(file.FullPath);
+            return file with { HeadHash = head, TailHash = tail };
+        }
+        catch (IOException ex)
+        {
+            AppLogger.Logger.Warning(ex, "Left {FilePath} out of the duplicate scan: it could not be read", file.FullPath);
+            return null;
+        }
     }
 
     private static ulong ComputeFullFileHash(string filePath, CancellationToken cancellationToken)

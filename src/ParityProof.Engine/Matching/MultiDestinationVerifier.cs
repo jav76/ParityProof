@@ -750,6 +750,15 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                                         onDestBytesRead: bytes => driveBytesRead.AddOrUpdate(dest.Id, bytes, (_, cur) => cur + bytes),
                                         cancellationToken: ct).ConfigureAwait(false);
                                 }
+                                catch (IOException ex)
+                                {
+                                    AppLogger.Logger.Warning(
+                                        ex,
+                                        "Failed to check media file {FilePath} against {DestinationPath}",
+                                        sourceFile.FullPath,
+                                        dest.RootPath);
+                                    return DescribeReadError(dest, ex);
+                                }
                                 finally
                                 {
                                     throttler.Release();
@@ -788,11 +797,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                         Dictionary<string, FileMatchStatus> errorStatuses = new();
                         foreach (BackupDestination dest in activeDestinations)
                         {
-                            errorStatuses[dest.Id] = new FileMatchStatus(
-                                DestinationId: dest.Id,
-                                DestinationRootPath: dest.RootPath,
-                                Status: MediaStatus.Corrupt,
-                                FailureReason: $"I/O Error: {ex.Message}");
+                            errorStatuses[dest.Id] = DescribeReadError(dest, ex);
                         }
 
                         resultArray[index] = new VerificationResultItem(sourceFile, errorStatuses);
@@ -961,6 +966,12 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
 
         return (summary, results);
     }
+
+    private static FileMatchStatus DescribeReadError(BackupDestination destination, Exception error) => new(
+        DestinationId: destination.Id,
+        DestinationRootPath: destination.RootPath,
+        Status: MediaStatus.Corrupt,
+        FailureReason: $"I/O Error: {error.Message}");
 
     private static IReadOnlyList<StageProgressInfo> BuildVerificationStages(
         int totalFiles,
