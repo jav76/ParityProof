@@ -35,7 +35,7 @@ public sealed class MainViewModelVerdictStateTests
             harness.ViewModel.SourcePath = harness.CardDir + Path.DirectorySeparatorChar;
 
             Assert.True(harness.ViewModel.HasResults);
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, harness.ViewModel.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, harness.ViewModel.Verdict.Kind);
         });
     }
 
@@ -189,7 +189,7 @@ public sealed class MainViewModelVerdictStateTests
             vm.AddDestination(harness.BackupDir);
 
             await vm.VerifyCommand.ExecuteAsync(null);
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
 
             vm.ApplyDriveNotification(new DriveNotificationEventArgs(
                 harness.CardDir,
@@ -245,8 +245,8 @@ public sealed class MainViewModelVerdictStateTests
             await run;
 
             harness.AssertVerdictCleared();
-            Assert.Equal(VerdictTestHarness.INPUTS_CHANGED_BADGE, vm.SafetyBadgeText);
-            Assert.StartsWith("Source directory not found", vm.StatusMessage);
+            Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Source directory not found");
         });
     }
 
@@ -267,12 +267,12 @@ public sealed class MainViewModelVerdictStateTests
             harness.WritePhoto(secondBackup, "IMG_0001.JPG");
             vm.AddDestination(secondBackup);
             await vm.VerifyCommand.ExecuteAsync(null);
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
 
             clearedDestination.IsEnabled = false;
 
             Assert.True(vm.HasResults);
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
         });
     }
 
@@ -291,7 +291,7 @@ public sealed class MainViewModelVerdictStateTests
                 DriveEventType.Removed));
 
             Assert.True(harness.ViewModel.HasResults);
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, harness.ViewModel.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, harness.ViewModel.Verdict.Kind);
         });
     }
 
@@ -339,7 +339,7 @@ public sealed class MainViewModelVerdictStateTests
             vm.ConfirmCancelCommand.Execute(null);
             await run;
 
-            Assert.Equal("VERIFICATION CANCELLED", vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Verification cancelled by user.");
             harness.AssertVerdictCleared();
         });
     }
@@ -357,14 +357,14 @@ public sealed class MainViewModelVerdictStateTests
             vm.AddDestination(harness.BackupDir);
 
             await vm.VerifyCommand.ExecuteAsync(null);
-            Assert.StartsWith(VerdictTestHarness.UNSAFE_BADGE_PREFIX, vm.SafetyBadgeText);
-            string unsafeColor = vm.SafetyBadgeColor;
+            Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
+            string unsafeColor = vm.BannerColor;
 
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, vm.SafetyBadgeColor);
-            Assert.StartsWith(VerdictTestHarness.UNSAFE_BADGE_PREFIX, vm.SafetyBadgeText);
-            Assert.Equal(unsafeColor, vm.SafetyBadgeColor);
+            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
+            Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
+            Assert.Equal(unsafeColor, vm.BannerColor);
             Assert.True(vm.HasResults);
         });
     }
@@ -387,18 +387,18 @@ public sealed class MainViewModelVerdictStateTests
                 vm.ConfirmCancelCommand.Execute(null);
                 await run;
 
-                Assert.Equal("Duplicate scan cancelled by user.", vm.StatusMessage);
+                VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Duplicate scan cancelled by user.");
             }
             else
             {
                 harness.DuplicateAudit.Gate.FailureToThrow = new IOException("Backup destination went offline");
                 await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-                Assert.StartsWith("Duplicate scan error", vm.StatusMessage);
+                VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Duplicate scan failed: ");
             }
 
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
-            Assert.Equal(VerdictTestHarness.COLOR_SAFE, vm.SafetyBadgeColor);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
+            Assert.Equal(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
             Assert.True(vm.HasResults);
             Assert.NotNull(vm.LastVerificationSummary);
             Assert.True(vm.ExportReportCommand.CanExecute("html"));
@@ -418,8 +418,8 @@ public sealed class MainViewModelVerdictStateTests
 
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, vm.SafetyBadgeColor);
-            Assert.DoesNotContain(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
+            Assert.NotEqual(SafetyVerdictKind.Safe, vm.Verdict.Kind);
             Assert.False(vm.ExportReportCommand.CanExecute("html"));
         });
     }

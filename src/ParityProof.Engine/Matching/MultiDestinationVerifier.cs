@@ -194,7 +194,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
 
         Dictionary<string, Dictionary<long, List<MediaFile>>> destinationIndexes = new();
         Dictionary<string, IReadOnlyList<MediaFile>> allDestinationFiles = new();
-        ConcurrentDictionary<string, MediaFile> inMemoryCache = new(StringComparer.OrdinalIgnoreCase);
+        ConcurrentDictionary<string, MediaFile> inMemoryCache = new(StringComparer.Ordinal);
 
         // Gather destination scan results
         (BackupDestination Dest, IReadOnlyList<MediaFile> Files)[] destScanResults =

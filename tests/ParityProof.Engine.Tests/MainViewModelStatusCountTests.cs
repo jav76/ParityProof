@@ -49,28 +49,29 @@ public sealed class MainViewModelStatusCountTests
     }
 
     [Fact]
-    public void CompletionMessage_NamesEveryProblem()
+    public void Verdict_NamesEveryProblem()
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = await VerifyCardWithEveryStatusAsync(harness);
 
-            Assert.StartsWith(
-                "Verification complete: 4 verified, 3 partially backed up, 2 missing, 1 corrupt in ",
-                vm.StatusMessage);
+            Assert.Equal(
+                "2 files are missing from every backup. 1 file has a corrupt or unreadable copy. " +
+                "Another 3 files are on only some of the backups.",
+                vm.Verdict.Explanation);
         });
     }
 
     [Fact]
-    public void CompletionMessage_OmitsProblemsThatDidNotOccur()
+    public void Verdict_OmitsProblemsThatDidNotOccur()
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             await harness.VerifySafeCardAsync();
 
-            Assert.StartsWith("Verification complete: 1 verified in ", harness.ViewModel.StatusMessage);
+            Assert.Equal("The only file has a good copy on every backup.", harness.ViewModel.Verdict.Explanation);
         });
     }
 

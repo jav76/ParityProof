@@ -10,8 +10,7 @@ namespace ParityProof.Engine.Tests;
 
 public sealed class MainViewModelSessionTests
 {
-    private const string CANCELLED_BADGE = "VERIFICATION CANCELLED";
-    private const string FAILED_BADGE = "VERIFICATION FAILED";
+    private const string CANCELLED_NOTICE = "Verification cancelled by user.";
 
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(10);
 
@@ -31,8 +30,8 @@ public sealed class MainViewModelSessionTests
             await Task.Yield();
 
             Assert.Empty(changes);
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, harness.ViewModel.SafetyBadgeText);
-            Assert.Equal(VerdictTestHarness.COLOR_SAFE, harness.ViewModel.SafetyBadgeColor);
+            Assert.Equal(SafetyVerdictKind.Safe, harness.ViewModel.Verdict.Kind);
+            Assert.Equal(VerdictTestHarness.COLOR_SAFE, harness.ViewModel.BannerColor);
         });
     }
 
@@ -57,8 +56,8 @@ public sealed class MainViewModelSessionTests
             harness.Engine.FinishGate.Open();
             await run.WaitAsync(_timeout);
 
-            Assert.Equal(CANCELLED_BADGE, vm.SafetyBadgeText);
-            Assert.Equal("Verification cancelled by user.", vm.StatusMessage);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, CANCELLED_NOTICE);
+            Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
             harness.AssertVerdictCleared();
         });
     }
@@ -74,9 +73,12 @@ public sealed class MainViewModelSessionTests
 
             await harness.ViewModel.VerifyCommand.ExecuteAsync(null);
 
-            Assert.Equal(FAILED_BADGE, harness.ViewModel.SafetyBadgeText);
             Assert.Equal("ERROR", harness.ViewModel.StateBadgeText);
-            Assert.Equal("Error: The drive did not answer", harness.ViewModel.StatusMessage);
+            VerdictTestHarness.AssertNotice(
+                harness.ViewModel,
+                NoticeSeverity.Error,
+                "Verification failed: The drive did not answer");
+            Assert.Equal(SafetyVerdictKind.NotChecked, harness.ViewModel.Verdict.Kind);
             harness.AssertVerdictCleared();
         });
     }
@@ -93,22 +95,25 @@ public sealed class MainViewModelSessionTests
             Task run = vm.VerifyCommand.ExecuteAsync(null);
 
             vm.AddDestination(harness.CreateDirectory("second_ssd"));
-            Assert.Equal("VERIFICATION IN PROGRESS", vm.SafetyBadgeText);
+            Assert.Equal("Verification in progress", vm.OperationHeadline);
             harness.Engine.Gate.Open();
             await run.WaitAsync(_timeout);
 
-            Assert.Equal(VerdictTestHarness.INPUTS_CHANGED_BADGE, vm.SafetyBadgeText);
-            Assert.StartsWith("Inputs changed during verification.", vm.StatusMessage);
+            Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Inputs changed during verification.");
             harness.AssertVerdictCleared();
         });
     }
 
     // Every change is announced at once, so a listener can still interrupt the run after its verdict was applied.
     [Theory]
-    [InlineData("cancel", CANCELLED_BADGE)]
-    [InlineData("fail", FAILED_BADGE)]
-    [InlineData("change inputs", VerdictTestHarness.INPUTS_CHANGED_BADGE)]
-    public void InterruptionWhileTheVerdictIsApplied_TakesItBack(string interruption, string expectedBadge)
+    [InlineData("cancel", SafetyVerdictKind.NotChecked, CANCELLED_NOTICE)]
+    [InlineData("fail", SafetyVerdictKind.NotChecked, "Verification failed: The view failed")]
+    [InlineData("change inputs", SafetyVerdictKind.InputsChanged, null)]
+    public void InterruptionWhileTheVerdictIsApplied_TakesItBack(
+        string interruption,
+        SafetyVerdictKind expectedKind,
+        string? expectedNotice)
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -141,7 +146,8 @@ public sealed class MainViewModelSessionTests
 
             Assert.True(wasInterrupted);
             Assert.False(vm.IsOperationActive);
-            Assert.Equal(expectedBadge, vm.SafetyBadgeText);
+            Assert.Equal(expectedKind, vm.Verdict.Kind);
+            Assert.Equal(expectedNotice, vm.Notice?.Message);
             harness.AssertVerdictCleared();
         });
     }
@@ -154,7 +160,7 @@ public sealed class MainViewModelSessionTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = SetUpBackedUpCard(harness);
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
-            Assert.Equal("DUPLICATE AUDIT COMPLETE", vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Duplicate scan complete: ");
             harness.Engine.Gate.Close();
             harness.Engine.FinishGate.Close();
 
@@ -163,8 +169,8 @@ public sealed class MainViewModelSessionTests
             Assert.True(vm.IsOperationActive);
             Assert.Equal("MEDIA VERIFICATION", vm.OperationTitle);
             Assert.Equal("#38BDF8", vm.OperationAccentColor);
-            Assert.Equal("VERIFICATION IN PROGRESS", vm.SafetyBadgeText);
-            Assert.Equal("Scanning source and destination directories...", vm.StatusMessage);
+            Assert.Equal("Verification in progress", vm.OperationHeadline);
+            Assert.Equal("Scanning source and destination directories...", vm.OperationStatusText);
             Assert.Equal("Scanning Source Directory...", vm.CurrentProgressPhase);
             Assert.Equal("Traversing file tree...", vm.CurrentFileDetailText);
             Assert.Equal("Scanning directory...", vm.BatchProgressSummaryText);
@@ -187,8 +193,8 @@ public sealed class MainViewModelSessionTests
             harness.Engine.FinishGate.Open();
             await run.WaitAsync(_timeout);
 
-            Assert.Equal(CANCELLED_BADGE, vm.SafetyBadgeText);
-            Assert.Equal("Verification cancelled by user.", vm.StatusMessage);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, CANCELLED_NOTICE);
+            Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
             harness.AssertVerdictCleared();
         });
     }
@@ -239,10 +245,13 @@ public sealed class MainViewModelSessionTests
 
     // The window closes inside this notification, and the commands become available in it.
     [Theory]
-    [InlineData("complete", VerdictTestHarness.SAFE_BADGE_PREFIX)]
-    [InlineData("cancel", CANCELLED_BADGE)]
-    [InlineData("fail", FAILED_BADGE)]
-    public void EndOfVerification_IsAnnouncedOnlyOnceEverythingElseIsUpToDate(string ending, string expectedBadge)
+    [InlineData("complete", SafetyVerdictKind.Safe, null)]
+    [InlineData("cancel", SafetyVerdictKind.NotChecked, CANCELLED_NOTICE)]
+    [InlineData("fail", SafetyVerdictKind.NotChecked, "Verification failed: Drive went offline")]
+    public void EndOfVerification_IsAnnouncedOnlyOnceEverythingElseIsUpToDate(
+        string ending,
+        SafetyVerdictKind expectedKind,
+        string? expectedNotice)
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -266,7 +275,8 @@ public sealed class MainViewModelSessionTests
                 Assert.False(vm.CanPauseResume);
                 Assert.False(vm.IsBatchIndeterminate);
                 Assert.Equal("--:--", vm.EtaText);
-                Assert.StartsWith(expectedBadge, vm.SafetyBadgeText);
+                Assert.Equal(expectedKind, vm.Verdict.Kind);
+                Assert.Equal(expectedNotice, vm.Notice?.Message);
                 Assert.Equal(ending == "complete", vm.HasResults);
                 Assert.True(vm.ScanDuplicatesCommand.CanExecute(null));
             };
