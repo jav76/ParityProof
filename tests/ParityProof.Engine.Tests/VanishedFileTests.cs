@@ -281,6 +281,29 @@ public sealed class VanishedFileTests : IDisposable
             Assert.Single(result.Groups).Files.Select(file => file.File.FullPath).Order(StringComparer.Ordinal));
     }
 
+    [Theory]
+    [InlineData(VerificationMode.Quick)]
+    [InlineData(VerificationMode.Deep)]
+    [InlineData(VerificationMode.Full)]
+    public async Task DuplicateScan_SkipsFilesCutOffSinceTheScan(VerificationMode mode)
+    {
+        MediaFile photo = Describe(WritePhoto(_cardDir, "IMG_0001.JPG"));
+        MediaFile firstCopy = Describe(Path.Combine(_backupDir, "IMG_0001.JPG"));
+        MediaFile secondCopy = Describe(Path.Combine(_backupDir, "IMG_0001_COPY.JPG"));
+        foreach (MediaFile file in new[] { photo, firstCopy, secondCopy })
+        {
+            File.WriteAllBytes(file.FullPath, new byte[PHOTO_SIZE_BYTES / 2]);
+        }
+
+        DuplicateAnalysisResult result = await new DuplicateAnalyzer().AnalyzeDuplicatesAsync(
+            [photo],
+            [new BackupDestination("ssd", "SSD", _backupDir)],
+            new Dictionary<string, IReadOnlyList<MediaFile>> { ["ssd"] = [firstCopy, secondCopy] },
+            mode);
+
+        Assert.Empty(result.Groups);
+    }
+
     [Fact]
     public void HeadTailHash_OfAMissingFile_Throws()
     {
