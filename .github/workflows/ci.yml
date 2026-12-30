@@ -1,8 +1,10 @@
 name: CI
 
 on:
-  # GitHub-hosted runners are kept for releases, so pull requests and pushes do not start this workflow directly.
-  # ci-self-hosted-linux.yml calls it for pushes, on the maintainer's own runners.
+  # GitHub-hosted runners check main and releases. Pull requests do not start this workflow.
+  # ci-self-hosted-linux.yml also calls it for every branch push, on the maintainer's own runners.
+  push:
+    branches: [ main ]
   workflow_dispatch:
   workflow_call:
     inputs:

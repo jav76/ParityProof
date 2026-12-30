@@ -7,7 +7,7 @@ dotnet test ParityProof.slnx -c Release
 dotnet format ParityProof.slnx --verify-no-changes --severity warn
 ```
 
-Run both commands before you open a pull request. CI does not run on pull requests from forks. The maintainer runs it on the change after reviewing it.
+Run both commands before you open a pull request. CI runs on every push to a branch of this repository, before each release, or when started by hand from the Actions tab. It does not run on pull requests from forks: the maintainer runs it on the change after reviewing it.
 
 ## Which test project to use
 

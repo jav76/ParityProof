@@ -36,7 +36,7 @@ $$\text{v}\mathbf{MAJOR}.\mathbf{MINOR}.\mathbf{PATCH}[-\mathbf{PRERELEASE}]$$
 ## 2. GitHub Actions Workflows
 
 ### Continuous Integration (`ci.yml`)
-- **Trigger**: Called by `release.yml` before each release, or started manually via `workflow_dispatch`. `ci-self-hosted-linux.yml` also calls it for every push to a branch of this repository, on the maintainer's self-hosted Linux runners. Pull requests from forks do not start it.
+- **Trigger**: Automatic on GitHub-hosted runners for every push to `main`, called by `release.yml` before each release, or started manually via `workflow_dispatch`. `ci-self-hosted-linux.yml` also calls it for every push to a branch of this repository, on the maintainer's self-hosted Linux runners. Pull requests from forks do not start it.
 - **Jobs**:
   - `test`: Executes the unit test suite on Linux (`ubuntu-latest`) and collects code coverage.
   - `check-format`: Validates C# code style via `dotnet format --verify-no-changes`.
@@ -48,7 +48,7 @@ $$\text{v}\mathbf{MAJOR}.\mathbf{MINOR}.\mathbf{PATCH}[-\mathbf{PRERELEASE}]$$
 Releases are always built on GitHub-hosted runners, never on the self-hosted one.
 
 ### Cross-Platform Build Check (`build-check.yml`)
-- **Trigger**: Manual only, via `workflow_dispatch`, because a release builds every platform itself.
+- **Trigger**: Automatic on every push to `main`, or started manually via `workflow_dispatch`. Releases do not call it, because they build every platform themselves.
 - **Jobs**: Compiles the project across Ubuntu, Windows, and macOS runners.
 
 ### Release Automation (`release.yml`)
@@ -80,15 +80,9 @@ Every release job aggregates all archives and installers, computing a unified `c
 ## 4. How to Cut a Release
 
 ### Step 1: Ensure Main Branch is Healthy
-Check that the latest `CI (self-hosted)` run on `main` passed. Pull requests from forks are not checked automatically. To run the same checks locally:
+Make sure the latest `main` runs of [ci.yml](../.github/workflows/ci.yml), [build-check.yml](../.github/workflows/build-check.yml) and [ci-self-hosted.yml](../.github/workflows/ci-self-hosted.yml) passed before tagging:
 ```bash
-dotnet test ParityProof.slnx -c Release
-dotnet format ParityProof.slnx --verify-no-changes --severity warn
-```
-
-To also check the Windows and macOS builds, start [build-check.yml](../.github/workflows/build-check.yml) manually:
-```bash
-gh workflow run build-check.yml --ref main
+gh run list --branch main --limit 5
 ```
 
 ### Step 2: Create and Push Git Tag
