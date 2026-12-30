@@ -64,15 +64,17 @@ public sealed class AppLifetimeTests : IDisposable
     }
 
     [AvaloniaTheory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void LeavingDuringAnOperation_KeepsEverythingUntilItHasStopped(bool isShutdown)
+    [InlineData("verify", false)]
+    [InlineData("verify", true)]
+    [InlineData("duplicate-audit", false)]
+    public void LeavingDuringAnOperation_KeepsEverythingUntilItHasStopped(string operation, bool isShutdown)
     {
         _cache.KeepReading = true;
 
         RunApp((window, viewModel, desktop) =>
         {
-            StartVerifying(viewModel);
+            StartOperation(viewModel, operation);
+            Assert.True(_cache.Entered.Wait(TimeSpan.FromSeconds(10)), "The operation did not read the cache.");
 
             if (isShutdown)
             {
@@ -129,16 +131,16 @@ public sealed class AppLifetimeTests : IDisposable
         Assert.Null(failure);
     }
 
-    private void StartVerifying(MainViewModel viewModel)
+    private void StartOperation(MainViewModel viewModel, string operation)
     {
         string card = Directory.CreateDirectory(Path.Combine(_rootDir, "card")).FullName;
         string backup = Directory.CreateDirectory(Path.Combine(_rootDir, "backup")).FullName;
         File.WriteAllBytes(Path.Combine(card, "IMG_0001.JPG"), new byte[1024]);
         File.WriteAllBytes(Path.Combine(backup, "IMG_0001.JPG"), new byte[1024]);
+        File.WriteAllBytes(Path.Combine(backup, "IMG_0001 copy.JPG"), new byte[1024]);
         viewModel.SourcePath = card;
         viewModel.AddDestination(backup);
-        _ = viewModel.VerifyCommand.ExecuteAsync(null);
-        Assert.True(_cache.Entered.Wait(TimeSpan.FromSeconds(10)));
+        _ = (operation == "verify" ? viewModel.VerifyCommand : viewModel.ScanDuplicatesCommand).ExecuteAsync(null);
     }
 
     public void Dispose()
@@ -146,6 +148,7 @@ public sealed class AppLifetimeTests : IDisposable
         _cache.Entered.Dispose();
         Directory.Delete(_rootDir, recursive: true);
     }
+
     /// <summary>
     /// Has nothing stored. A read can be kept going until it is cancelled.
     /// </summary>
