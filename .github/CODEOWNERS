@@ -1,0 +1,4 @@
+# Workflows and packaging decide what runs on the maintainer's runner and what is released.
+*            @jav76
+/.github/    @jav76
+/packaging/  @jav76

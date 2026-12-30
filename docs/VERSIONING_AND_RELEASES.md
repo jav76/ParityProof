@@ -41,6 +41,12 @@ $$\text{v}\mathbf{MAJOR}.\mathbf{MINOR}.\mathbf{PATCH}[-\mathbf{PRERELEASE}]$$
   - `test`: Executes the unit test suite on Linux (`ubuntu-latest`) and collects code coverage.
   - `check-format`: Validates C# code style via `dotnet format --verify-no-changes`.
 
+### Self-Hosted CI (`ci-self-hosted.yml`)
+- **Trigger**: Every push to a branch of this repository, or manually via `workflow_dispatch`. It uses the maintainer's own PC, so the repository's Actions policy blocks runs started from forks.
+- **Jobs**: Unit tests and the formatting check on Windows.
+
+Releases are always built on GitHub-hosted runners, never on the self-hosted one.
+
 ### Cross-Platform Build Check (`build-check.yml`)
 - **Trigger**: Automatic on every push to `main`, or started manually via `workflow_dispatch`. Releases do not call it, because they build every platform themselves.
 - **Jobs**: Compiles the project across Ubuntu, Windows, and macOS runners.
@@ -74,7 +80,7 @@ Every release job aggregates all archives and installers, computing a unified `c
 ## 4. How to Cut a Release
 
 ### Step 1: Ensure Main Branch is Healthy
-Make sure the latest `main` runs of [ci.yml](../.github/workflows/ci.yml) and [build-check.yml](../.github/workflows/build-check.yml) passed before tagging:
+Make sure the latest `main` runs of [ci.yml](../.github/workflows/ci.yml), [build-check.yml](../.github/workflows/build-check.yml) and [ci-self-hosted.yml](../.github/workflows/ci-self-hosted.yml) passed before tagging:
 ```bash
 gh run list --branch main --limit 5
 ```

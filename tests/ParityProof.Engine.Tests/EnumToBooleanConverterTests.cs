@@ -1,6 +1,7 @@
 using System;
 using System.Globalization;
 using Avalonia.Data;
+using Microsoft.Data.Sqlite;
 using ParityProof.App.Converters;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -225,6 +226,8 @@ public sealed class EnumToBooleanConverterTests
             }
             finally
             {
+                // Pooled connections keep the cache file open, and Windows does not delete an open file.
+                SqliteConnection.ClearAllPools();
                 if (Directory.Exists(tempDir))
                 {
                     Directory.Delete(tempDir, recursive: true);
