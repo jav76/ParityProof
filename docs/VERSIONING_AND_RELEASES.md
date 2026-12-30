@@ -69,7 +69,7 @@ The release pipeline compiles standalone Native AOT binaries across **7 platform
 | `win-x64` | `windows-latest` | x64 (64-bit) | `ParityProof-v<VER>-win-x64.zip` | `ParityProof-v<VER>-win-x64.msi` |
 | `win-arm64` | `windows-latest` | ARM64 | `ParityProof-v<VER>-win-arm64.zip` | `ParityProof-v<VER>-win-arm64.msi` |
 | `win-x86` | `windows-latest` | x86 (32-bit) | `ParityProof-v<VER>-win-x86.zip` | `ParityProof-v<VER>-win-x86.msi` |
-| `osx-arm64` | `macos-14` | Apple Silicon | `ParityProof-v<VER>-osx-arm64.tar.gz` | `ParityProof-v<VER>-osx-arm64.dmg` |
+| `osx-arm64` | `macos-15` | Apple Silicon | `ParityProof-v<VER>-osx-arm64.tar.gz` | `ParityProof-v<VER>-osx-arm64.dmg` |
 | `osx-x64` | `macos-15-intel` | Intel Mac | `ParityProof-v<VER>-osx-x64.tar.gz` | `ParityProof-v<VER>-osx-x64.dmg` |
 
 ### Cryptographic Verification
