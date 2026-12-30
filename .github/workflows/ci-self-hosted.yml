@@ -38,7 +38,15 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Build
-        run: dotnet build ParityProof.slnx --configuration Release -p:nodeReuse=false
+        # Something on Windows, probably the virus scanner, can lock a new file for longer than the SDK waits.
+        # Only that error gets a second try.
+        run: |
+          build() { dotnet build ParityProof.slnx --configuration Release --disable-build-servers; }
+          if ! build 2>&1 | tee "$RUNNER_TEMP/build.log"; then
+            grep -q "being used by another process" "$RUNNER_TEMP/build.log" || exit 1
+            echo "::warning::A build file was locked by another process, so the build runs once more."
+            build
+          fi
 
       - name: Test
         run: |
