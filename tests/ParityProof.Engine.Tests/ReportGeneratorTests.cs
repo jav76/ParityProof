@@ -88,7 +88,7 @@ public sealed class ReportGeneratorTests : IDisposable
     public async Task Reports_ListFilesLeftOutByTheFilter()
     {
         VerificationSummary summary = new(
-            DateTime.UtcNow, "/card", VerificationMode.Quick, 5, 5, 5, 0, 0, 0, OverallSafetyStatus.SafeToFormat, TimeSpan.Zero)
+            DateTime.UtcNow, "/card", VerificationMode.Quick, 5, 5, 5, 0, 0, 0, OverallSafetyStatus.NotFullyChecked, TimeSpan.Zero)
         {
             SkippedFileTypes = [new(".mp4", 1200), new(".<b>", 1), new("", 1)]
         };
@@ -102,7 +102,8 @@ public sealed class ReportGeneratorTests : IDisposable
         }
 
         string html = await File.ReadAllTextAsync(Path.Combine(_testDir, "report.html"));
-        Assert.Contains($">ALL CHECKED FILES VERIFIED, {1202:N0} FILES NOT CHECKED<", html);
+        Assert.Contains($">NOT FULLY CHECKED - ATTENTION REQUIRED, {1202:N0} FILES NOT CHECKED<", html);
+        Assert.Contains("<div class=\"hero-badge\" style=\"background: #d97706;", html);
         Assert.Contains($"<li><code>.mp4</code>: {1200:N0}</li>", html);
         Assert.Contains("<li><code>.&lt;b&gt;</code>: 1</li>", html);
 
@@ -113,6 +114,9 @@ public sealed class ReportGeneratorTests : IDisposable
             csv);
 
         using JsonDocument json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_testDir, "report.json")));
+        Assert.Equal(
+            "NotFullyChecked",
+            json.RootElement.GetProperty("summary").GetProperty("safetyStatus").GetString());
         JsonElement firstType = json.RootElement.GetProperty("summary").GetProperty("skippedFileTypes")[0];
         Assert.Equal(".mp4", firstType.GetProperty("extension").GetString());
         Assert.Equal(1200, firstType.GetProperty("fileCount").GetInt32());

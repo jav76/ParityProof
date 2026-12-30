@@ -85,10 +85,40 @@ public sealed class SkippedFileTypeTests : IDisposable
 
         VerificationSummary summary = await VerifyAsync(FilterPreset.PhotosOnly);
 
-        Assert.Equal(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
+        Assert.Equal(OverallSafetyStatus.NotFullyChecked, summary.SafetyStatus);
         Assert.Equal(
             [new(".mp4", 2), new(".wav", 1), new(".thm", 3), new("", 5), new(".ctg", 2), new(".mrk", 2)],
             summary.SkippedFileTypes);
+    }
+
+    [Theory]
+    [InlineData("MVI_0002.MP4", VerificationMode.SuperFast, OverallSafetyStatus.NotFullyChecked)]
+    [InlineData("MVI_0002.MP4", VerificationMode.Quick, OverallSafetyStatus.NotFullyChecked)]
+    [InlineData("MVI_0002.MP4", VerificationMode.Deep, OverallSafetyStatus.NotFullyChecked)]
+    [InlineData("MVI_0002.MP4", VerificationMode.Full, OverallSafetyStatus.NotFullyChecked)]
+    [InlineData("MEMO.WAV", VerificationMode.Quick, OverallSafetyStatus.NotFullyChecked)]
+    [InlineData("INDEX.CTG", VerificationMode.Quick, OverallSafetyStatus.SafeToFormat)]
+    [InlineData("MVI_0002.THM", VerificationMode.Quick, OverallSafetyStatus.SafeToFormat)]
+    public async Task BackedUpCardWithALeftOutFile_IsSafeOnlyIfThatFileIsNoMedia(
+        string name,
+        VerificationMode mode,
+        OverallSafetyStatus expected)
+    {
+        WriteOnCardAndBackup("IMG_0001.JPG");
+        WriteOnCard(name);
+
+        Assert.Equal(expected, (await VerifyAsync(FilterPreset.PhotosOnly, mode)).SafetyStatus);
+    }
+
+    [Fact]
+    public async Task MissingPhoto_StaysUnsafeWhenVideosAreLeftOut()
+    {
+        WriteOnCard("IMG_0001.JPG");
+        WriteOnCard("MVI_0002.MP4");
+
+        VerificationSummary summary = await VerifyAsync(FilterPreset.PhotosOnly);
+
+        Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
     }
 
     [Fact]
@@ -150,12 +180,14 @@ public sealed class SkippedFileTypeTests : IDisposable
         return path;
     }
 
-    private async Task<VerificationSummary> VerifyAsync(FilterPreset preset)
+    private async Task<VerificationSummary> VerifyAsync(
+        FilterPreset preset,
+        VerificationMode mode = VerificationMode.Quick)
     {
         (VerificationSummary summary, _) = await new MultiDestinationVerifier().VerifyAsync(
             _cardDir,
             [new BackupDestination("ssd", "SSD", _backupDir)],
-            VerificationMode.Quick,
+            mode,
             preset);
         return summary;
     }
