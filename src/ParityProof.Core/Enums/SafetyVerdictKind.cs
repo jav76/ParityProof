@@ -1,4 +1,4 @@
-namespace ParityProof.App.ViewModels;
+namespace ParityProof.Core.Enums;
 
 public enum SafetyVerdictKind
 {

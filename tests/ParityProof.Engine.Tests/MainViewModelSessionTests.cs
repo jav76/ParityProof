@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
+using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 using Xunit;
 
