@@ -1,0 +1,62 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Names say what a value is for, never what it looks like. docs/design/theme.md explains how to choose one. -->
+
+    <!-- The Fluent palette in App.axaml also uses these. It is loaded before the theme variant is known, so it cannot
+         read them from the theme dictionary. -->
+    <Color x:Key="DarkSurfaceWindowColor">#161616</Color>
+    <Color x:Key="DarkSurfacePanelColor">#1D1D1D</Color>
+    <Color x:Key="DarkSurfaceRaisedColor">#282828</Color>
+    <Color x:Key="DarkTextPrimaryColor">#F2F2F0</Color>
+    <Color x:Key="DarkControlAccentColor">#767672</Color>
+    <Color x:Key="DarkStatusMissingColor">#E4572E</Color>
+
+    <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+            <SolidColorBrush x:Key="SurfaceWindow" Color="{StaticResource DarkSurfaceWindowColor}"/>
+            <SolidColorBrush x:Key="SurfacePanel" Color="{StaticResource DarkSurfacePanelColor}"/>
+            <SolidColorBrush x:Key="SurfaceRaised" Color="{StaticResource DarkSurfaceRaisedColor}"/>
+            <SolidColorBrush x:Key="Line" Color="#3A3A3A"/>
+
+            <SolidColorBrush x:Key="TextPrimary" Color="{StaticResource DarkTextPrimaryColor}"/>
+            <SolidColorBrush x:Key="TextSecondary" Color="#B4B4B0"/>
+            <SolidColorBrush x:Key="TextMuted" Color="#949490"/>
+
+            <SolidColorBrush x:Key="StatusVerified" Color="#3D9A74"/>
+            <SolidColorBrush x:Key="StatusPartial" Color="#D6A32A"/>
+            <SolidColorBrush x:Key="StatusMissing" Color="{StaticResource DarkStatusMissingColor}"/>
+            <SolidColorBrush x:Key="StatusCorrupt" Color="#B07BE8"/>
+            <SolidColorBrush x:Key="StatusNotChecked" Color="#C8C8C4"/>
+
+            <SolidColorBrush x:Key="ControlAccent" Color="{StaticResource DarkControlAccentColor}"/>
+            <SolidColorBrush x:Key="ActionPrimary" Color="#EDEDEA"/>
+            <SolidColorBrush x:Key="ActionPrimaryHover" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="ActionPrimaryPressed" Color="#C8C8C4"/>
+            <SolidColorBrush x:Key="ActionPrimaryText" Color="{StaticResource DarkSurfaceWindowColor}"/>
+            <SolidColorBrush x:Key="ActionBorder" Color="#5A5A5A"/>
+        </ResourceDictionary>
+    </ResourceDictionary.ThemeDictionaries>
+
+    <FontFamily x:Key="FontText">avares://ParityProof.App/Assets/Fonts/Barlow#Barlow</FontFamily>
+    <FontFamily x:Key="FontHeading">avares://ParityProof.App/Assets/Fonts/BarlowSemiCondensed#Barlow Semi Condensed</FontFamily>
+    <FontFamily x:Key="FontData">avares://ParityProof.App/Assets/Fonts/IBMPlexMono#IBM Plex Mono</FontFamily>
+
+    <x:Double x:Key="FontSizeCaption">12</x:Double>
+    <x:Double x:Key="FontSizeSmall">13</x:Double>
+    <x:Double x:Key="FontSizeBody">14</x:Double>
+    <x:Double x:Key="FontSizeEmphasis">15</x:Double>
+    <x:Double x:Key="FontSizeTitle">18</x:Double>
+    <x:Double x:Key="FontSizeVerdict">34</x:Double>
+
+    <CornerRadius x:Key="ControlRadius">3</CornerRadius>
+
+    <x:Double x:Key="SpaceXSmall">4</x:Double>
+    <x:Double x:Key="SpaceSmall">8</x:Double>
+    <x:Double x:Key="SpaceMedium">12</x:Double>
+    <x:Double x:Key="SpaceLarge">16</x:Double>
+    <x:Double x:Key="SpaceXLarge">24</x:Double>
+
+    <Thickness x:Key="ActionPadding">14,8</Thickness>
+    <Thickness x:Key="PanelPadding">16</Thickness>
+</ResourceDictionary>

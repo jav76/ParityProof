@@ -21,6 +21,7 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 # Copy published binaries and dynamic libraries
 cp -r "$PUBLISH_DIR"/* "$MACOS_DIR"/
 rm -f "$MACOS_DIR"/*.pdb "$MACOS_DIR"/*.dsym
+mv "$MACOS_DIR/licenses" "$RESOURCES_DIR/"
 
 # Ensure executable permission
 chmod 755 "$MACOS_DIR/ParityProof.App"
