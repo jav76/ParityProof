@@ -1,0 +1,90 @@
+# Theme
+
+One place decides how the app looks: `src/ParityProof.App/Themes`.
+
+- `Tokens.axaml`: colors, fonts, sizes, corner radius and spacing.
+- `Styles.axaml`: style classes built from the tokens.
+
+`ThemeTests` checks every rule on this page that can be measured.
+
+## Rules
+
+- Use a token, never a color literal.
+- Pick a token by what the value means, not by its color.
+- Status colors are only for the status of a file. Buttons, links and progress stay gray.
+- Never show a status by color alone. Add a shape or a label.
+- No text below 12 px.
+- Use `DynamicResource` for colors, so that they follow a change of theme. Fonts and sizes can use `StaticResource`.
+
+## Colors (dark)
+
+| Token | Value | Use |
+| :--- | :--- | :--- |
+| `SurfaceWindow` | `#161616` | Window background |
+| `SurfacePanel` | `#1D1D1D` | Panels |
+| `SurfaceRaised` | `#282828` | Hovered items, menus, empty slots |
+| `Line` | `#3A3A3A` | Borders and dividers |
+| `TextPrimary` | `#F2F2F0` | Main text |
+| `TextSecondary` | `#B4B4B0` | Supporting text |
+| `TextMuted` | `#949490` | Captions and disabled text |
+| `StatusVerified` | `#3D9A74` | Every backup has the file |
+| `StatusPartial` | `#D6A32A` | Some backups have the file |
+| `StatusMissing` | `#E4572E` | No backup has the file |
+| `StatusCorrupt` | `#B07BE8` | A backup differs from the card |
+| `StatusNotChecked` | `#C8C8C4` | Not checked yet, or left out |
+| `ControlAccent` | `#767672` | Check boxes and other stock controls |
+
+The `Action...` tokens belong to the button classes.
+
+## Measured values
+
+Lowest text contrast on the three surfaces (at least 4.5 is required):
+
+| Text | Contrast |
+| :--- | :--- |
+| `TextPrimary` | 13.15 |
+| `TextSecondary` | 7.09 |
+| `TextMuted` | 4.84 |
+
+Distance between status colors, in OKLab times 100. Each cell shows full color vision, then the lower of red and green
+color blindness (at least 15 and 8 are required):
+
+| | Partial | Missing | Corrupt | Not checked |
+| :--- | :--- | :--- | :--- | :--- |
+| **Verified** | 20.3 / 12.1 | 26.2 / 10.4 | 26.2 / 16.2 | 23.5 / 18.5 |
+| **Partial** | | 17.3 / 10.3 | 29.1 / 28.2 | 16.2 / 15.7 |
+| **Missing** | | | 25.3 / 25.0 | 26.6 / 21.4 |
+| **Corrupt** | | | | 22.6 / 21.1 |
+
+A mid gray for `StatusNotChecked` does not work: `#767672` is only 5.7 away from `StatusVerified` with color blindness.
+
+## Type
+
+| Token | Font | Use |
+| :--- | :--- | :--- |
+| `FontText` | Barlow | All text |
+| `FontHeading` | Barlow Semi Condensed (Medium, SemiBold) | Headings and the verdict |
+| `FontData` | IBM Plex Mono | Frame numbers, hashes, versions |
+
+Sizes: `FontSizeCaption` 12, `FontSizeSmall` 13, `FontSizeBody` 14, `FontSizeEmphasis` 15, `FontSizeTitle` 18,
+`FontSizeVerdict` 34.
+
+Barlow has no Cyrillic, Greek or Asian letters. File names with those letters use a system font.
+
+## Style classes
+
+| Class | On | Use |
+| :--- | :--- | :--- |
+| `primary` | `Button` | The one main action of a view |
+| `secondary` | `Button` | Other actions |
+| `quiet` | `Button` | Minor actions, without a border |
+| `panel` | `Border` | A panel |
+| `caption` | `TextBlock` | Small explanations |
+| `figures` | `TextBlock` | Numbers that line up below each other |
+| `data` | `TextBlock` | Frame numbers, hashes, versions |
+
+## Fonts
+
+The font files come from [google/fonts](https://github.com/google/fonts) at commit
+`d50d12f162efc7bde4ce60f64b03949c56c9f317` and use the SIL Open Font License. Each license sits next to its font and is
+copied to `licenses` in every package. When you add a font, add its `OFL.txt` too.

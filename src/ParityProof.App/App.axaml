@@ -8,8 +8,30 @@
         <local:ViewLocator />
     </Application.DataTemplates>
 
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <MergeResourceInclude Source="/Themes/Tokens.axaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.Styles>
-        <FluentTheme />
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <!-- Stock controls such as check boxes, menus and tooltips take their colors from here. -->
+                <ColorPaletteResources x:Key="Dark"
+                                       Accent="{StaticResource DarkControlAccentColor}"
+                                       RegionColor="{StaticResource DarkSurfaceWindowColor}"
+                                       AltHigh="{StaticResource DarkSurfaceWindowColor}"
+                                       BaseHigh="{StaticResource DarkTextPrimaryColor}"
+                                       ChromeLow="{StaticResource DarkSurfacePanelColor}"
+                                       ChromeMedium="{StaticResource DarkSurfacePanelColor}"
+                                       ChromeMediumLow="{StaticResource DarkSurfaceRaisedColor}"
+                                       ErrorText="{StaticResource DarkStatusMissingColor}"/>
+            </FluentTheme.Palettes>
+        </FluentTheme>
         <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
+        <StyleInclude Source="/Themes/Styles.axaml"/>
     </Application.Styles>
 </Application>

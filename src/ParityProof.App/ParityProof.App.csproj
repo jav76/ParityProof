@@ -14,6 +14,8 @@
   <ItemGroup>
     <Folder Include="Models\" />
     <AvaloniaResource Include="Assets\**" />
+    <!-- The packages contain everything that is published, so the font licenses ship with each of them. -->
+    <None Include="Assets\Fonts\**\OFL.txt" Link="licenses\%(RecursiveDir)OFL.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
