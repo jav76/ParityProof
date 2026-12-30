@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
+using ParityProof.Engine.Reporting;
 using Xunit;
 
 namespace ParityProof.Engine.Tests;
@@ -62,7 +63,7 @@ public sealed class MainViewModelExportStateTests
             vm.ConfirmCancelCommand.Execute(null);
             await run;
 
-            Assert.Equal("VERIFICATION CANCELLED", vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Verification cancelled by user.");
             harness.AssertVerdictCleared();
         });
     }
@@ -80,7 +81,7 @@ public sealed class MainViewModelExportStateTests
             harness.Engine.Gate.FailureToThrow = new IOException("Backup destination went offline");
             await vm.VerifyCommand.ExecuteAsync(null);
 
-            Assert.Equal("VERIFICATION FAILED", vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Verification failed: ");
             harness.AssertVerdictCleared();
         });
     }
@@ -112,6 +113,81 @@ public sealed class MainViewModelExportStateTests
             Assert.False(vm.IsOperationActive);
             Assert.True(vm.ExportReportCommand.CanExecute("html"));
             Assert.True(observedCanExecute[^1]);
+        });
+    }
+
+    [Fact]
+    public void SavedReport_IsAnnouncedWithAnActionThatOpensIt()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            await harness.VerifySafeCardAsync();
+            MainViewModel vm = harness.ViewModel;
+            string path = Path.Combine(harness.CreateDirectory("reports"), "report.csv");
+
+            await vm.SaveReportAsync(new CsvReportGenerator(), vm.LastVerificationSummary!, [], path);
+
+            Assert.True(File.Exists(path));
+            Assert.Equal(
+                new Notice(
+                    NoticeSeverity.Info,
+                    $"Audit report exported to: {path}",
+                    "Open report",
+                    vm.OpenLastReportCommand),
+                vm.Notice);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
+        });
+    }
+
+    [Fact]
+    public void ReportThatCannotBeSaved_IsAnErrorAndKeepsTheVerdict()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            await harness.VerifySafeCardAsync();
+            MainViewModel vm = harness.ViewModel;
+            string folderInTheWay = harness.CreateDirectory("report.csv");
+
+            await vm.SaveReportAsync(new CsvReportGenerator(), vm.LastVerificationSummary!, [], folderInTheWay);
+
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Export failed: ");
+            Assert.False(vm.HasExportedReport);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
+        });
+    }
+
+    [Theory]
+    [InlineData(true, NoticeSeverity.Info)]
+    [InlineData(false, NoticeSeverity.Error)]
+    public void SavedReport_ReplacesOnlyAProblemThatWasThereBefore(bool isEarlierProblem, NoticeSeverity expected)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            await harness.VerifySafeCardAsync();
+            MainViewModel vm = harness.ViewModel;
+            Notice problem = new(NoticeSeverity.Error, "Verification failed: Drive went offline");
+            if (isEarlierProblem)
+            {
+                vm.Notice = problem;
+            }
+            else
+            {
+                vm.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(MainViewModel.LastExportedReportPath))
+                    {
+                        vm.Notice = problem;
+                    }
+                };
+            }
+
+            string path = Path.Combine(harness.CreateDirectory("reports"), "report.csv");
+            await vm.SaveReportAsync(new CsvReportGenerator(), vm.LastVerificationSummary!, [], path);
+
+            Assert.Equal(expected, vm.Notice?.Severity);
         });
     }
 
@@ -151,7 +227,7 @@ public sealed class MainViewModelExportStateTests
             Assert.NotNull(summary);
             Assert.Equal(2, summary.TotalFiles);
             Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
-            Assert.StartsWith(VerdictTestHarness.UNSAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
         });
     }
 
@@ -175,7 +251,7 @@ public sealed class MainViewModelExportStateTests
             Assert.NotNull(exported);
             Assert.Equal(vm.AllDuplicateGroups.Count, exported.Groups.Count);
             Assert.Equal(vm.DuplicateFilesCount, exported.TotalDuplicateCopies);
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
             Assert.True(vm.ExportReportCommand.CanExecute("html"));
         });
     }

@@ -4,6 +4,9 @@ using Avalonia.Data;
 using ParityProof.App.Converters;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
+using ParityProof.Engine.Cache;
+using ParityProof.Engine.Matching;
+using ParityProof.Platform;
 using Xunit;
 
 namespace ParityProof.Engine.Tests;
@@ -199,7 +202,7 @@ public sealed class EnumToBooleanConverterTests
                 File.WriteAllBytes(Path.Combine(sourceDir, "DSC_0001.JPG"), fileBytes);
                 File.WriteAllBytes(Path.Combine(destDir, "DSC_0001.JPG"), fileBytes);
 
-                using MainViewModel vm = new();
+                using MainViewModel vm = CreateViewModel(tempDir);
                 vm.SourcePath = sourceDir;
                 vm.AddDestinationCommand.Execute(destDir);
 
@@ -247,7 +250,7 @@ public sealed class EnumToBooleanConverterTests
             File.WriteAllBytes(Path.Combine(sourceDir, "PHOTO_1.JPG"), fileBytes);
             File.WriteAllBytes(Path.Combine(destDir, "PHOTO_1_COPY.JPG"), fileBytes);
 
-            using MainViewModel vm = new();
+            using MainViewModel vm = CreateViewModel(tempDir);
             vm.SourcePath = sourceDir;
             vm.AddDestinationCommand.Execute(destDir);
 
@@ -265,5 +268,17 @@ public sealed class EnumToBooleanConverterTests
                 Directory.Delete(tempDir, recursive: true);
             }
         }
+    }
+
+    // The parameterless constructor would use the cache of whoever runs the tests.
+    private static MainViewModel CreateViewModel(string tempDir)
+    {
+        SqliteIndexCache cache = new(Path.Combine(tempDir, "cache_index.db"));
+        DuplicateAnalyzer analyzer = new(cache);
+        return new MainViewModel(
+            new MultiDestinationVerifier(cache, analyzer),
+            analyzer,
+            cache,
+            DriveDetectorFactory.Create());
     }
 }

@@ -16,10 +16,9 @@ public sealed class MainViewModelOperationStateTests
     private const string VERIFICATION_TITLE = "MEDIA VERIFICATION";
     private const string RESUME_BUTTON_TEXT = "▶ RESUME";
     private const string PAUSE_BUTTON_TEXT = "⏸ PAUSE";
-    private const string DUPLICATE_AUDIT_COMPLETE_BADGE = "DUPLICATE AUDIT COMPLETE";
-    private const string DUPLICATE_AUDIT_PAUSED_BADGE = "DUPLICATE AUDIT PAUSED";
-    private const string DUPLICATE_AUDIT_RUNNING_BADGE = "DUPLICATE AUDIT IN PROGRESS";
-    private const string PARTIAL_BADGE_PREFIX = "PARTIALLY BACKED UP";
+    private const string DUPLICATE_SCAN_PAUSED = "Duplicate scan paused";
+    private const string DUPLICATE_SCAN_RUNNING = "Duplicate scan in progress";
+    private const string DUPLICATE_SCAN_COMPLETE = "Duplicate scan complete: ";
     private const string BACKED_UP_PHOTO = "IMG_0001.JPG";
     private const int POLL_INTERVAL_MS = 10;
 
@@ -141,7 +140,7 @@ public sealed class MainViewModelOperationStateTests
             await audit.WaitAsync(_stateTimeout);
 
             Assert.False(vm.IsOperationActive);
-            Assert.Equal("Duplicate scan cancelled by user.", vm.StatusMessage);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Duplicate scan cancelled by user.");
             foreach (string photo in _missingPhotos)
             {
                 Assert.False(File.Exists(Path.Combine(harness.BackupDir, photo)));
@@ -172,7 +171,7 @@ public sealed class MainViewModelOperationStateTests
             harness.Engine.Gate.Open();
             await verify.WaitAsync(_completionTimeout);
 
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
         });
     }
 
@@ -197,7 +196,7 @@ public sealed class MainViewModelOperationStateTests
             await copy.WaitAsync(_completionTimeout);
 
             Assert.False(vm.IsOperationActive);
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
             foreach (string photo in _missingPhotos)
             {
                 Assert.True(File.Exists(Path.Combine(harness.BackupDir, photo)));
@@ -206,14 +205,14 @@ public sealed class MainViewModelOperationStateTests
     }
 
     [Theory]
-    [InlineData("verify", "VERIFICATION PAUSED", "VERIFICATION IN PROGRESS", "#0369A1")]
-    [InlineData("duplicate-audit", DUPLICATE_AUDIT_PAUSED_BADGE, DUPLICATE_AUDIT_RUNNING_BADGE, "#B45309")]
-    [InlineData("copy", "BACKUP COPY PAUSED", "BACKUP COPY IN PROGRESS", "#0369A1")]
+    [InlineData("verify", "Verification paused", "Verification in progress", "#0369A1")]
+    [InlineData("duplicate-audit", DUPLICATE_SCAN_PAUSED, DUPLICATE_SCAN_RUNNING, "#B45309")]
+    [InlineData("copy", "Backup copy paused", "Backup copy in progress", "#0369A1")]
     public void PausingAnOperation_ReachesPausedStateAndResumesToCompletion(
         string operation,
-        string pausedBadgeText,
-        string runningBadgeText,
-        string runningBadgeColor)
+        string pausedHeadline,
+        string runningHeadline,
+        string runningColor)
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -233,7 +232,7 @@ public sealed class MainViewModelOperationStateTests
 
             Task run = await OperationPauser.StartAndPauseAsync(
                 vm,
-                pausedBadgeText,
+                pausedHeadline,
                 prepareAsync,
                 () => command.ExecuteAsync(null));
 
@@ -241,14 +240,14 @@ public sealed class MainViewModelOperationStateTests
             Assert.True(vm.CanPauseResume);
             Assert.Equal(RESUME_BUTTON_TEXT, vm.PauseResumeButtonText);
             Assert.Equal("PAUSED", vm.StateBadgeText);
-            Assert.Equal(pausedBadgeText, vm.SafetyBadgeText);
+            Assert.Equal(pausedHeadline, vm.OperationHeadline);
             Assert.False(run.IsCompleted);
 
             vm.RequestPauseResumeCommand.Execute(null);
 
             Assert.Equal("RUNNING", vm.StateBadgeText);
-            Assert.Equal(runningBadgeText, vm.SafetyBadgeText);
-            Assert.Equal(runningBadgeColor, vm.SafetyBadgeColor);
+            Assert.Equal(runningHeadline, vm.OperationHeadline);
+            Assert.Equal(runningColor, vm.BannerColor);
             Assert.Equal(PAUSE_BUTTON_TEXT, vm.PauseResumeButtonText);
 
             await run.WaitAsync(_completionTimeout);
@@ -257,13 +256,13 @@ public sealed class MainViewModelOperationStateTests
             switch (operation)
             {
                 case "verify":
-                    Assert.StartsWith(VerdictTestHarness.UNSAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+                    Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
                     break;
                 case "duplicate-audit":
-                    Assert.Equal(DUPLICATE_AUDIT_COMPLETE_BADGE, vm.SafetyBadgeText);
+                    VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, DUPLICATE_SCAN_COMPLETE);
                     break;
                 case "copy":
-                    Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+                    Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
                     break;
             }
         });
@@ -272,12 +271,12 @@ public sealed class MainViewModelOperationStateTests
     // The pause is requested at analyzer entry, after the scans and their periodic progress reporter have stopped,
     // so only the duplicate analyzer can report it.
     [Theory]
-    [InlineData("duplicate-audit", DUPLICATE_AUDIT_PAUSED_BADGE, DUPLICATE_AUDIT_RUNNING_BADGE)]
-    [InlineData("verify-with-duplicate-scan", "VERIFICATION PAUSED", "VERIFICATION IN PROGRESS")]
+    [InlineData("duplicate-audit", DUPLICATE_SCAN_PAUSED, DUPLICATE_SCAN_RUNNING)]
+    [InlineData("verify-with-duplicate-scan", "Verification paused", "Verification in progress")]
     public void PausingInTheDuplicateAnalyzer_ReachesPausedStateAndResumesToCompletion(
         string operation,
-        string pausedBadgeText,
-        string runningBadgeText)
+        string pausedHeadline,
+        string runningHeadline)
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -310,21 +309,21 @@ public sealed class MainViewModelOperationStateTests
             Assert.True(vm.CanPauseResume);
             Assert.Equal(RESUME_BUTTON_TEXT, vm.PauseResumeButtonText);
             Assert.Equal("PAUSED", vm.StateBadgeText);
-            Assert.Equal(pausedBadgeText, vm.SafetyBadgeText);
+            Assert.Equal(pausedHeadline, vm.OperationHeadline);
             Assert.False(run.IsCompleted);
 
             vm.RequestPauseResumeCommand.Execute(null);
-            Assert.Equal(runningBadgeText, vm.SafetyBadgeText);
+            Assert.Equal(runningHeadline, vm.OperationHeadline);
             await run.WaitAsync(_completionTimeout);
 
             Assert.False(vm.IsOperationActive);
             if (operation == "duplicate-audit")
             {
-                Assert.Equal(DUPLICATE_AUDIT_COMPLETE_BADGE, vm.SafetyBadgeText);
+                VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, DUPLICATE_SCAN_COMPLETE);
             }
             else
             {
-                Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+                Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
                 Assert.NotNull(vm.LastVerificationSummary?.DuplicateAnalysis);
             }
         });
@@ -357,7 +356,7 @@ public sealed class MainViewModelOperationStateTests
             Assert.True(vm.CanPauseResume);
             Assert.Equal(RESUME_BUTTON_TEXT, vm.PauseResumeButtonText);
             Assert.Equal("PAUSED", vm.StateBadgeText);
-            Assert.Equal(DUPLICATE_AUDIT_PAUSED_BADGE, vm.SafetyBadgeText);
+            Assert.Equal(DUPLICATE_SCAN_PAUSED, vm.OperationHeadline);
 
             progress.Report(AuditProgress("Paused report queued before the resume", isPaused: true));
             vm.RequestPauseResumeCommand.Execute(null);
@@ -367,12 +366,12 @@ public sealed class MainViewModelOperationStateTests
             Assert.False(vm.IsPausing);
             Assert.Equal(PAUSE_BUTTON_TEXT, vm.PauseResumeButtonText);
             Assert.Equal("RUNNING", vm.StateBadgeText);
-            Assert.Equal(DUPLICATE_AUDIT_RUNNING_BADGE, vm.SafetyBadgeText);
+            Assert.Equal(DUPLICATE_SCAN_RUNNING, vm.OperationHeadline);
 
             harness.DuplicateAudit.Gate.Open();
             await audit.WaitAsync(_completionTimeout);
 
-            Assert.Equal(DUPLICATE_AUDIT_COMPLETE_BADGE, vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, DUPLICATE_SCAN_COMPLETE);
         });
     }
 
@@ -396,7 +395,7 @@ public sealed class MainViewModelOperationStateTests
 
             await vm.VerifyCommand.ExecuteAsync(null);
 
-            Assert.StartsWith(PARTIAL_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Partial, vm.Verdict.Kind);
             Assert.True(vm.HasUnprotectedFiles);
             Assert.Equal("COPY TO BACKUP (3 FILES)", vm.CopyToBackupButtonText);
             Assert.True(vm.CanStartCopy);
@@ -404,7 +403,7 @@ public sealed class MainViewModelOperationStateTests
 
             await vm.CopyMissingCommand.ExecuteAsync(null);
 
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
             Assert.Equal(photos.Length, vm.LastVerificationSummary?.FullyVerifiedFiles);
             foreach (string photo in photos)
             {
@@ -437,7 +436,7 @@ public sealed class MainViewModelOperationStateTests
             vm.AddDestination(harness.BackupDir);
             await vm.VerifyCommand.ExecuteAsync(null);
 
-            Assert.StartsWith(VerdictTestHarness.UNSAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
             Assert.Equal(1, vm.CorruptCount);
             Assert.Equal(0, vm.MissingCount);
             Assert.True(vm.HasUnprotectedFiles);
@@ -474,7 +473,7 @@ public sealed class MainViewModelOperationStateTests
 
         await harness.ViewModel.VerifyCommand.ExecuteAsync(null);
 
-        Assert.StartsWith(VerdictTestHarness.UNSAFE_BADGE_PREFIX, harness.ViewModel.SafetyBadgeText);
+        Assert.Equal(SafetyVerdictKind.Unsafe, harness.ViewModel.Verdict.Kind);
         Assert.True(harness.ViewModel.CanStartCopy);
     }
 
