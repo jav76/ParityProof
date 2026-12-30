@@ -261,6 +261,10 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             SingleWriter = false
         });
 
+        // Canceled once every hash is queued, so the flusher writes what is left at once instead of at its next interval
+        using CancellationTokenSource flushWaitCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        CancellationToken flushWaitToken = flushWaitCts.Token;
+
         Task persistenceTask = Task.Run(async () =>
         {
             if (_cache is null)
@@ -272,7 +276,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             using PeriodicTimer timer = new(TimeSpan.FromMilliseconds(PERSISTENCE_FLUSH_INTERVAL_MS));
             try
             {
-                while (!cancellationToken.IsCancellationRequested)
+                while (!flushWaitToken.IsCancellationRequested)
                 {
                     while (persistenceChannel.Reader.TryRead(out MediaFile? item))
                     {
@@ -283,20 +287,21 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                         }
                     }
 
+                    bool mayHaveBacklog = batch.Count >= PERSISTENCE_BATCH_CAPACITY;
                     if (batch.Count > 0)
                     {
                         await _cache.UpsertBatchAsync(batch, CancellationToken.None).ConfigureAwait(false);
                         batch.Clear();
                     }
 
-                    if (persistenceChannel.Reader.Completion.IsCompleted)
+                    if (mayHaveBacklog)
                     {
-                        break;
+                        continue;
                     }
 
                     try
                     {
-                        await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false);
+                        await timer.WaitForNextTickAsync(flushWaitToken).ConfigureAwait(false);
                     }
                     catch (OperationCanceledException)
                     {
@@ -826,6 +831,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
 
             // Drain and complete SQLite write-behind flusher
             persistenceChannel.Writer.TryComplete();
+            flushWaitCts.Cancel();
             try
             {
                 await persistenceTask.ConfigureAwait(false);
