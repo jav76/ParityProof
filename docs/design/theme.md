@@ -77,6 +77,7 @@ color in a view model.
 - `StatusKindExtensions` turns the engine's statuses into a `StatusKind`. An unknown status becomes "Not checked", never
   "Verified".
 - `ShowLabel="False"` hides the label. Screen readers still announce it.
+- `Label` replaces the wording where the status word does not fit, such as "Match" for a checksum.
 - `Size` sets the height of the mark. The default is 16.
 
 ## Type

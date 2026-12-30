@@ -92,8 +92,8 @@ public sealed class MediaItemViewModelTests
         DestinationComparisonViewModel comp = vm.DestinationComparisons[0];
 
         Assert.Equal("ssd_backup", comp.DestinationId);
-        Assert.Equal("✓ MATCH", comp.StatusText);
-        Assert.Equal("#10B981", comp.StatusBadgeColor);
+        Assert.Equal(StatusKind.Verified, comp.StatusKind);
+        Assert.True(comp.HasChecksums);
         Assert.Equal("/backup/ssd/IMG_0001.CR3", comp.MatchedFilePath);
         Assert.True(comp.HasMatchedFilePath);
         Assert.False(comp.HasFailureReason);
@@ -104,8 +104,8 @@ public sealed class MediaItemViewModelTests
         Assert.Equal("Head", headRow.ChunkName);
         Assert.Equal("0x1111222233334444", headRow.SourceHashHex);
         Assert.Equal("0x1111222233334444", headRow.DestinationHashHex);
-        Assert.Equal("✓ MATCH", headRow.MatchBadgeText);
-        Assert.Equal("#10B981", headRow.MatchBadgeColor);
+        Assert.Equal(StatusKind.Verified, headRow.Result);
+        Assert.Equal("Match", headRow.ResultText);
         Assert.True(headRow.IsMatch);
         Assert.False(headRow.IsMismatch);
 
@@ -148,8 +148,7 @@ public sealed class MediaItemViewModelTests
         MediaItemViewModel vm = new(resultItem);
 
         DestinationComparisonViewModel comp = vm.DestinationComparisons[0];
-        Assert.Equal("✕ MISMATCH", comp.StatusText);
-        Assert.Equal("#EF4444", comp.StatusBadgeColor);
+        Assert.Equal(StatusKind.Corrupt, comp.StatusKind);
         Assert.True(comp.HasFailureReason);
         Assert.Equal("Checksum mismatch on head/tail chunks.", comp.FailureReason);
 
@@ -159,9 +158,8 @@ public sealed class MediaItemViewModelTests
         HashComparisonRowViewModel tailRow = comp.Rows[1];
         Assert.False(tailRow.IsMatch);
         Assert.True(tailRow.IsMismatch);
-        Assert.Equal("✕ MISMATCH", tailRow.MatchBadgeText);
-        Assert.Equal("#EF4444", tailRow.MatchBadgeColor);
-        Assert.Equal("#EF4444", tailRow.DestinationHashColor);
+        Assert.Equal(StatusKind.Corrupt, tailRow.Result);
+        Assert.Equal("Differs", tailRow.ResultText);
     }
 
     [Fact]
@@ -190,13 +188,13 @@ public sealed class MediaItemViewModelTests
         MediaItemViewModel vm = new(resultItem);
 
         DestinationComparisonViewModel comp = vm.DestinationComparisons[0];
-        Assert.Equal("MISSING", comp.StatusText);
-        Assert.Equal("#F59E0B", comp.StatusBadgeColor);
+        Assert.Equal(StatusKind.Missing, comp.StatusKind);
+        Assert.False(comp.HasChecksums);
         Assert.False(comp.HasMatchedFilePath);
 
         HashComparisonRowViewModel headRow = comp.Rows[0];
-        Assert.Equal("MISSING", headRow.MatchBadgeText);
-        Assert.Equal("#F59E0B", headRow.MatchBadgeColor);
+        Assert.Equal(StatusKind.Missing, headRow.Result);
+        Assert.Equal("Missing", headRow.ResultText);
         Assert.Equal("Missing", headRow.DestinationHashHex);
         Assert.False(headRow.IsMatch);
         Assert.False(headRow.IsMismatch);
@@ -230,16 +228,15 @@ public sealed class MediaItemViewModelTests
     }
 
     [Theory]
-    [InlineData(new[] { MediaStatus.Verified, MediaStatus.Verified }, "Verified", "#10B981")]
-    [InlineData(new[] { MediaStatus.Verified, MediaStatus.Missing }, "Partial", "#F59E0B")]
-    [InlineData(new[] { MediaStatus.Missing, MediaStatus.Missing }, "Missing", "#F43F5E")]
-    [InlineData(new[] { MediaStatus.Corrupt, MediaStatus.Corrupt }, "Corrupt", "#F43F5E")]
-    [InlineData(new[] { MediaStatus.Verified, MediaStatus.Corrupt }, "Corrupt", "#F43F5E")]
-    [InlineData(new[] { MediaStatus.Corrupt, MediaStatus.Missing }, "Corrupt", "#F43F5E")]
+    [InlineData(new[] { MediaStatus.Verified, MediaStatus.Verified }, "Verified")]
+    [InlineData(new[] { MediaStatus.Verified, MediaStatus.Missing }, "Partial")]
+    [InlineData(new[] { MediaStatus.Missing, MediaStatus.Missing }, "Missing")]
+    [InlineData(new[] { MediaStatus.Corrupt, MediaStatus.Corrupt }, "Corrupt")]
+    [InlineData(new[] { MediaStatus.Verified, MediaStatus.Corrupt }, "Corrupt")]
+    [InlineData(new[] { MediaStatus.Corrupt, MediaStatus.Missing }, "Corrupt")]
     public void StatusText_FollowsEngineClassificationPrecedence(
         MediaStatus[] destinationStatuses,
-        string expectedText,
-        string expectedColor)
+        string expectedText)
     {
         MediaFile source = new(
             RelativePath: "DCIM/IMG_0001.CR3",
@@ -260,7 +257,7 @@ public sealed class MediaItemViewModelTests
 
         Assert.Equal(expectedText, vm.StatusText);
         Assert.Equal(item.OverallStatus.ToString(), vm.StatusText);
-        Assert.Equal(expectedColor, vm.StatusBadgeColor);
+        Assert.Equal(expectedText, vm.StatusKind.ToString());
     }
 
     [Fact]
@@ -299,7 +296,7 @@ public sealed class MediaItemViewModelTests
         Assert.Equal("/mnt/nas/backups/Wedding/DSC00013.ARW", vm.FullPath);
         Assert.Equal("Wedding/DSC00013.ARW", vm.RelativePath);
         Assert.Equal("truenas_primary", vm.DestinationName);
-        Assert.Equal("DUPLICATE", vm.StatusBadgeText);
+        Assert.Equal("Duplicate", vm.RoleText);
     }
 
     [Fact]
@@ -322,9 +319,7 @@ public sealed class MediaItemViewModelTests
 
         DuplicateFileItemViewModel vm = new(item);
 
-        Assert.Equal("BACKUP COPY", vm.StatusBadgeText);
-        Assert.Equal("#0C4A6E", vm.StatusBadgeBackground);
-        Assert.Equal("#38BDF8", vm.StatusBadgeForeground);
+        Assert.Equal("Backup copy", vm.RoleText);
     }
 
     [Fact]
@@ -346,8 +341,7 @@ public sealed class MediaItemViewModelTests
             IsSameDestinationDuplicate: true);
 
         DuplicateFileItemViewModel primaryVm = new(primaryItem);
-        Assert.Equal("PRIMARY", primaryVm.StatusBadgeText);
-        Assert.Equal("#064E3B", primaryVm.StatusBadgeBackground);
+        Assert.Equal("Primary", primaryVm.RoleText);
 
         DuplicateFileItem duplicateItem = new(
             File: mediaFile,
@@ -358,8 +352,7 @@ public sealed class MediaItemViewModelTests
             IsSameDestinationDuplicate: true);
 
         DuplicateFileItemViewModel duplicateVm = new(duplicateItem);
-        Assert.Equal("DUPLICATE", duplicateVm.StatusBadgeText);
-        Assert.Equal("#78350F", duplicateVm.StatusBadgeBackground);
+        Assert.Equal("Duplicate", duplicateVm.RoleText);
     }
 
     [Fact]

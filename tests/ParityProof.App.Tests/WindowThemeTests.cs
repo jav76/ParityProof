@@ -13,6 +13,7 @@ using Avalonia.Styling;
 using Avalonia.VisualTree;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
+using ParityProof.Core.Models;
 using Xunit;
 
 namespace ParityProof.App.Tests;
@@ -26,7 +27,7 @@ public sealed class WindowThemeTests : MainWindowTest
     private const double MINIMUM_MARK_CONTRAST = 3;
     private const double MINIMUM_FONT_SIZE = 12;
 
-    private static readonly string[] ThemedAreas = ["HeaderBar", "SummaryArea", "SetupPanel", "FileToolbar", "FileList"];
+    private static readonly string[] ThemedAreas = ["HeaderBar", "SummaryArea", "SetupPanel", "FileToolbar", "FileList", "Inspector", "DuplicatesView"];
 
     private static readonly string[] Fonts = ["FontText", "FontHeading", "FontData"];
 
@@ -74,6 +75,53 @@ public sealed class WindowThemeTests : MainWindowTest
         app.ViewModel.RequestCancelCommand.Execute(null);
         app.Settle();
         AssertThemedAreasAreReadable(app);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(960, 650)]
+    [InlineData(1440, 950)]
+    public void Inspector_IsReadable(double width, double height)
+    {
+        MainWindowHarness app = Open(width, height, backupCount: 1);
+        app.ShowInInspector(InspectorTests.CreateFileWithEveryBackupResult());
+        AssertAreaIsReadable(app, "Inspector", minimumTexts: 20);
+
+        app.ViewModel.InspectorMetadata = new ExifMetadataInfo(
+            "Canon", "Canon EOS R5", "RF24-70mm F2.8 L IS USM", "2026:01:01 12:00:00", "8192 x 5464", HasExif: true);
+        app.ViewModel.IsLoadingThumbnail = true;
+        app.Settle();
+        AssertAreaIsReadable(app, "Inspector", minimumTexts: 25);
+        app.ViewModel.IsLoadingThumbnail = false;
+    }
+
+    [AvaloniaFact]
+    public async Task DuplicatesView_IsReadableInEveryState()
+    {
+        MainWindowHarness app = Open(1280, 950, backupCount: 2);
+        app.WriteCardPhoto();
+        app.ViewModel.ActiveTab = "Duplicates";
+        app.Settle();
+        AssertAreaIsReadable(app, "DuplicatesView", minimumTexts: 3);
+
+        await app.ViewModel.ScanDuplicatesCommand.ExecuteAsync(null);
+        app.Settle();
+        Assert.True(app.ViewModel.IsDuplicateAllClear);
+        AssertAreaIsReadable(app, "DuplicatesView", minimumTexts: 10);
+
+        app.DuplicateAnalyzer.Result = DuplicatesViewTests.CreateResult();
+        await app.ViewModel.ScanDuplicatesCommand.ExecuteAsync(null);
+        app.Settle();
+        ListBox groups = app.Window.GetVisualDescendants().OfType<ListBox>()
+            .Single(list => list.ItemsSource == app.ViewModel.FilteredDuplicateGroups);
+        groups.SelectedIndex = 0;
+        app.Settle();
+        AssertAreaIsReadable(app, "DuplicatesView", minimumTexts: 25);
+
+        app.ViewModel.SearchText = "no such file";
+        app.ViewModel.ApplyFilterCommand.Execute(null);
+        app.Settle();
+        Assert.True(app.ViewModel.AreDuplicateGroupsHiddenByFilter);
+        AssertAreaIsReadable(app, "DuplicatesView", minimumTexts: 13);
     }
 
     [AvaloniaTheory]
@@ -135,9 +183,18 @@ public sealed class WindowThemeTests : MainWindowTest
     private static void AssertThemedAreasAreReadable(MainWindowHarness app)
     {
         int texts = ThemedAreas.Sum(area =>
-            AssertReadable(app.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == area)));
+            AssertReadable(FindArea(app, area)));
         Assert.True(texts > 30);
     }
+
+    private static void AssertAreaIsReadable(MainWindowHarness app, string area, int minimumTexts)
+    {
+        int texts = AssertReadable(FindArea(app, area));
+        Assert.True(texts >= minimumTexts, $"Only {texts} texts were checked in {area}");
+    }
+
+    private static Control FindArea(MainWindowHarness app, string name) =>
+        app.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == name);
 
     /// <returns>The number of texts that were checked. Disabled controls are left out, because they may be faint.</returns>
     private static int AssertReadable(Control area)

@@ -12,12 +12,17 @@ public sealed class HashComparisonRowViewModel
     public string ChunkName { get; }
     public string SourceHashHex { get; }
     public string DestinationHashHex { get; }
-    public string MatchBadgeText { get; }
-    public string MatchBadgeColor { get; }
-    public string MatchBadgeBackground { get; }
-    public string DestinationHashColor { get; }
-    public bool IsMismatch { get; }
-    public bool IsMatch { get; }
+    public StatusKind Result { get; }
+    public string ResultText => Result switch
+    {
+        StatusKind.Verified => "Match",
+        StatusKind.Corrupt => "Differs",
+        StatusKind.Missing => "Missing",
+        _ => "Not compared"
+    };
+
+    public bool IsMismatch => Result == StatusKind.Corrupt;
+    public bool IsMatch => Result == StatusKind.Verified;
     public bool IsVisible { get; }
 
     public HashComparisonRowViewModel(
@@ -37,51 +42,11 @@ public sealed class HashComparisonRowViewModel
 
         if (sourceHash.HasValue && destHash.HasValue)
         {
-            if (sourceHash.Value == destHash.Value)
-            {
-                MatchBadgeText = "✓ MATCH";
-                MatchBadgeColor = "#10B981";
-                MatchBadgeBackground = "#132E24";
-                DestinationHashColor = "#E2E8F0";
-                IsMatch = true;
-                IsMismatch = false;
-            }
-            else
-            {
-                MatchBadgeText = "✕ MISMATCH";
-                MatchBadgeColor = "#EF4444";
-                MatchBadgeBackground = "#3B1820";
-                DestinationHashColor = "#EF4444";
-                IsMatch = false;
-                IsMismatch = true;
-            }
-        }
-        else if (destStatus == MediaStatus.Missing)
-        {
-            MatchBadgeText = "MISSING";
-            MatchBadgeColor = "#F59E0B";
-            MatchBadgeBackground = "#332414";
-            DestinationHashColor = "#94A3B8";
-            IsMatch = false;
-            IsMismatch = false;
-        }
-        else if (!sourceHash.HasValue && !destHash.HasValue)
-        {
-            MatchBadgeText = "-";
-            MatchBadgeColor = "#64748B";
-            MatchBadgeBackground = "Transparent";
-            DestinationHashColor = "#64748B";
-            IsMatch = false;
-            IsMismatch = false;
+            Result = sourceHash.Value == destHash.Value ? StatusKind.Verified : StatusKind.Corrupt;
         }
         else
         {
-            MatchBadgeText = "UNAVAILABLE";
-            MatchBadgeColor = "#94A3B8";
-            MatchBadgeBackground = "Transparent";
-            DestinationHashColor = "#94A3B8";
-            IsMatch = false;
-            IsMismatch = false;
+            Result = destStatus == MediaStatus.Missing ? StatusKind.Missing : StatusKind.NotChecked;
         }
     }
 }
@@ -93,9 +58,7 @@ public sealed class DestinationComparisonViewModel
     public string DestinationId { get; }
     public string DestinationName { get; }
     public MediaStatus Status { get; }
-    public string StatusText { get; }
-    public string StatusBadgeColor { get; }
-    public string StatusBadgeBackground { get; }
+    public StatusKind StatusKind => Status.ToStatusKind();
     public string? MatchedFilePath { get; }
     public bool HasMatchedFilePath => !string.IsNullOrEmpty(MatchedFilePath);
     public string? FailureReason { get; }
@@ -107,6 +70,8 @@ public sealed class DestinationComparisonViewModel
     public string FullHashHex { get; }
 
     public IReadOnlyList<HashComparisonRowViewModel> Rows => _rows;
+    public bool HasChecksums { get; }
+    public bool IsMatchedWithoutChecksums => Status == MediaStatus.Verified && !HasChecksums;
 
     public DestinationComparisonViewModel(
         FileMatchStatus matchStatus,
@@ -134,29 +99,10 @@ public sealed class DestinationComparisonViewModel
             ? $"0x{matchStatus.DestinationFullHash.Value:X16}"
             : "None";
 
-        StatusText = matchStatus.Status switch
-        {
-            MediaStatus.Verified => "✓ MATCH",
-            MediaStatus.Corrupt => "✕ MISMATCH",
-            MediaStatus.Missing => "MISSING",
-            _ => "UNKNOWN"
-        };
-
-        StatusBadgeColor = matchStatus.Status switch
-        {
-            MediaStatus.Verified => "#10B981",
-            MediaStatus.Corrupt => "#EF4444",
-            MediaStatus.Missing => "#F59E0B",
-            _ => "#94A3B8"
-        };
-
-        StatusBadgeBackground = matchStatus.Status switch
-        {
-            MediaStatus.Verified => "#132E24",
-            MediaStatus.Corrupt => "#3B1820",
-            MediaStatus.Missing => "#332414",
-            _ => "#1E293B"
-        };
+        HasChecksums = matchStatus.DestinationHeadHash.HasValue ||
+            matchStatus.DestinationTailHash.HasValue ||
+            matchStatus.DestinationDeepHash.HasValue ||
+            matchStatus.DestinationFullHash.HasValue;
 
         bool hasSourceOrDestDeep = sourceFile.DeepHash.HasValue || matchStatus.DestinationDeepHash.HasValue;
         bool hasSourceOrDestFull = sourceFile.FullHash.HasValue || matchStatus.DestinationFullHash.HasValue;
@@ -256,13 +202,6 @@ public sealed partial class MediaItemViewModel : ViewModelBase
         _ => "Missing"
     };
 
-    public string StatusBadgeColor => Item.OverallStatus switch
-    {
-        FileOverallStatus.Verified => "#10B981",
-        FileOverallStatus.Partial => "#F59E0B",
-        _ => "#F43F5E"
-    };
-
     public string DestinationSummary
     {
         get
@@ -288,7 +227,18 @@ public sealed partial class MediaItemViewModel : ViewModelBase
     public bool HasDeepHash => Item.SourceFile.DeepHash.HasValue;
     public bool HasFullHash => Item.SourceFile.FullHash.HasValue;
 
-    public IReadOnlyList<DestinationComparisonViewModel> DestinationComparisons => _destinationComparisons;
+    /// <summary>
+    /// The result on every backup. Backups with a problem come first.
+    /// </summary>
+    public IReadOnlyList<DestinationComparisonViewModel> DestinationComparisons =>
+        _destinationComparisons.OrderBy(comparison => comparison.Status switch
+        {
+            MediaStatus.Corrupt => 0,
+            MediaStatus.Missing => 1,
+            MediaStatus.Verified => 3,
+            _ => 2
+        }).ToList();
+
     public bool HasDestinations => _destinationComparisons.Count > 0;
 
     public MediaItemViewModel(

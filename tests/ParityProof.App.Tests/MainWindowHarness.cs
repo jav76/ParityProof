@@ -120,6 +120,21 @@ internal sealed class MainWindowHarness : IDisposable
         Settle();
     }
 
+    /// <summary>
+    /// Selects a file that did not come from a verification. The preview is not loaded, because the file does not exist.
+    /// </summary>
+    public void ShowInInspector(MediaItemViewModel item)
+    {
+        ViewModel.FilteredItems.Add(item);
+        ViewModel.SelectedMediaItem = item;
+        while (ViewModel.IsLoadingThumbnail)
+        {
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Settle();
+    }
+
     public void Settle()
     {
         Dispatcher.UIThread.RunJobs();

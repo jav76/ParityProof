@@ -46,7 +46,7 @@ public sealed class StatusMark : TemplatedControl
     }
 
     /// <summary>
-    /// The wording for the status, set by the theme. Screen readers announce it even when the label is hidden.
+    /// The wording for the status. The theme sets it unless the view gives its own, such as "Match" for a checksum. Screen readers announce it even when the label is hidden.
     /// </summary>
     public string? Label
     {

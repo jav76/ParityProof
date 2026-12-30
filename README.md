@@ -49,7 +49,7 @@ Plug in your SD, CFexpress, CFast, or microSD card. ParityProof automatically de
 Select any photo or video in the list to view its details directly inside ParityProof:
 - Embedded camera metadata: Camera make and model, lens, focal length, aperture, shutter speed, and ISO.
 - File dimensions, size, and category.
-- Side-by-side hash comparison for instant verification diagnostics.
+- The result and checksums on every backup, with problems listed first.
 
 ### 6. Duplicate Detection
 Find duplicate photos and videos across your card or backup storage. Reclaim disk space and clean up accidental double-imports before archiving.
