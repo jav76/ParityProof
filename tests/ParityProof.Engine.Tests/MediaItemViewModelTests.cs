@@ -263,7 +263,7 @@ public sealed class MediaItemViewModelTests
     [Fact]
     public void MainViewModel_ColumnVisibilityDefaults_AllTrue()
     {
-        MainViewModel vm = new();
+        MainViewModel vm = TestViewModel.Create();
 
         Assert.True(vm.ShowTypeColumn);
         Assert.True(vm.ShowFileColumn);

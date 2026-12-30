@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Threading;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Interfaces;
@@ -371,6 +372,23 @@ internal sealed class GatedMediaCopier : IMediaCopier
 }
 
 /// <summary>
+/// A MainViewModel on the real engine, without a cache and without drive detection. Tests replace only the parts
+/// they need to control.
+/// </summary>
+internal static class TestViewModel
+{
+    public static MainViewModel Create(
+        IVerificationEngine? engine = null,
+        IDuplicateAnalyzer? duplicateAnalyzer = null,
+        IMediaCopier? copier = null,
+        IDriveDetector? driveDetector = null) => new(
+        engine ?? new MultiDestinationVerifier(),
+        new DuplicateScan(duplicateAnalyzer ?? new DuplicateAnalyzer()),
+        copier ?? new MediaCopier(),
+        driveDetector ?? new ScriptedDriveDetector());
+}
+
+/// <summary>
 /// Temp card and backup directories plus a MainViewModel wired to the real verifier, duplicate analyzer and
 /// copier, each behind a gate.
 /// </summary>
@@ -395,7 +413,7 @@ internal sealed class VerdictTestHarness : IDisposable
 
         DuplicateAudit = new GatedDuplicateAnalyzer(new DuplicateAnalyzer());
         Engine = new GatedVerificationEngine(DuplicateAudit);
-        ViewModel = new MainViewModel(Engine, DuplicateAudit, Copier);
+        ViewModel = TestViewModel.Create(Engine, DuplicateAudit, Copier, Drives);
     }
 
     public string RootDir { get; }
@@ -410,7 +428,15 @@ internal sealed class VerdictTestHarness : IDisposable
 
     public GatedMediaCopier Copier { get; } = new();
 
+    public ScriptedDriveDetector Drives { get; } = new();
+
     public MainViewModel ViewModel { get; }
+
+    public void ChangeDrive(string drivePath, DriveEventType eventType)
+    {
+        Drives.Raise(drivePath, eventType);
+        Dispatcher.CurrentDispatcher.RunJobs();
+    }
 
     public string CreateDirectory(string name)
     {

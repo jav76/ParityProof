@@ -4,7 +4,6 @@ using System.IO;
 using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
-using ParityProof.Core.Models;
 using Xunit;
 
 namespace ParityProof.Engine.Tests;
@@ -35,7 +34,7 @@ public sealed class MainViewModelNoticeTests
             string color = vm.BannerColor;
             Assert.Equal(SafetyVerdictKind.Unsafe, verdict.Kind);
 
-            Notify(vm, OTHER_DRIVE, eventType);
+            harness.ChangeDrive(OTHER_DRIVE, eventType);
 
             Assert.Equal(new Notice(NoticeSeverity.Info, message), vm.Notice);
             Assert.Equal(verdict, vm.Verdict);
@@ -52,7 +51,7 @@ public sealed class MainViewModelNoticeTests
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
 
-            Notify(vm, harness.CardDir, DriveEventType.Removed);
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
 
             Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
             Assert.Equal("Source drive was removed, so the last result no longer applies.", vm.Verdict.Explanation);
@@ -106,7 +105,7 @@ public sealed class MainViewModelNoticeTests
             harness.Engine.Gate.FailureToThrow = new IOException("Drive went offline");
             await vm.VerifyCommand.ExecuteAsync(null);
 
-            Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
+            harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
 
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Verification failed: Drive went offline");
         });
@@ -118,8 +117,8 @@ public sealed class MainViewModelNoticeTests
         using VerdictTestHarness harness = new();
         MainViewModel vm = harness.ViewModel;
 
-        Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
-        Notify(vm, "/media/third-drive", DriveEventType.Removed);
+        harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
+        harness.ChangeDrive("/media/third-drive", DriveEventType.Removed);
 
         VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Drive removed: /media/third-drive");
     }
@@ -136,7 +135,7 @@ public sealed class MainViewModelNoticeTests
             await vm.VerifyCommand.ExecuteAsync(null);
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Please select a valid source directory.");
 
-            Notify(vm, harness.CardDir, DriveEventType.Inserted);
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Inserted);
 
             Assert.Equal(harness.CardDir, vm.SourcePath);
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Removable media detected: ");
@@ -172,7 +171,7 @@ public sealed class MainViewModelNoticeTests
             MainViewModel vm = harness.ViewModel;
             harness.DuplicateAudit.Gate.Close();
             Task run = vm.ScanDuplicatesCommand.ExecuteAsync(null);
-            Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
+            harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
 
             vm.SelectedPreset = vm.FilterPresets[1];
 
@@ -226,13 +225,13 @@ public sealed class MainViewModelNoticeTests
             vm.AddDestination(harness.BackupDir);
             vm.AddDestination(harness.BackupDir);
 
-            Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
+            harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Destination path has already been added.");
 
             vm.DismissNoticeCommand.Execute(null);
             Assert.False(vm.HasNotice);
 
-            Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
+            harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
             Assert.True(vm.HasNotice);
             return Task.CompletedTask;
         });
@@ -251,7 +250,7 @@ public sealed class MainViewModelNoticeTests
             harness.Copier.UnwritableDestination = harness.BackupDir;
             await vm.CopyMissingCommand.ExecuteAsync(null);
 
-            Notify(vm, harness.CardDir, DriveEventType.Removed);
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
 
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Copy incomplete: ");
             Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
@@ -272,7 +271,7 @@ public sealed class MainViewModelNoticeTests
 
             Task run = vm.VerifyCommand.ExecuteAsync(null);
             Assert.False(vm.HasNotice);
-            Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
+            harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
             Assert.Equal("Verification in progress", vm.OperationHeadline);
             harness.Engine.Gate.Open();
             await run.WaitAsync(_timeout);
@@ -295,7 +294,7 @@ public sealed class MainViewModelNoticeTests
             harness.Copier.Gate.Close();
 
             Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
-            Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
+            harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
             harness.Copier.Gate.Open();
             await copy.WaitAsync(_timeout);
 
@@ -338,7 +337,7 @@ public sealed class MainViewModelNoticeTests
             harness.Engine.Gate.Close();
             Task run = vm.VerifyCommand.ExecuteAsync(null);
 
-            Notify(vm, harness.CardDir, DriveEventType.Removed);
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
             vm.ConfirmCancelCommand.Execute(null);
             await run.WaitAsync(_timeout);
 
@@ -444,7 +443,4 @@ public sealed class MainViewModelNoticeTests
             await run.WaitAsync(_timeout);
         });
     }
-
-    private static void Notify(MainViewModel vm, string drivePath, DriveEventType eventType) =>
-        vm.ApplyDriveNotification(new DriveNotificationEventArgs(drivePath, "OTHER", isRemovable: true, eventType));
 }

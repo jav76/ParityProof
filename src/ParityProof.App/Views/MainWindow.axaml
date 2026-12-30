@@ -17,7 +17,7 @@
         Title="{Binding WindowTitle}">
 
     <Design.DataContext>
-        <vm:MainViewModel />
+        <x:Static Member="vm:DesignTimeData.MainViewModel" />
     </Design.DataContext>
 
     <Window.KeyBindings>

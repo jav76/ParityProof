@@ -18,6 +18,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\ParityProof.Engine.Tests\ScriptedDriveDetector.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\ParityProof.App\ParityProof.App.csproj" />
   </ItemGroup>
 
