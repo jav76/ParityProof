@@ -34,6 +34,8 @@ public sealed class MediaCopier : IMediaCopier
         "Not copied: this destination ran out of space and has too little free space left for this file.";
     private const string DESTINATION_UNAVAILABLE_MESSAGE =
         "Not copied: this destination could not be reached after an earlier failure in this batch.";
+    private const string DESTINATION_ON_CARD_MESSAGE =
+        "Not copied: the place for this file in the backup folder is on the card itself.";
 
     private readonly ICopyCommitOperations _commitOperations;
 
@@ -97,6 +99,8 @@ public sealed class MediaCopier : IMediaCopier
         Stopwatch overallStopwatch = Stopwatch.StartNew();
 
         CollisionSiblingIndex siblingIndex = new();
+        string? realSourceRoot = FindRealSourceRoot(missingFiles[0]);
+        Dictionary<string, string> realDestRoots = activeDestPaths.ToDictionary(path => path, RealPath.Resolve);
 
         byte[] rentedBuffer = ArrayPool<byte>.Shared.Rent(COPY_BUFFER_SIZE);
         byte[] tailBuffer = new byte[HEAD_TAIL_CHUNK_SIZE];
@@ -194,6 +198,18 @@ public sealed class MediaCopier : IMediaCopier
                                 file.FullPath,
                                 destRoot,
                                 DESTINATION_UNAVAILABLE_MESSAGE));
+                            settledDestRoots.Add(destRoot);
+                            continue;
+                        }
+
+                        if (realSourceRoot is not null &&
+                            RealPath.IsSameOrInside(Path.Combine(realDestRoots[destRoot], file.RelativePath), realSourceRoot))
+                        {
+                            failures.Add(new CopyFailure(
+                                file.RelativePath,
+                                file.FullPath,
+                                destRoot,
+                                DESTINATION_ON_CARD_MESSAGE));
                             settledDestRoots.Add(destRoot);
                             continue;
                         }
@@ -771,6 +787,15 @@ public sealed class MediaCopier : IMediaCopier
                 failures.Add(new CopyFailure(file.RelativePath, file.FullPath, destRoot, error.Message));
             }
         }
+    }
+
+    private static string? FindRealSourceRoot(MediaFile file)
+    {
+        string fullPath = Path.GetFullPath(file.FullPath);
+        string relativePath = file.RelativePath.Replace('/', Path.DirectorySeparatorChar);
+        return fullPath.EndsWith(Path.DirectorySeparatorChar + relativePath, StringComparison.Ordinal)
+            ? RealPath.Resolve(fullPath[..^relativePath.Length])
+            : null;
     }
 
     private static bool HasFreeSpaceFor(string destinationRootPath, long fileLength)

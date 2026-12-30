@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -161,7 +162,8 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                     cancellationToken: cancellationToken,
                     pauseToken: pauseToken,
                     destinationId: dest.Id,
-                    destinationName: dest.Name).ConfigureAwait(false);
+                    destinationName: dest.Name,
+                    excludedDirectory: sourcePath).ConfigureAwait(false);
                 return (dest, files);
             })
             .ToArray();
@@ -194,6 +196,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
         Dictionary<string, Dictionary<long, List<MediaFile>>> destinationIndexes = new();
         Dictionary<string, IReadOnlyList<MediaFile>> allDestinationFiles = new();
         ConcurrentDictionary<string, MediaFile> inMemoryCache = new(StringComparer.Ordinal);
+        ConcurrentDictionary<string, ExceptionDispatchInfo> unreadableFiles = new(StringComparer.Ordinal);
 
         // Gather destination scan results
         (BackupDestination Dest, IReadOnlyList<MediaFile> Files)[] destScanResults =
@@ -748,7 +751,17 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                                         persistenceChannel.Writer,
                                         onSourceBytesRead: bytes => driveBytesRead.AddOrUpdate("SRC", bytes, (_, cur) => cur + bytes),
                                         onDestBytesRead: bytes => driveBytesRead.AddOrUpdate(dest.Id, bytes, (_, cur) => cur + bytes),
-                                        cancellationToken: ct).ConfigureAwait(false);
+                                        cancellationToken: ct,
+                                        unreadableFiles: unreadableFiles).ConfigureAwait(false);
+                                }
+                                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                                {
+                                    AppLogger.Logger.Warning(
+                                        ex,
+                                        "Failed to check media file {FilePath} against {DestinationPath}",
+                                        sourceFile.FullPath,
+                                        dest.RootPath);
+                                    return DescribeReadError(dest, ex);
                                 }
                                 finally
                                 {
@@ -788,11 +801,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                         Dictionary<string, FileMatchStatus> errorStatuses = new();
                         foreach (BackupDestination dest in activeDestinations)
                         {
-                            errorStatuses[dest.Id] = new FileMatchStatus(
-                                DestinationId: dest.Id,
-                                DestinationRootPath: dest.RootPath,
-                                Status: MediaStatus.Corrupt,
-                                FailureReason: $"I/O Error: {ex.Message}");
+                            errorStatuses[dest.Id] = DescribeReadError(dest, ex);
                         }
 
                         resultArray[index] = new VerificationResultItem(sourceFile, errorStatuses);
@@ -961,6 +970,12 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
 
         return (summary, results);
     }
+
+    private static FileMatchStatus DescribeReadError(BackupDestination destination, Exception error) => new(
+        DestinationId: destination.Id,
+        DestinationRootPath: destination.RootPath,
+        Status: MediaStatus.Corrupt,
+        FailureReason: $"I/O Error: {error.Message}");
 
     private static IReadOnlyList<StageProgressInfo> BuildVerificationStages(
         int totalFiles,

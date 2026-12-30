@@ -50,15 +50,10 @@ public static class DeepProbeHasher
                     cancellationToken.ThrowIfCancellationRequested();
                     int bytesToRead = (int)Math.Min((long)BUFFER_SIZE, fileLength - fileOffset);
                     Span<byte> bufferSpan = rentedBuffer.AsSpan(0, bytesToRead);
-                    int bytesRead = ReadExact(handle, bufferSpan, fileOffset);
-                    if (bytesRead <= 0)
-                    {
-                        break;
-                    }
-
-                    onBytesRead?.Invoke(bytesRead);
-                    hasher.Append(bufferSpan.Slice(0, bytesRead));
-                    fileOffset += bytesRead;
+                    ChunkReader.ReadExact(handle, bufferSpan, fileOffset);
+                    onBytesRead?.Invoke(bytesToRead);
+                    hasher.Append(bufferSpan);
+                    fileOffset += bytesToRead;
                 }
 
                 return hasher.GetCurrentHashAsUInt64();
@@ -71,12 +66,9 @@ public static class DeepProbeHasher
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 Span<byte> bufferSpan = rentedBuffer.AsSpan(0, length);
-                int bytesRead = ReadExact(handle, bufferSpan, offset);
-                if (bytesRead > 0)
-                {
-                    onBytesRead?.Invoke(bytesRead);
-                    hasher.Append(bufferSpan.Slice(0, bytesRead));
-                }
+                ChunkReader.ReadExact(handle, bufferSpan, offset);
+                onBytesRead?.Invoke(length);
+                hasher.Append(bufferSpan);
             }
 
             return hasher.GetCurrentHashAsUInt64();
@@ -85,23 +77,6 @@ public static class DeepProbeHasher
         {
             ArrayPool<byte>.Shared.Return(rentedBuffer);
         }
-    }
-
-    private static int ReadExact(SafeFileHandle handle, Span<byte> destination, long fileOffset)
-    {
-        int totalRead = 0;
-        while (totalRead < destination.Length)
-        {
-            int bytesRead = RandomAccess.Read(handle, destination.Slice(totalRead), fileOffset + totalRead);
-            if (bytesRead <= 0)
-            {
-                break;
-            }
-
-            totalRead += bytesRead;
-        }
-
-        return totalRead;
     }
 
     public static List<(long Offset, int Length)> GenerateProbePlan(long fileLength)
