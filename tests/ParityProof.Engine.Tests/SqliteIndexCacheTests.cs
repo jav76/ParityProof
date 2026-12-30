@@ -267,7 +267,7 @@ public sealed class SqliteIndexCacheTests : IAsyncDisposable
     [InlineData(-1)]
     [InlineData(5_000_000)]
     [InlineData(20_000_000)]
-    public async Task FileWithAnotherTime_DoesNotGetTheStoredHash(long tickDifference)
+    public async Task FileWithAnotherTimeOrSize_DoesNotGetTheStoredHash(long tickDifference)
     {
         MediaFile file = new(
             RelativePath: "DCIM/IMG_9999.JPG",
@@ -282,6 +282,8 @@ public sealed class SqliteIndexCacheTests : IAsyncDisposable
 
         Assert.Null(await _cache.GetAsync(replaced.FullPath, replaced.FileLength, replaced.LastWriteTimeUtc));
         Assert.Empty(await _cache.GetBatchAsync([replaced]));
+        Assert.Null(await _cache.GetAsync(file.FullPath, file.FileLength + 1, file.LastWriteTimeUtc));
+        Assert.Empty(await _cache.GetBatchAsync([file with { FileLength = file.FileLength + 1 }]));
         Assert.NotNull(await _cache.GetAsync(file.FullPath, file.FileLength, file.LastWriteTimeUtc));
         Assert.Single(await _cache.GetBatchAsync([file]));
     }
