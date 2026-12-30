@@ -17,6 +17,11 @@ public sealed class SqliteIndexCache : IIndexCache
     private readonly string _connectionString;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private const double TIMESTAMP_TOLERANCE_SECONDS = 2.0;
+
+    // Raise this when hashes stored by earlier versions can no longer be trusted: older caches are then cleared once.
+    // 1: version 0 could store the hash of a file under another path that differs from it only in case.
+    private const int CONTENT_VERSION = 1;
+
     private bool _initialized;
 
     public SqliteIndexCache(string? dbPath = null)
@@ -91,11 +96,42 @@ public sealed class SqliteIndexCache : IIndexCache
                 // Column or index already exists or table was just created with it
             }
 
+            await ClearOutdatedContentAsync(connection, cancellationToken).ConfigureAwait(false);
+
             _initialized = true;
         }
         finally
         {
             _semaphore.Release();
+        }
+    }
+
+    private static async Task ClearOutdatedContentAsync(
+        SqliteConnection connection,
+        CancellationToken cancellationToken)
+    {
+        await using SqliteTransaction transaction = connection.BeginTransaction();
+        await using SqliteCommand command = connection.CreateCommand();
+        command.Transaction = transaction;
+
+        command.CommandText = "PRAGMA user_version;";
+        long contentVersion = (long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
+        if (contentVersion >= CONTENT_VERSION)
+        {
+            return;
+        }
+
+        command.CommandText = "DELETE FROM MediaCache;";
+        int clearedCount = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        command.CommandText = $"PRAGMA user_version = {CONTENT_VERSION};";
+        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+
+        if (clearedCount > 0)
+        {
+            AppLogger.Logger.Information(
+                "Cleared {ClearedCount} cached hashes from an earlier version. They are computed again when needed",
+                clearedCount);
         }
     }
 
@@ -153,7 +189,7 @@ public sealed class SqliteIndexCache : IIndexCache
         IReadOnlyList<MediaFile> files,
         CancellationToken cancellationToken = default)
     {
-        Dictionary<string, MediaFile> result = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, MediaFile> result = new(StringComparer.Ordinal);
         if (files.Count == 0)
         {
             return result;
@@ -161,7 +197,7 @@ public sealed class SqliteIndexCache : IIndexCache
 
         await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
 
-        Dictionary<string, MediaFile> inputLookup = new(files.Count, StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, MediaFile> inputLookup = new(files.Count, StringComparer.Ordinal);
         foreach (MediaFile file in files)
         {
             inputLookup[file.FullPath] = file;

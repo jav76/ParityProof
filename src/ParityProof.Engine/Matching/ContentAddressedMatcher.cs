@@ -182,7 +182,7 @@ public sealed class ContentAddressedMatcher
         Action<long>? onDestBytesRead = null,
         CancellationToken cancellationToken = default)
     {
-        inMemoryCache ??= new ConcurrentDictionary<string, MediaFile>(StringComparer.OrdinalIgnoreCase);
+        inMemoryCache ??= new ConcurrentDictionary<string, MediaFile>(StringComparer.Ordinal);
 
         if (!destinationIndexByLength.TryGetValue(sourceFile.FileLength, out List<MediaFile>? candidates) ||
             candidates.Count == 0)

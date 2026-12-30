@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 using ParityProof.Engine.Cache;
@@ -156,14 +157,16 @@ public sealed class SqliteIndexCacheTests : IAsyncDisposable
             SqliteIndexCache legacyCache = new(legacyDbPath);
             await using (legacyCache)
             {
-                MediaFile? existing = await legacyCache.GetAsync("/legacy/file.jpg", 12345, new DateTime(67890, DateTimeKind.Utc));
-                Assert.NotNull(existing);
-                Assert.Null(existing.DeepHash);
-                Assert.Equal(111UL, existing.HeadHash);
+                MediaFile file = new(
+                    RelativePath: "file.jpg",
+                    FullPath: "/legacy/file.jpg",
+                    FileLength: 12345,
+                    LastWriteTimeUtc: new DateTime(67890, DateTimeKind.Utc),
+                    Category: MediaCategory.PhotoStandard,
+                    DeepHash: 999999UL);
+                Assert.Null(await legacyCache.GetAsync(file.FullPath, file.FileLength, file.LastWriteTimeUtc));
 
-                // Now upsert with DeepHash
-                MediaFile updated = existing with { DeepHash = 999999UL };
-                await legacyCache.UpsertBatchAsync(new[] { updated });
+                await legacyCache.UpsertBatchAsync([file]);
 
                 MediaFile? reloaded = await legacyCache.GetAsync("/legacy/file.jpg", 12345, new DateTime(67890, DateTimeKind.Utc));
                 Assert.NotNull(reloaded);
@@ -177,6 +180,40 @@ public sealed class SqliteIndexCacheTests : IAsyncDisposable
                 File.Delete(legacyDbPath);
             }
         }
+    }
+
+    [Fact]
+    public async Task GetBatchAsync_KeepsPathsThatDifferOnlyInCaseApart()
+    {
+        MediaFile upper = CreateHashedFile("/media/ssd/Trip/IMG_0001.JPG", fullHash: 1);
+        MediaFile lower = CreateHashedFile("/media/ssd/trip/img_0001.jpg", fullHash: 2);
+        await _cache.UpsertBatchAsync([upper, lower]);
+
+        IReadOnlyDictionary<string, MediaFile> cached = await _cache.GetBatchAsync([upper, lower]);
+
+        Assert.Equal(1UL, cached[upper.FullPath].FullHash);
+        Assert.Equal(2UL, cached[lower.FullPath].FullHash);
+    }
+
+    [Fact]
+    public async Task CacheFromAnEarlierVersion_IsClearedOnce()
+    {
+        MediaFile file = CreateHashedFile("/media/card/IMG_0001.JPG", fullHash: 1);
+        await _cache.UpsertBatchAsync([file]);
+        await using (SqliteConnection connection = new($"Data Source={_dbPath}"))
+        {
+            await connection.OpenAsync();
+            await using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "PRAGMA user_version = 0;";
+            await command.ExecuteNonQueryAsync();
+        }
+
+        SqliteIndexCache updated = new(_dbPath);
+        Assert.Null(await updated.GetAsync(file.FullPath, file.FileLength, file.LastWriteTimeUtc));
+
+        await updated.UpsertBatchAsync([file]);
+        SqliteIndexCache reopened = new(_dbPath);
+        Assert.NotNull(await reopened.GetAsync(file.FullPath, file.FileLength, file.LastWriteTimeUtc));
     }
 
     [Fact]
@@ -294,6 +331,14 @@ public sealed class SqliteIndexCacheTests : IAsyncDisposable
         IReadOnlyDictionary<string, MediaFile> missBatch = await _cache.GetBatchAsync(new[] { queryOutsideTolerance });
         Assert.Empty(missBatch);
     }
+
+    private static MediaFile CreateHashedFile(string path, ulong fullHash) => new(
+        RelativePath: Path.GetFileName(path),
+        FullPath: path,
+        FileLength: 1000,
+        LastWriteTimeUtc: new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        Category: MediaCategory.PhotoStandard,
+        FullHash: fullHash);
 
     public async ValueTask DisposeAsync()
     {
