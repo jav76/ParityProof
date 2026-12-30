@@ -21,7 +21,8 @@ Every photographer knows the anxiety of formatting a memory card after a shoot.
 
 After a verification, the banner at the top of the window answers one question: can you format this card?
 
-- 🟢 **This card is safe to format**: Every photo, video and recording on the card has a match on all your selected backups. If the file filter left some of them out, the banner says instead that not every file was checked: choose a wider filter and verify again.
+- 🟢 **This card is safe to format**: Every photo, video and recording on the card has a match on all your selected backups.
+- 🟡 **Not every file on this card was checked**: Every checked file has a match on all your selected backups, but the file filter left out photos, videos or recordings. Choose a wider filter and verify again.
 - 🟡 **Some backups are missing files**: Every file is on at least one backup (e.g., your laptop SSD), but not on all of them (e.g., your external backup drive).
 - 🔴 **Do not format this card**: One or more files are missing from every backup or have a corrupt copy, or a folder on the card could not be read.
 - 🔵 **Check this card again before you format it**: The card, backups or settings changed after the last verification, so its result no longer applies.

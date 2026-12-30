@@ -913,7 +913,9 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
         }
         else if (fullyVerifiedCount == totalFiles && totalFiles > 0)
         {
-            overallStatus = OverallSafetyStatus.SafeToFormat;
+            overallStatus = skippedFileTypes.Any(type => type.IsMedia())
+                ? OverallSafetyStatus.NotFullyChecked
+                : OverallSafetyStatus.SafeToFormat;
         }
         else
         {

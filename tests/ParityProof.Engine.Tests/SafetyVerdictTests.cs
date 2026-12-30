@@ -72,24 +72,21 @@ public sealed class SafetyVerdictTests
         Assert.Equal(explanation, verdict.Explanation);
     }
 
-    [Theory]
-    [InlineData(".mp4", "The checked files are safe, but not every file was checked")]
-    [InlineData(".hif", "The checked files are safe, but not every file was checked")]
-    [InlineData(".wav", "The checked files are safe, but not every file was checked")]
-    [InlineData(".xmp", "This card is safe to format")]
-    [InlineData(".ctg", "This card is safe to format")]
-    [InlineData("", "This card is safe to format")]
-    public void CardWithLeftOutPhotosVideosOrRecordings_IsNotCalledSafeToFormat(string extension, string headline)
+    [Fact]
+    public void CardWithLeftOutMedia_AsksForAWiderFilter()
     {
-        VerificationSummary summary = Summary(OverallSafetyStatus.SafeToFormat, verified: 1) with
+        SafetyVerdict verdict = SafetyVerdict.From(Summary(OverallSafetyStatus.NotFullyChecked, verified: 1) with
         {
-            SkippedFileTypes = [new(".ctg", 3), new(extension, 1)]
-        };
+            SkippedFileTypes = [new(".mp4", 40)]
+        });
 
-        SafetyVerdict verdict = SafetyVerdict.From(summary);
-
-        Assert.Equal(headline, verdict.Headline);
-        Assert.StartsWith("The only checked file has a good copy on every backup. ", verdict.Explanation);
+        Assert.Equal(SafetyVerdictKind.NotFullyChecked, verdict.Kind);
+        Assert.Equal("Not every file on this card was checked", verdict.Headline);
+        Assert.Equal(
+            "The only checked file has a good copy on every backup. " +
+            "The file filter left out 40 files that were not checked (.mp4). " +
+            "Choose a wider filter and verify again before you format the card.",
+            verdict.Explanation);
     }
 
     [Fact]
@@ -121,7 +118,7 @@ public sealed class SafetyVerdictTests
             SafetyVerdict.From(safe with { SkippedFileTypes = types[..3] }).Explanation);
         Assert.All(
             Enum.GetValues<OverallSafetyStatus>(),
-            status => Assert.EndsWith(
+            status => Assert.Contains(
                 ". The file filter left out 9 files that were not checked (.mp4, .ctg).",
                 SafetyVerdict.From(safe with { SafetyStatus = status, SkippedFileTypes = types[..2] }).Explanation));
     }

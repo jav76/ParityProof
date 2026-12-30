@@ -7,5 +7,6 @@ public enum SafetyVerdictKind
     Safe,
     Partial,
     Unsafe,
-    NoMedia
+    NoMedia,
+    NotFullyChecked
 }
