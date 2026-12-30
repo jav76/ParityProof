@@ -1,0 +1,34 @@
+name: Build Check
+
+on:
+  # Manual only: a release already builds every platform itself.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cross-platform-build-check:
+    name: Build Check (${{ matrix.rid }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+          - os: macos-latest
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Verify build for ${{ matrix.rid }}
+        run: dotnet build src/ParityProof.App/ParityProof.App.csproj --configuration Release -p:nodeReuse=false
