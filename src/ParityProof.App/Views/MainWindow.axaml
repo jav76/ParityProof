@@ -27,12 +27,12 @@
         <KeyBinding Gesture="Ctrl+P" Command="{Binding RequestPauseResumeCommand}"/>
         <KeyBinding Gesture="Ctrl+Shift+C" Command="{Binding CopyMissingCommand}"/>
         <KeyBinding Gesture="Ctrl+D" Command="{Binding ScanDuplicatesCommand}"/>
-        <KeyBinding Gesture="Ctrl+1" Command="{Binding SetActiveTabCommand}" CommandParameter="All"/>
-        <KeyBinding Gesture="Ctrl+2" Command="{Binding SetActiveTabCommand}" CommandParameter="Verified"/>
-        <KeyBinding Gesture="Ctrl+3" Command="{Binding SetActiveTabCommand}" CommandParameter="Missing"/>
-        <KeyBinding Gesture="Ctrl+4" Command="{Binding SetActiveTabCommand}" CommandParameter="Partial"/>
-        <KeyBinding Gesture="Ctrl+5" Command="{Binding SetActiveTabCommand}" CommandParameter="Corrupt"/>
-        <KeyBinding Gesture="Ctrl+6" Command="{Binding SetActiveTabCommand}" CommandParameter="Duplicates"/>
+        <KeyBinding Gesture="Ctrl+D1" Command="{Binding SetActiveTabCommand}" CommandParameter="All"/>
+        <KeyBinding Gesture="Ctrl+D2" Command="{Binding SetActiveTabCommand}" CommandParameter="Verified"/>
+        <KeyBinding Gesture="Ctrl+D3" Command="{Binding SetActiveTabCommand}" CommandParameter="Missing"/>
+        <KeyBinding Gesture="Ctrl+D4" Command="{Binding SetActiveTabCommand}" CommandParameter="Partial"/>
+        <KeyBinding Gesture="Ctrl+D5" Command="{Binding SetActiveTabCommand}" CommandParameter="Corrupt"/>
+        <KeyBinding Gesture="Ctrl+D6" Command="{Binding SetActiveTabCommand}" CommandParameter="Duplicates"/>
         <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding IncreaseTextScaleCommand}"/>
         <KeyBinding Gesture="Ctrl+Add" Command="{Binding IncreaseTextScaleCommand}"/>
         <KeyBinding Gesture="Ctrl+OemMinus" Command="{Binding DecreaseTextScaleCommand}"/>
