@@ -57,7 +57,7 @@ public sealed class CardInsideBackupTests : IDisposable
         Assert.Equal(copy, Assert.Single(results).DestinationStatuses["library"].MatchedFilePath);
     }
 
-    [Theory]
+    [SymlinkTheory]
     [InlineData("card", "library")]
     [InlineData("card", "library-link")]
     [InlineData("card-link", "library")]
@@ -143,7 +143,7 @@ public sealed class CardInsideBackupTests : IDisposable
     }
 
     // The part before ".." is a link here, so ".." leads up from the place that link points to.
-    [Fact]
+    [SymlinkFact]
     public async Task LinkThatGoesUpFromAnotherLink_LeadsToTheCard()
     {
         WritePhoto(_cardDir, "IMG_0001.JPG");

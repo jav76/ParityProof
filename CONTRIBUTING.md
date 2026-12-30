@@ -7,7 +7,7 @@ dotnet test ParityProof.slnx -c Release
 dotnet format ParityProof.slnx --verify-no-changes --severity warn
 ```
 
-Run both commands before you open a pull request. CI does not run on pull requests: it runs before each release, or when started by hand from the Actions tab.
+Run both commands before you open a pull request. CI runs on every push to a branch of this repository, before each release, or when started by hand from the Actions tab. It does not run on pull requests from forks: the maintainer runs it on the change after reviewing it.
 
 ## Which test project to use
 
@@ -42,6 +42,6 @@ public sealed class ExampleTests : MainWindowTest
 
 After changing the view model or simulating input, call `Settle()` so layout catches up before you check anything.
 
-When a window test fails, a screenshot is saved to `failed-windows` in the test output folder. CI adds it to the `test-and-coverage-results` artifact.
+When a window test fails, a screenshot is saved to `failed-windows` in the test output folder. CI adds it to the `self-hosted-test-results` artifact, or to `test-and-coverage-results` when `ci.yml` runs.
 
 These tests do not cover native window behavior, file dialogs or GPU rendering.

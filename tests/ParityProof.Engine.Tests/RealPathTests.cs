@@ -40,7 +40,7 @@ public sealed class RealPathTests : IDisposable
         }
     }
 
-    [Fact]
+    [SymlinkFact]
     public void ChainOfLinks_IsFollowedToTheEnd()
     {
         string target = Directory.CreateDirectory(Path.Combine(_rootDir, "card")).FullName;
@@ -55,7 +55,7 @@ public sealed class RealPathTests : IDisposable
         Assert.Equal(target, RealPath.Resolve(link));
     }
 
-    [Fact]
+    [SymlinkFact]
     public void LinkThatPointsToItself_DoesNotHang()
     {
         string link = Path.Combine(_rootDir, "loop");
@@ -64,7 +64,7 @@ public sealed class RealPathTests : IDisposable
         Assert.Equal(link, RealPath.Resolve(link));
     }
 
-    [Fact]
+    [SymlinkFact]
     public void LinkThatGoesUp_LeadsToAPlainPath()
     {
         string target = Directory.CreateDirectory(Path.Combine(_rootDir, "library", "card")).FullName;

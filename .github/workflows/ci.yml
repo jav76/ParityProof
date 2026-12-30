@@ -1,9 +1,17 @@
 name: CI
 
 on:
-  # GitHub-hosted runners are kept for releases, so pull requests and pushes do not start this workflow.
+  # GitHub-hosted runners check main and releases. Pull requests do not start this workflow.
+  # ci-self-hosted-linux.yml also calls it for every branch push, on the maintainer's own runners.
+  push:
+    branches: [ main ]
   workflow_dispatch:
   workflow_call:
+    inputs:
+      runner:
+        description: 'Runner label or list of labels, as JSON'
+        type: string
+        default: '"ubuntu-latest"'
 
 permissions:
   contents: read
@@ -11,13 +19,13 @@ permissions:
 jobs:
   test:
     name: Run Unit Tests & Coverage
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runner || '"ubuntu-latest"') }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '10.0.x'
 
@@ -40,7 +48,7 @@ jobs:
 
       - name: Generate Code Coverage Report
         if: always()
-        uses: danielpalme/ReportGenerator-GitHub-Action@v5
+        uses: danielpalme/ReportGenerator-GitHub-Action@88efc4cb9f41da9b7607cac7859e842453cf97ff # v5.6.5
         with:
           reports: './TestResults/**/coverage.cobertura.xml'
           targetdir: './coverage-report'
@@ -57,7 +65,7 @@ jobs:
 
       - name: Upload Test & Coverage Artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: test-and-coverage-results
           path: |
@@ -70,13 +78,13 @@ jobs:
 
   check-format:
     name: Verify Code Formatting
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runner || '"ubuntu-latest"') }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: '10.0.x'
 
@@ -89,7 +97,7 @@ jobs:
 
       - name: Upload Formatting Report Artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: format-report
           path: ./format-report.json

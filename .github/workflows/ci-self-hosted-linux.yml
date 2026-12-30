@@ -1,0 +1,24 @@
+name: CI (self-hosted Linux)
+
+# Runs on the maintainer's own server, so it must never run code from a fork.
+# Do not add pull_request, pull_request_target, issue_comment or workflow_run here.
+on:
+  push:
+    branches: [ '**' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux
+    # Copies of this workflow in forks have no such runner and would only wait in the queue.
+    if: github.repository == 'jav76/ParityProof'
+    uses: ./.github/workflows/ci.yml
+    with:
+      runner: '["self-hosted", "Linux", "X64", "parityproof"]'
