@@ -46,7 +46,7 @@ $$\text{v}\mathbf{MAJOR}.\mathbf{MINOR}.\mathbf{PATCH}[-\mathbf{PRERELEASE}]$$
 - **Jobs**: Compiles the project across Ubuntu, Windows, and macOS runners.
 
 ### Release Automation (`release.yml`)
-- **Trigger**: Push of any Git tag matching `v*` (e.g., `v1.0.0`, `v1.0.0-rc.1`) or manual trigger via `workflow_dispatch`.
+- **Trigger**: Push of any Git tag matching `v*` (e.g., `v1.0.0`, `v1.0.0-rc.1`) or manual trigger via `workflow_dispatch`. A manual run must select the `v*` tag being released, not a branch: `gh workflow run release.yml --ref v1.0.0 -f tag_name=v1.0.0`.
 - **Prerelease Detection**: If the version string contains a hyphen (`-`), the GitHub Release is automatically flagged as a **Pre-release**.
 - **Changelog**: Release notes are automatically compiled from merged pull requests and commit history (`generate_release_notes: true`).
 
@@ -68,6 +68,33 @@ The release pipeline compiles standalone Native AOT binaries across **7 platform
 
 ### Cryptographic Verification
 Every release job aggregates all archives and installers, computing a unified `checksums-sha256.txt` manifest attached to the GitHub Release.
+
+### Windows Code Signing
+Release builds sign `ParityProof.App.exe`, `e_sqlite3.dll` and the `.msi` with Azure Artifact Signing. The build fails unless every shipped `.exe`, `.dll` and `.msi` has a valid, timestamped signature. If a dependency adds an unsigned DLL, add it to the "Sign Windows Binaries" step.
+
+The build jobs use the `signing` GitHub environment, which accepts only `v*` tags:
+
+| Kind | Name | Value |
+| :--- | :--- | :--- |
+| Variable | `ARTIFACT_SIGNING_ENDPOINT` | The signing account's URI, which depends on its region |
+| Variable | `ARTIFACT_SIGNING_ACCOUNT` | The signing account's name |
+| Variable | `ARTIFACT_SIGNING_PROFILE` | The certificate profile's name |
+| Secret | `AZURE_CLIENT_ID` | The Entra app's client ID |
+| Secret | `AZURE_TENANT_ID` | The Entra tenant ID |
+| Secret | `AZURE_SUBSCRIPTION_ID` | The Azure subscription ID |
+
+There is no client secret. The Entra app needs the **Artifact Signing Certificate Profile Signer** role on the certificate profile, and a federated credential with these values:
+
+- **Issuer**: `https://token.actions.githubusercontent.com`
+- **Subject**: `repo:jav76@70246132/ParityProof@1362830988:environment:signing`
+- **Audience**: `api://AzureADTokenExchange`
+
+If `ARTIFACT_SIGNING_ACCOUNT` is not set, the release still goes out, unsigned, with a warning on the run.
+
+To check a download on Windows, run this in PowerShell. `Status` should be `Valid`:
+```powershell
+Get-AuthenticodeSignature .\ParityProof-v1.0.0-win-x64.msi
+```
 
 ---
 
@@ -98,7 +125,7 @@ The `release.yml` workflow will automatically:
 1. Extract `1.0.0` or `1.0.0-rc.1`.
 2. Run the unit tests and the formatting check. If either fails, nothing is built or published.
 3. Compile Native AOT binaries across all 7 targets in parallel.
-4. Generate `.zip`, `.tar.gz`, `.msi`, `.deb`, and `.dmg` assets.
+4. Generate `.zip`, `.tar.gz`, `.msi`, `.deb`, and `.dmg` assets. The Windows files are signed.
 5. Calculate SHA-256 hashes.
 6. Create the GitHub Release with attached assets and release notes.
 
