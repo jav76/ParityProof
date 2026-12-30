@@ -239,6 +239,23 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             destScanStats[dest.Id] = (files.Count, dBytes);
         }
 
+        // Initialize per-device throughput tracking
+        ConcurrentDictionary<string, long> driveBytesRead = new();
+        driveBytesRead["SRC"] = 0;
+        foreach (BackupDestination dest in activeDestinations)
+        {
+            driveBytesRead[dest.Id] = 0;
+        }
+
+        Dictionary<string, string> driveDisplayNames = new();
+        driveDisplayNames["SRC"] = "SRC";
+        foreach (BackupDestination dest in activeDestinations)
+        {
+            driveDisplayNames[dest.Id] = string.IsNullOrWhiteSpace(dest.Name) ? dest.Id : dest.Name;
+        }
+
+        Report(DescribeWithoutSpeeds("Preparing to compare files...", currentFile: string.Empty, 0, 0));
+
         // Consolidated batch pre-fetch from SQLite cache for all scanned source and destination media files
         if (_cache is not null && allScannedFiles.Count > 0)
         {
@@ -367,21 +384,6 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             destinationThrottlers[dest.Id] = new SemaphoreSlim(destWorkers, destWorkers);
         }
 
-        // Initialize per-device throughput tracking
-        ConcurrentDictionary<string, long> driveBytesRead = new();
-        driveBytesRead["SRC"] = 0;
-        foreach (BackupDestination dest in activeDestinations)
-        {
-            driveBytesRead[dest.Id] = 0;
-        }
-
-        Dictionary<string, string> driveDisplayNames = new();
-        driveDisplayNames["SRC"] = "SRC";
-        foreach (BackupDestination dest in activeDestinations)
-        {
-            driveDisplayNames[dest.Id] = string.IsNullOrWhiteSpace(dest.Name) ? dest.Id : dest.Name;
-        }
-
         Dictionary<string, IReadOnlyList<FileMatchStatus>>? nameAndSizeMatches = mode == VerificationMode.SuperFast
             ? activeDestinations.ToDictionary(
                 dest => dest.Id,
@@ -389,6 +391,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             : null;
 
         VerificationResultItem[] resultArray = new VerificationResultItem[totalFiles];
+        ConcurrentQueue<FinishedFile> unreportedFiles = new();
         long processedFilesCount = 0;
         long processedBytesCount = 0;
         string activeVerificationFile = string.Empty;
@@ -402,7 +405,8 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
         CancellationTokenSource reporterCts = new();
         Task progressReporterTask = Task.Run(async () =>
         {
-            while (!reporterCts.IsCancellationRequested)
+            bool isLastReport = false;
+            while (!isLastReport)
             {
                 try
                 {
@@ -410,10 +414,11 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                 }
                 catch (OperationCanceledException)
                 {
-                    break;
+                    // No file is being checked anymore. One more report has the results since the previous one.
+                    isLastReport = true;
                 }
 
-                if (pauseToken.IsPaused)
+                if (pauseToken.IsPaused && !isLastReport)
                 {
                     hashingStopwatch.Stop();
                     sampleQueue.Clear();
@@ -422,52 +427,15 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                     long pFilesPaused = Interlocked.Read(ref processedFilesCount);
                     long pBytesPaused = Interlocked.Read(ref processedBytesCount);
 
-                    progress?.Report(new VerificationProgress(
-                        CurrentFile: activeVerificationFile,
-                        ProcessedFiles: (int)pFilesPaused,
-                        TotalFiles: totalFiles,
-                        ProcessedBytes: pBytesPaused,
-                        TotalBytes: totalBytes,
-                        Phase: "Paused",
-                        CurrentFileBytes: 0,
-                        CurrentFileProcessedBytes: 0,
-                        MegaBytesPerSecond: 0,
-                        EstimatedTimeRemaining: TimeSpan.Zero,
-                        IsPaused: true,
-                        Stages: BuildVerificationStages(
-                            totalFiles,
-                            totalBytes,
-                            pFilesPaused,
-                            pBytesPaused,
-                            0.0,
-                            activeVerificationFile,
-                            activeDestinations,
-                            driveBytesRead,
-                            new Dictionary<string, double>(),
-                            driveDisplayNames,
-                            scanDuplicates,
-                            isCompleted: false),
-                        SourceTelemetry: BuildSourceTelemetry(
-                            sourcePath,
-                            totalFiles,
-                            totalBytes,
-                            pBytesPaused,
-                            0.0,
-                            activeVerificationFile,
-                            isCompleted: false,
-                            isPaused: true),
-                        DestinationTelemetries: BuildDestinationTelemetries(
-                            activeDestinations,
-                            destScanStats,
-                            driveBytesRead,
-                            new Dictionary<string, double>(),
-                            driveDisplayNames,
-                            totalFiles,
-                            totalBytes,
-                            pFilesPaused,
-                            pBytesPaused,
-                            isCompleted: false,
-                            isPaused: true)));
+                    Report(DescribeWithoutSpeeds(
+                        "Paused",
+                        activeVerificationFile,
+                        pFilesPaused,
+                        pBytesPaused,
+                        isPaused: true) with
+                    {
+                        FinishedFiles = TakeUnreportedFiles()
+                    });
                     continue;
                 }
 
@@ -630,7 +598,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                     : TimeSpan.Zero;
 
                 double srcMbPerSec = deviceThroughputs.TryGetValue("SRC", out double s) ? s : 0.0;
-                progress?.Report(new VerificationProgress(
+                Report(new VerificationProgress(
                     CurrentFile: activeVerificationFile,
                     ProcessedFiles: (int)pFiles,
                     TotalFiles: totalFiles,
@@ -677,7 +645,11 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                         pFiles,
                         pBytes,
                         isCompleted: false,
-                        isPaused: false)));
+                        isPaused: false))
+                {
+                    Files = sourceFiles,
+                    FinishedFiles = TakeUnreportedFiles()
+                });
             }
         }, CancellationToken.None);
 
@@ -707,6 +679,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                         hashingStopwatch.Start();
                     }
 
+                    VerificationResultItem result;
                     try
                     {
                         activeVerificationFile = sourceFile.RelativePath;
@@ -813,9 +786,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                             };
                         }
 
-                        resultArray[index] = new VerificationResultItem(finalSourceFile, statuses);
-                        Interlocked.Increment(ref processedFilesCount);
-                        Interlocked.Add(ref processedBytesCount, sourceFile.FileLength);
+                        result = new VerificationResultItem(finalSourceFile, statuses);
                     }
                     catch (Exception ex) when (ex is not OperationCanceledException)
                     {
@@ -830,10 +801,13 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                             errorStatuses[dest.Id] = DescribeReadError(dest, ex);
                         }
 
-                        resultArray[index] = new VerificationResultItem(sourceFile, errorStatuses);
-                        Interlocked.Increment(ref processedFilesCount);
-                        Interlocked.Add(ref processedBytesCount, sourceFile.FileLength);
+                        result = new VerificationResultItem(sourceFile, errorStatuses);
                     }
+
+                    resultArray[index] = result;
+                    unreportedFiles.Enqueue(new FinishedFile(index, result));
+                    Interlocked.Increment(ref processedFilesCount);
+                    Interlocked.Add(ref processedBytesCount, sourceFile.FileLength);
                 }).ConfigureAwait(false);
         }
         finally
@@ -953,55 +927,91 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             SkippedFileTypes = skippedFileTypes
         };
 
-        Dictionary<string, long> finalDriveSnapshot = new(driveBytesRead);
-        progress?.Report(new VerificationProgress(
-            CurrentFile: string.Empty,
-            ProcessedFiles: totalFiles,
-            TotalFiles: totalFiles,
-            ProcessedBytes: totalBytes,
-            TotalBytes: totalBytes,
-            Phase: "Verification Complete",
-            CurrentFileBytes: 0,
-            CurrentFileProcessedBytes: 0,
-            MegaBytesPerSecond: 0,
-            EstimatedTimeRemaining: TimeSpan.Zero,
-            IsPaused: false,
-            Stages: BuildVerificationStages(
-                totalFiles,
-                totalBytes,
-                totalFiles,
-                totalBytes,
-                0.0,
-                string.Empty,
-                activeDestinations,
-                finalDriveSnapshot,
-                new Dictionary<string, double>(),
-                driveDisplayNames,
-                scanDuplicates,
-                isCompleted: true),
-            SourceTelemetry: BuildSourceTelemetry(
-                sourcePath,
-                totalFiles,
-                totalBytes,
-                totalBytes,
-                0.0,
-                string.Empty,
-                isCompleted: true,
-                isPaused: false),
-            DestinationTelemetries: BuildDestinationTelemetries(
-                activeDestinations,
-                destScanStats,
-                finalDriveSnapshot,
-                new Dictionary<string, double>(),
-                driveDisplayNames,
-                totalFiles,
-                totalBytes,
-                totalFiles,
-                totalBytes,
-                isCompleted: true,
-                isPaused: false)));
+        // Results that a cancel kept from being reported must not come back as a completed run.
+        cancellationToken.ThrowIfCancellationRequested();
+        Report(DescribeWithoutSpeeds(
+            "Verification Complete",
+            currentFile: string.Empty,
+            totalFiles,
+            totalBytes,
+            isCompleted: true));
 
         return (summary, results);
+
+        void Report(VerificationProgress report)
+        {
+            if (!cancellationToken.IsCancellationRequested)
+            {
+                progress?.Report(report);
+            }
+        }
+
+        List<FinishedFile> TakeUnreportedFiles()
+        {
+            List<FinishedFile> files = [];
+            while (unreportedFiles.TryDequeue(out FinishedFile file))
+            {
+                files.Add(file);
+            }
+
+            return files;
+        }
+
+        VerificationProgress DescribeWithoutSpeeds(
+            string phase,
+            string currentFile,
+            long doneFiles,
+            long doneBytes,
+            bool isPaused = false,
+            bool isCompleted = false)
+        {
+            Dictionary<string, double> noSpeeds = new();
+            return new VerificationProgress(
+                CurrentFile: currentFile,
+                ProcessedFiles: (int)doneFiles,
+                TotalFiles: totalFiles,
+                ProcessedBytes: doneBytes,
+                TotalBytes: totalBytes,
+                Phase: phase,
+                IsPaused: isPaused,
+                Stages: BuildVerificationStages(
+                    totalFiles,
+                    totalBytes,
+                    doneFiles,
+                    doneBytes,
+                    0.0,
+                    currentFile,
+                    activeDestinations,
+                    driveBytesRead,
+                    noSpeeds,
+                    driveDisplayNames,
+                    scanDuplicates,
+                    isCompleted),
+                SourceTelemetry: BuildSourceTelemetry(
+                    sourcePath,
+                    totalFiles,
+                    totalBytes,
+                    doneBytes,
+                    0.0,
+                    currentFile,
+                    isCompleted,
+                    isPaused),
+                DestinationTelemetries: BuildDestinationTelemetries(
+                    activeDestinations,
+                    destScanStats,
+                    driveBytesRead,
+                    noSpeeds,
+                    driveDisplayNames,
+                    totalFiles,
+                    totalBytes,
+                    doneFiles,
+                    doneBytes,
+                    isCompleted,
+                    isPaused))
+            {
+                Files = sourceFiles
+            };
+        }
     }
 
     private static FileMatchStatus DescribeReadError(BackupDestination destination, Exception error) => new(
