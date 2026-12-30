@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
@@ -51,7 +52,8 @@ public sealed class SkippedFileTypeTests : IDisposable
     [InlineData("A001C001.CRM")]
     [InlineData("DSC_0001.NEV")]
     [InlineData("VID_0001.INSV")]
-    public async Task VideoWithoutABackup_IsUnsafeWithTheVideoFilter(string name)
+    [InlineData("DSC_0001.WAV")]
+    public async Task VideoOrRecordingWithoutABackup_IsUnsafeWithTheVideoFilter(string name)
     {
         WriteOnCard(name);
 
@@ -61,23 +63,30 @@ public sealed class SkippedFileTypeTests : IDisposable
     }
 
     [Fact]
-    public async Task FilesLeftOutByTheFilter_AreCountedByTypeWithKnownTypesFirst()
+    public async Task FilesLeftOutByTheFilter_AreCountedByTypeWithMediaFirst()
     {
         WriteOnCardAndBackup("DCIM/IMG_0001.JPG");
         WriteOnCard("MISC/INDEX.CTG");
         WriteOnCard("MISC/AUTPRINT.MRK");
         WriteOnCard("MISC/OTHER.MRK");
         WriteOnCard("MISC/README");
+        WriteOnCard("MISC/ends with a dot.");
+        WriteOnCard("MISC/2026.12.30 Anna and Bob");
+        WriteOnCard("MISC/a.veryveryverylongend");
+        File.Create(Path.Combine(_cardDir, "MISC", "EMPTY.CTG")).Dispose();
         WriteOnCard("DCIM/MVI_0002.MP4");
         WriteOnCard("PRIVATE/clip.mp4");
-        WriteOnCard("PRIVATE/THUMB.THM");
+        WriteOnCard("PRIVATE/ONE.THM");
+        WriteOnCard("PRIVATE/TWO.THM");
+        WriteOnCard("PRIVATE/THREE.THM");
+        WriteOnCard("PRIVATE/MEMO.WAV");
         File.WriteAllText(Path.Combine(_backupDir, "notes.txt"), "Only the card matters");
 
         VerificationSummary summary = await VerifyAsync(FilterPreset.PhotosOnly);
 
         Assert.Equal(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
         Assert.Equal(
-            [new(".mp4", 2), new(".thm", 1), new(".mrk", 2), new("", 1), new(".ctg", 1)],
+            [new(".mp4", 2), new(".wav", 1), new(".thm", 3), new("", 4), new(".ctg", 2), new(".mrk", 2)],
             summary.SkippedFileTypes);
     }
 
@@ -92,16 +101,21 @@ public sealed class SkippedFileTypeTests : IDisposable
         Assert.Equal([new(".mp4", 1)], summary.SkippedFileTypes);
     }
 
+    // The README is the second list that a removed type has to disappear from.
     [Fact]
-    public void EveryFilteredType_HasACategoryAndIsInTheReadme()
+    public void FormatsInTheReadme_AreTheOnesThatAreChecked()
     {
         string readme = File.ReadAllText(FindReadme());
+        int start = readme.IndexOf("## Supported Camera & Media Formats", StringComparison.Ordinal);
+        string section = readme[start..readme.IndexOf("---", start, StringComparison.Ordinal)];
+        string[] extensions = Regex.Matches(section, @"`(\.\w+)`").Select(match => match.Groups[1].Value).ToArray();
 
-        Assert.All(FilterPreset.AllCameraMediaWithSidecars.Extensions, extension =>
-        {
-            Assert.NotEqual(MediaCategory.Other, MediaFileTypes.GetCategory(extension.ToUpperInvariant()));
-            Assert.Contains($"`{extension}`", readme);
-        });
+        Assert.Equal(extensions.Order(), FilterPreset.AllCameraMediaWithSidecars.Extensions.Order());
+        Assert.All(
+            extensions,
+            extension => Assert.NotEqual(
+                MediaCategory.Other,
+                MediaFileTypes.GetCategory(extension.ToUpperInvariant())));
     }
 
     public void Dispose()

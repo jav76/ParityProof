@@ -152,7 +152,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             pauseToken: pauseToken,
             onUnreadableDirectory: unreadableFolderBag.Add,
             onSkippedFile: extension => skippedFileCounts.AddOrUpdate(
-                extension.ToLowerInvariant(),
+                SkippedFileType.NormalizeExtension(extension),
                 1,
                 (_, count) => count + 1));
 
@@ -183,7 +183,8 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
         string[] unreadableFolders = unreadableFolderBag.Order(StringComparer.Ordinal).ToArray();
         SkippedFileType[] skippedFileTypes = skippedFileCounts
             .Select(entry => new SkippedFileType(entry.Key, entry.Value))
-            .OrderBy(type => MediaFileTypes.GetCategory(type.Extension) == MediaCategory.Other)
+            .OrderByDescending(type => type.IsMedia())
+            .ThenBy(type => MediaFileTypes.GetCategory(type.Extension) == MediaCategory.Other)
             .ThenByDescending(type => type.FileCount)
             .ThenBy(type => type.Extension, StringComparer.Ordinal)
             .ToArray();

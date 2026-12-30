@@ -102,7 +102,7 @@ public sealed class ReportGeneratorTests : IDisposable
         }
 
         string html = await File.ReadAllTextAsync(Path.Combine(_testDir, "report.html"));
-        Assert.Contains($"SAFE TO FORMAT - ALL CHECKED FILES VERIFIED, {1202:N0} FILES NOT CHECKED<", html);
+        Assert.Contains($">ALL CHECKED FILES VERIFIED, {1202:N0} FILES NOT CHECKED<", html);
         Assert.Contains($"<li><code>.mp4</code>: {1200:N0}</li>", html);
         Assert.Contains("<li><code>.&lt;b&gt;</code>: 1</li>", html);
 
@@ -116,6 +116,23 @@ public sealed class ReportGeneratorTests : IDisposable
         JsonElement firstType = json.RootElement.GetProperty("summary").GetProperty("skippedFileTypes")[0];
         Assert.Equal(".mp4", firstType.GetProperty("extension").GetString());
         Assert.Equal(1200, firstType.GetProperty("fileCount").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(OverallSafetyStatus.SafeToFormat, ">SAFE TO FORMAT - ALL MEDIA VERIFIED, 1 FILE NOT CHECKED<")]
+    [InlineData(OverallSafetyStatus.NoMediaFound, ">NO FILES MATCH THE FILTER - DO NOT FORMAT, 1 FILE NOT CHECKED<")]
+    public async Task HtmlReport_WithOneLeftOutIndexFile_KeepsTheResult(OverallSafetyStatus status, string badge)
+    {
+        VerificationSummary summary = new(
+            DateTime.UtcNow, "/card", VerificationMode.Quick, 0, 0, 0, 0, 0, 0, status, TimeSpan.Zero)
+        {
+            SkippedFileTypes = [new(".ctg", 1)]
+        };
+        string path = Path.Combine(_testDir, "report.html");
+
+        await new HtmlReportGenerator().GenerateReportAsync(summary, [], path);
+
+        Assert.Contains(badge, await File.ReadAllTextAsync(path));
     }
 
     [Fact]

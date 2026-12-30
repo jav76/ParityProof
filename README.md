@@ -21,7 +21,7 @@ Every photographer knows the anxiety of formatting a memory card after a shoot.
 
 After a verification, the banner at the top of the window answers one question: can you format this card?
 
-- 🟢 **This card is safe to format**: Every file that the file filter includes has a match on all your selected backups. If the banner says that files were left out, check those yourself or choose a wider filter.
+- 🟢 **This card is safe to format**: Every photo, video and recording on the card has a match on all your selected backups. If the file filter left some of them out, the banner says instead that not every file was checked: choose a wider filter and verify again.
 - 🟡 **Some backups are missing files**: Every file is on at least one backup (e.g., your laptop SSD), but not on all of them (e.g., your external backup drive).
 - 🔴 **Do not format this card**: One or more files are missing from every backup or have a corrupt copy, or a folder on the card could not be read.
 - 🔵 **Check this card again before you format it**: The card, backups or settings changed after the last verification, so its result no longer applies.
@@ -55,9 +55,9 @@ Find duplicate photos and videos across your card or backup storage. Reclaim dis
 
 ### 7. Filter Presets for Camera Workflows
 Focus on what matters without clutter from system files:
-- **Photos Only** (default): RAW formats and standard images. Videos are not checked.
-- **Photos and Videos**: Includes high-bitrate video clips and RAW video.
-- **All Camera Media (with Sidecars)**: Includes `.xmp` develop sidecars, `.thm` thumbnails, and `.lrv` low-resolution proxy files.
+- **Photos Only** (default): RAW formats and standard images. Videos and recordings are not checked.
+- **Photos and Videos**: Includes high-bitrate video clips, RAW video, and voice memos and other `.wav` recordings.
+- **All Camera Media (with Sidecars)**: Also includes develop sidecars, thumbnails, subtitles and low-resolution proxy files.
 
 The banner and the reports say how many files the filter left out, and of which types. Hidden files and system folders are not counted.
 
@@ -89,12 +89,13 @@ Choose the right balance of speed and depth for your shoot:
 
 ## Supported Camera & Media Formats
 
-ParityProof checks these formats. Files of other types are left out, and the banner says how many:
+ParityProof knows these formats. The file filter decides which of them are checked:
 
-- **RAW Photos**: Canon (`.cr2`, `.cr3`, `.crw`), Sony (`.arw`, `.sr2`, `.srf`), Nikon (`.nef`, `.nrw`), Fujifilm (`.raf`), Adobe DNG (`.dng`), Panasonic Lumix (`.rw2`, `.raw`), Leica (`.rwl`), Olympus/OM System (`.orf`, `.ori`), Pentax (`.pef`), Samsung (`.srw`), GoPro (`.gpr`), Phase One (`.iiq`), Hasselblad (`.3fr`, `.fff`), Sigma (`.x3f`), Minolta (`.mrw`), Mamiya (`.mef`), Leaf (`.mos`), Epson (`.erf`), Kodak (`.dcr`, `.kdc`).
-- **Standard Images**: JPEG (`.jpg`, `.jpeg`), HEIC/HEIF (`.heic`, `.heif`, `.hif`), TIFF (`.tif`, `.tiff`), PNG (`.png`), WebP (`.webp`), 3D (`.mpo`), Insta360 (`.insp`).
-- **Video Media**: MP4 (`.mp4`, `.m4v`), QuickTime (`.mov`), MXF (`.mxf`), Blackmagic RAW (`.braw`), RED RAW (`.r3d`), Canon Cinema RAW (`.crm`, `.rmf`), Nikon N-RAW (`.nev`), ARRI RAW (`.ari`, `.arx`), AVCHD (`.mts`, `.m2ts`), MPEG (`.mpg`, `.mpeg`, `.mod`, `.tod`), 3GP (`.3gp`), AVI (`.avi`), Insta360 (`.insv`), GoPro (`.360`).
-- **Workflow Sidecars**: Lightroom/Capture One metadata sidecars (`.xmp`), camera thumbnails (`.thm`), and camera proxies (`.lrv`).
+- **RAW Photos**: Canon (`.cr2`, `.cr3`, `.crw`), Sony (`.arw`, `.sr2`, `.srf`), Nikon (`.nef`, `.nrw`), Fujifilm (`.raf`), Adobe DNG (`.dng`), Panasonic Lumix (`.rw2`, `.raw`), Leica (`.rwl`), Olympus/OM System (`.orf`, `.ori`), Pentax (`.pef`), Samsung (`.srw`), GoPro (`.gpr`), Phase One (`.iiq`), Hasselblad (`.3fr`, `.fff`), Sigma (`.x3f`), Minolta (`.mrw`), Mamiya (`.mef`), Leaf (`.mos`), Epson (`.erf`), Kodak (`.dcr`, `.kdc`, `.k25`).
+- **Standard Images**: JPEG (`.jpg`, `.jpeg`, `.jpe`), HEIC/HEIF (`.heic`, `.heif`, `.hif`), AVIF (`.avif`), TIFF (`.tif`, `.tiff`), PNG (`.png`), WebP (`.webp`), GIF (`.gif`), BMP (`.bmp`), 3D (`.mpo`), Insta360 (`.insp`).
+- **Video Media**: MP4 (`.mp4`, `.m4v`), QuickTime (`.mov`), MXF (`.mxf`), Blackmagic RAW (`.braw`), RED RAW (`.r3d`), Canon Cinema RAW (`.crm`, `.rmf`), Nikon N-RAW (`.nev`), ARRI RAW (`.ari`, `.arx`), Z CAM (`.zraw`), Kinefinity (`.krw`), Phantom (`.cine`), Magic Lantern (`.mlv`), AVCHD and transport streams (`.mts`, `.m2ts`, `.m2t`, `.ts`), DV (`.dv`), MPEG (`.mpg`, `.mpeg`, `.mod`, `.tod`, `.vob`), 3GP (`.3gp`, `.3g2`), AVI (`.avi`), Windows Media (`.wmv`), Insta360 (`.insv`), GoPro (`.360`).
+- **Audio**: Voice memos and separate sound tracks (`.wav`).
+- **Workflow Sidecars**: Lightroom/Capture One metadata sidecars (`.xmp`), iPhone edits (`.aae`), camera thumbnails (`.thm`), camera proxies (`.lrv`, `.lrf`), and subtitles or flight data (`.srt`).
 
 ---
 

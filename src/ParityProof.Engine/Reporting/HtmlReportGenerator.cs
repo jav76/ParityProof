@@ -35,11 +35,13 @@ public sealed class HtmlReportGenerator : IReportGenerator
 
         string badgeText = summary.SafetyStatus switch
         {
-            OverallSafetyStatus.SafeToFormat => summary.SkippedFileTypes.Count == 0
-                ? "SAFE TO FORMAT - ALL MEDIA VERIFIED"
-                : "SAFE TO FORMAT - ALL CHECKED FILES VERIFIED",
+            OverallSafetyStatus.SafeToFormat => summary.SkippedFileTypes.Any(type => type.IsMedia())
+                ? "ALL CHECKED FILES VERIFIED"
+                : "SAFE TO FORMAT - ALL MEDIA VERIFIED",
             OverallSafetyStatus.PartiallyBackedUp => "PARTIALLY BACKED UP - ATTENTION REQUIRED",
-            OverallSafetyStatus.NoMediaFound => "NO MEDIA DETECTED - DO NOT FORMAT",
+            OverallSafetyStatus.NoMediaFound => summary.SkippedFileTypes.Count == 0
+                ? "NO MEDIA DETECTED - DO NOT FORMAT"
+                : "NO FILES MATCH THE FILTER - DO NOT FORMAT",
             _ => $"UNSAFE TO FORMAT - {summary.MissingFiles:N0} MISSING, {summary.CorruptFiles:N0} CORRUPT"
         };
         if (summary.UnreadableFolders.Count > 0)

@@ -14,7 +14,11 @@ public sealed record FilterPreset(
 
     public static readonly FilterPreset PhotosAndVideos = new(
         "Photos and Videos",
-        MediaFileTypes.Combine(MediaFileTypes.RawPhotos, MediaFileTypes.StandardPhotos, MediaFileTypes.Videos),
+        MediaFileTypes.Combine(
+            MediaFileTypes.RawPhotos,
+            MediaFileTypes.StandardPhotos,
+            MediaFileTypes.Videos,
+            MediaFileTypes.Audio),
         IncludeSidecars: false);
 
     public static readonly FilterPreset AllCameraMediaWithSidecars = new(
@@ -23,6 +27,7 @@ public sealed record FilterPreset(
             MediaFileTypes.RawPhotos,
             MediaFileTypes.StandardPhotos,
             MediaFileTypes.Videos,
+            MediaFileTypes.Audio,
             MediaFileTypes.Sidecars),
         IncludeSidecars: true);
 }

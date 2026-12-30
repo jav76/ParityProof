@@ -41,7 +41,9 @@ public sealed record SafetyVerdict
     {
         OverallSafetyStatus.SafeToFormat => new SafetyVerdict(
             SafetyVerdictKind.Safe,
-            "This card is safe to format",
+            summary.SkippedFileTypes.Any(type => type.IsMedia())
+                ? "The checked files are safe, but not every file was checked"
+                : "This card is safe to format",
             ExplainSafe(summary) + ExplainSkippedFiles(summary)),
         OverallSafetyStatus.PartiallyBackedUp => new SafetyVerdict(
             SafetyVerdictKind.Partial,
@@ -50,7 +52,7 @@ public sealed record SafetyVerdict
             "not on all of them." + ExplainSkippedFiles(summary)),
         OverallSafetyStatus.NoMediaFound => new SafetyVerdict(
             SafetyVerdictKind.NoMedia,
-            "No photos or videos found",
+            summary.SkippedFileTypes.Count == 0 ? "No photos or videos found" : "No files match the file filter",
             "Nothing was checked, so do not format this card. Check the folder and the file filter." +
             ExplainSkippedFiles(summary)),
         _ => new SafetyVerdict(
@@ -61,7 +63,8 @@ public sealed record SafetyVerdict
 
     private static string ExplainSafe(VerificationSummary summary)
     {
-        string files = summary.TotalFiles == 1 ? "The only file" : $"All {summary.TotalFiles} files";
+        string kind = summary.SkippedFileTypes.Count == 0 ? string.Empty : "checked ";
+        string files = summary.TotalFiles == 1 ? $"The only {kind}file" : $"All {summary.TotalFiles} {kind}files";
         string verb = summary.TotalFiles == 1 ? "has" : "have";
         return summary.Mode == VerificationMode.SuperFast
             ? $"{files} {verb} a match on every backup by name and size. Super-Fast does not read the files."

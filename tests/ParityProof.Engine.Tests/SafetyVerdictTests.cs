@@ -72,6 +72,37 @@ public sealed class SafetyVerdictTests
         Assert.Equal(explanation, verdict.Explanation);
     }
 
+    [Theory]
+    [InlineData(".mp4", "The checked files are safe, but not every file was checked")]
+    [InlineData(".hif", "The checked files are safe, but not every file was checked")]
+    [InlineData(".wav", "The checked files are safe, but not every file was checked")]
+    [InlineData(".xmp", "This card is safe to format")]
+    [InlineData(".ctg", "This card is safe to format")]
+    [InlineData("", "This card is safe to format")]
+    public void CardWithLeftOutPhotosVideosOrRecordings_IsNotCalledSafeToFormat(string extension, string headline)
+    {
+        VerificationSummary summary = Summary(OverallSafetyStatus.SafeToFormat, verified: 1) with
+        {
+            SkippedFileTypes = [new(".ctg", 3), new(extension, 1)]
+        };
+
+        SafetyVerdict verdict = SafetyVerdict.From(summary);
+
+        Assert.Equal(headline, verdict.Headline);
+        Assert.StartsWith("The only checked file has a good copy on every backup. ", verdict.Explanation);
+    }
+
+    [Fact]
+    public void CardWithOnlyLeftOutFiles_PointsToTheFilter()
+    {
+        VerificationSummary summary = Summary(OverallSafetyStatus.NoMediaFound, verified: 0);
+
+        Assert.Equal("No photos or videos found", SafetyVerdict.From(summary).Headline);
+        Assert.Equal(
+            "No files match the file filter",
+            SafetyVerdict.From(summary with { SkippedFileTypes = [new(".mp4", 1)] }).Headline);
+    }
+
     [Fact]
     public void FilesLeftOutByTheFilter_AreNamedInEveryVerdict()
     {
@@ -79,7 +110,7 @@ public sealed class SafetyVerdictTests
         SkippedFileType[] types = [new(".mp4", 7), new(".ctg", 2), new("", 1), new(".dat", 1)];
 
         Assert.Equal(
-            "All 2 files have a good copy on every backup. " +
+            "All 2 checked files have a good copy on every backup. " +
             "The file filter left out 11 files that were not checked (.mp4, .ctg, no extension and more).",
             SafetyVerdict.From(safe with { SkippedFileTypes = types }).Explanation);
         Assert.EndsWith(

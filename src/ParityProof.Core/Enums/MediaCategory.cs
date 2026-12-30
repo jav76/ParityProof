@@ -6,5 +6,6 @@ public enum MediaCategory
     PhotoStandard,
     Video,
     Sidecar,
-    Other
+    Other,
+    Audio
 }

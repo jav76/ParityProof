@@ -14,16 +14,21 @@ public static class MediaFileTypes
     public static readonly IReadOnlySet<string> RawPhotos = CreateSet(
         ".cr2", ".cr3", ".crw", ".nef", ".nrw", ".arw", ".sr2", ".srf", ".raf", ".dng", ".rw2", ".raw", ".rwl",
         ".orf", ".ori", ".pef", ".srw", ".gpr", ".iiq", ".3fr", ".fff", ".x3f", ".mrw", ".mef", ".mos", ".erf",
-        ".dcr", ".kdc");
+        ".dcr", ".kdc", ".k25");
 
     public static readonly IReadOnlySet<string> StandardPhotos = CreateSet(
-        ".jpg", ".jpeg", ".heic", ".heif", ".hif", ".tif", ".tiff", ".png", ".webp", ".mpo", ".insp");
+        ".jpg", ".jpeg", ".jpe", ".heic", ".heif", ".hif", ".avif", ".tif", ".tiff", ".png", ".webp", ".gif", ".bmp",
+        ".mpo", ".insp");
 
     public static readonly IReadOnlySet<string> Videos = CreateSet(
-        ".mov", ".mp4", ".m4v", ".mxf", ".braw", ".r3d", ".crm", ".rmf", ".nev", ".ari", ".arx", ".avi", ".mts",
-        ".m2ts", ".mpg", ".mpeg", ".mod", ".tod", ".3gp", ".insv", ".360");
+        ".mov", ".mp4", ".m4v", ".mxf", ".braw", ".r3d", ".crm", ".rmf", ".nev", ".ari", ".arx", ".zraw", ".krw",
+        ".cine", ".mlv", ".avi", ".mts", ".m2ts", ".m2t", ".ts", ".dv", ".mpg", ".mpeg", ".mod", ".tod", ".vob",
+        ".wmv", ".3gp", ".3g2", ".insv", ".360");
 
-    public static readonly IReadOnlySet<string> Sidecars = CreateSet(".xmp", ".thm", ".lrv");
+    /// <summary>Voice memos and separate sound tracks, which exist nowhere but on the card.</summary>
+    public static readonly IReadOnlySet<string> Audio = CreateSet(".wav");
+
+    public static readonly IReadOnlySet<string> Sidecars = CreateSet(".xmp", ".aae", ".thm", ".lrv", ".lrf", ".srt");
 
     public static MediaCategory GetCategory(string extension)
     {
@@ -40,6 +45,11 @@ public static class MediaFileTypes
         if (Videos.Contains(extension))
         {
             return MediaCategory.Video;
+        }
+
+        if (Audio.Contains(extension))
+        {
+            return MediaCategory.Audio;
         }
 
         return Sidecars.Contains(extension) ? MediaCategory.Sidecar : MediaCategory.Other;

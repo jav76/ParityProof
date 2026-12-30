@@ -25,8 +25,8 @@ public sealed record VerificationSummary(
     public IReadOnlyList<string> UnreadableFolders { get; init; } = [];
 
     /// <summary>
-    /// Files on the card that were not checked because the file filter leaves out their type. Types known to
-    /// ParityProof come first.
+    /// Files on the card that were not checked because the file filter leaves out their type. Photos,
+    /// videos and recordings come first, then sidecars.
     /// </summary>
     public IReadOnlyList<SkippedFileType> SkippedFileTypes { get; init; } = [];
 
