@@ -73,6 +73,7 @@ public sealed class SkippedFileTypeTests : IDisposable
         WriteOnCard("MISC/ends with a dot.");
         WriteOnCard("MISC/2026.12.30 Anna and Bob");
         WriteOnCard("MISC/a.veryveryverylongend");
+        WriteOnCard("MISC/v1.5 (2)");
         File.Create(Path.Combine(_cardDir, "MISC", "EMPTY.CTG")).Dispose();
         WriteOnCard("DCIM/MVI_0002.MP4");
         WriteOnCard("PRIVATE/clip.mp4");
@@ -86,7 +87,7 @@ public sealed class SkippedFileTypeTests : IDisposable
 
         Assert.Equal(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
         Assert.Equal(
-            [new(".mp4", 2), new(".wav", 1), new(".thm", 3), new("", 4), new(".ctg", 2), new(".mrk", 2)],
+            [new(".mp4", 2), new(".wav", 1), new(".thm", 3), new("", 5), new(".ctg", 2), new(".mrk", 2)],
             summary.SkippedFileTypes);
     }
 
