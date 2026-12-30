@@ -102,7 +102,7 @@ public sealed class MainViewModelVerdictStateTests
 
             await vm.VerifyCommand.ExecuteAsync(null);
 
-            Assert.StartsWith(VerdictTestHarness.UNSAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(OverallSafetyStatus.UnsafeToFormat, vm.LastVerificationSummary?.SafetyStatus);
         });
     }
 
@@ -132,14 +132,14 @@ public sealed class MainViewModelVerdictStateTests
             vm.AddDestination(harness.BackupDir);
             vm.SelectedMode = VerificationMode.SuperFast;
             await vm.VerifyCommand.ExecuteAsync(null);
-            Assert.StartsWith(VerdictTestHarness.UNSAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(OverallSafetyStatus.UnsafeToFormat, vm.LastVerificationSummary?.SafetyStatus);
 
             await vm.CopyMissingCommand.ExecuteAsync(null);
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(OverallSafetyStatus.SafeToFormat, vm.LastVerificationSummary?.SafetyStatus);
 
             vm.SelectedMode = VerificationMode.Full;
             await vm.VerifyCommand.ExecuteAsync(null);
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(OverallSafetyStatus.SafeToFormat, vm.LastVerificationSummary?.SafetyStatus);
         });
     }
 
