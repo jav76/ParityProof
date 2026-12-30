@@ -6,13 +6,15 @@ One place decides how the app looks: `src/ParityProof.App/Themes`.
 - `Styles.axaml`: style classes built from the tokens.
 - `StatusMark.axaml`: shape, color and wording of every status.
 
-`ThemeTests` checks every rule on this page that can be measured.
+`ThemeTests` checks every rule on this page that can be measured. `WindowThemeTests` checks the text in the window.
 
 ## Rules
 
 - Use a token, never a color literal.
 - Pick a token by what the value means, not by its color.
-- Status colors are only for the status of a file. Buttons, links and progress stay gray.
+- Status colors are only for the status of files, the verdict on the card, warnings and errors. Buttons, links,
+  progress and totals stay gray.
+- Show a status color as an edge or a mark. Text stays on a surface token: white on a status color is hard to read.
 - Never show a status by color alone. Add a shape or a label.
 - No text below 12 px.
 - Use `DynamicResource` for colors, so that they follow a change of theme. Fonts and sizes can use `StaticResource`.
@@ -97,7 +99,15 @@ Barlow has no Cyrillic, Greek or Asian letters. File names with those letters us
 | `primary` | `Button` | The one main action of a view |
 | `secondary` | `Button` | Other actions |
 | `quiet` | `Button` | Minor actions, without a border |
+| `compact` | `Button` | Together with one of the above: a smaller button for rows and dialogs |
 | `panel` | `Border` | A panel |
+| `badge` | `Border` | A short label on a raised surface |
+| `banner` | `Border` | The verdict: add `safe`, `partial`, `incomplete` or `unsafe`, or `operation` while something runs |
+| `notice` | `Border` | A message: add `warning` or `error` |
+| `total` | `HeaderedContentControl` | A number with its name. Add `compact` for a smaller one |
+| `operation` | `ProgressBar` | Progress of a running operation |
+| `heading` | `TextBlock` | Headings. Add `verdict` for the verdict |
+| `supporting` | `TextBlock` | Supporting sentences |
 | `caption` | `TextBlock` | Small explanations |
 | `figures` | `TextBlock` | Numbers that line up below each other |
 | `data` | `TextBlock` | Frame numbers, hashes, versions |

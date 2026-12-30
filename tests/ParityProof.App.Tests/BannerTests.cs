@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.VisualTree;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -16,7 +17,6 @@ public sealed class BannerTests : MainWindowTest
 {
     private const double ROW_HEIGHT = 32;
     private const int MINIMUM_VISIBLE_ROWS = 5;
-    private const string SAFE_COLOR = "#047857";
     private const string SAFE_HEADLINE = "This card is safe to format";
 
     [AvaloniaFact]
@@ -67,6 +67,27 @@ public sealed class BannerTests : MainWindowTest
 
         Assert.False(IsTextShown(app, "Drive removed: /media/other-drive"));
         Assert.True(IsTextShown(app, "Do not format this card"));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(OverallSafetyStatus.SafeToFormat, "StatusVerified")]
+    [InlineData(OverallSafetyStatus.PartiallyBackedUp, "StatusPartial")]
+    [InlineData(OverallSafetyStatus.NotFullyChecked, "StatusPartial")]
+    [InlineData(OverallSafetyStatus.UnsafeToFormat, "StatusMissing")]
+    [InlineData(OverallSafetyStatus.NoMediaFound, "StatusNotChecked")]
+    public async Task BannerEdge_ShowsTheVerdictUntilTheInputsChange(OverallSafetyStatus status, string expectedToken)
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 1);
+        AssertBannerEdge(app, "StatusNotChecked");
+        app.Engine.Files = [MediaStatus.Verified];
+        app.Engine.SafetyStatus = status;
+
+        await app.VerifyAsync();
+        AssertBannerEdge(app, expectedToken);
+
+        app.ViewModel.SourcePath = app.CardDir + "2";
+        app.Settle();
+        AssertBannerEdge(app, "StatusNotChecked");
     }
 
     [AvaloniaTheory]
@@ -134,9 +155,13 @@ public sealed class BannerTests : MainWindowTest
     {
         Assert.Equal(!isOperation, FindNamed(app, "VerdictPanel").IsEffectivelyVisible);
         Assert.Equal(isOperation, FindNamed(app, "OperationPanel").IsEffectivelyVisible);
-        IBrush? background = ((Border)FindNamed(app, "Banner")).Background;
-        Assert.Equal(Color.Parse(app.ViewModel.BannerColor), Assert.IsAssignableFrom<ISolidColorBrush>(background).Color);
-        Assert.Equal(!isOperation, app.ViewModel.BannerColor == SAFE_COLOR);
+        AssertBannerEdge(app, isOperation ? "ControlAccent" : "StatusVerified");
+    }
+
+    private static void AssertBannerEdge(MainWindowHarness app, string expectedToken)
+    {
+        IBrush? edge = ((Border)FindNamed(app, "Banner")).BorderBrush;
+        Assert.Same(app.Window.FindResource(ThemeVariant.Dark, expectedToken), edge);
     }
 
     private static void RemoveAnotherDrive(MainWindowHarness app)

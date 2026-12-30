@@ -28,6 +28,11 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
     /// </summary>
     public IReadOnlyList<MediaStatus> Files { get; set; } = Array.Empty<MediaStatus>();
 
+    /// <summary>
+    /// Replaces the safety status that follows from the files.
+    /// </summary>
+    public OverallSafetyStatus? SafetyStatus { get; set; }
+
     public void Finish() => _finish.SetResult();
 
     public async Task<(VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results)> VerifyAsync(
@@ -63,7 +68,8 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
             PartiallyVerifiedFiles: 0,
             MissingFiles: missing,
             CorruptFiles: corrupt,
-            SafetyStatus: verified == results.Count ? OverallSafetyStatus.SafeToFormat : OverallSafetyStatus.UnsafeToFormat,
+            SafetyStatus: SafetyStatus ??
+                (verified == results.Count ? OverallSafetyStatus.SafeToFormat : OverallSafetyStatus.UnsafeToFormat),
             Duration: TimeSpan.FromSeconds(41));
         return (summary, results);
     }

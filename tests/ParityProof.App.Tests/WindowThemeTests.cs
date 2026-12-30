@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Automation.Peers;
+using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Headless.XUnit;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.VisualTree;
+using ParityProof.App.ViewModels;
+using ParityProof.Core.Enums;
+using Xunit;
+
+namespace ParityProof.App.Tests;
+
+/// <summary>
+/// Checks the text that is really shown in the parts of the window that use the theme.
+/// </summary>
+public sealed class WindowThemeTests : MainWindowTest
+{
+    private const double MINIMUM_CONTRAST = 4.5;
+    private const double MINIMUM_FONT_SIZE = 12;
+
+    private static readonly string[] ThemedAreas = ["HeaderBar", "SummaryArea"];
+
+    private static readonly string[] Fonts = ["FontText", "FontHeading", "FontData"];
+
+    private static readonly string[] Colors =
+    [
+        "SurfaceWindow", "SurfacePanel", "SurfaceRaised", "TextPrimary", "TextSecondary", "TextMuted",
+        "ActionPrimary", "ActionPrimaryText"
+    ];
+
+    [AvaloniaTheory]
+    [InlineData(null)]
+    [InlineData(OverallSafetyStatus.SafeToFormat)]
+    [InlineData(OverallSafetyStatus.PartiallyBackedUp)]
+    [InlineData(OverallSafetyStatus.UnsafeToFormat)]
+    public async Task VerdictNoticeAndTotals_AreReadable(OverallSafetyStatus? status)
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 2);
+        if (status is not null)
+        {
+            app.Engine.Files = [MediaStatus.Verified];
+            app.Engine.SafetyStatus = status;
+            await app.VerifyAsync();
+        }
+
+        app.ViewModel.LastExportedReportPath = "/tmp/report.html";
+        foreach (NoticeSeverity severity in Enum.GetValues<NoticeSeverity>())
+        {
+            app.ViewModel.Notice = new Notice(severity, "Something happened", "Open", app.ViewModel.DismissNoticeCommand);
+            app.Settle();
+            AssertThemedAreasAreReadable(app);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(960, 650)]
+    [InlineData(1440, 950)]
+    public async Task RunningOperation_IsReadable(double width, double height)
+    {
+        MainWindowHarness app = Open(width, height, backupCount: 2);
+        await app.StartVerifyingAsync();
+        app.ViewModel.HasCurrentFileProgress = true;
+        app.Settle();
+        AssertThemedAreasAreReadable(app);
+
+        app.ViewModel.RequestCancelCommand.Execute(null);
+        app.Settle();
+        AssertThemedAreasAreReadable(app);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Text and Interface Scaling")]
+    [InlineData("About ParityProof")]
+    public void Flyouts_AreReadable(string buttonName)
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 1);
+        Button button = app.Find<Button>(buttonName);
+        Flyout flyout = Assert.IsType<Flyout>(button.Flyout);
+
+        flyout.ShowAt(button);
+        app.Settle();
+
+        AssertReadable(Assert.IsAssignableFrom<Control>(flyout.Content));
+        flyout.Hide();
+    }
+
+    [AvaloniaFact]
+    public async Task ScreenReaders_GetTheNameAndTheNumberOfEveryTotal()
+    {
+        MainWindowHarness app = Open(1280, 950, backupCount: 1);
+        await app.StartVerifyingAsync();
+
+        HeaderedContentControl[] totals = app.Window.GetVisualDescendants().OfType<HeaderedContentControl>()
+            .Where(control => control.Classes.Contains("total") && control.IsEffectivelyVisible)
+            .ToArray();
+
+        Assert.Equal(12, totals.Length);
+        Assert.All(totals, total => Assert.Equal(
+            [total.Header?.ToString(), total.Content?.ToString()],
+            GetAnnouncedTexts(ControlAutomationPeer.CreatePeerForElement(total))));
+    }
+
+    private static IEnumerable<string?> GetAnnouncedTexts(AutomationPeer peer) =>
+        peer.GetChildren()
+            .SelectMany(GetAnnouncedTexts)
+            .Concat(peer.IsControlElement() ? [peer.GetName()] : []);
+
+    private static void AssertThemedAreasAreReadable(MainWindowHarness app)
+    {
+        foreach (string area in ThemedAreas)
+        {
+            AssertReadable(app.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == area));
+        }
+    }
+
+    private static void AssertReadable(Control area)
+    {
+        FontFamily[] fonts = Fonts.Select(token => Find<FontFamily>(area, token)).ToArray();
+        Color[] colors = Colors.Select(token => Find<SolidColorBrush>(area, token).Color).ToArray();
+        TextBlock[] texts = area.GetVisualDescendants().OfType<TextBlock>()
+            .Where(text => text.IsEffectivelyVisible && !string.IsNullOrEmpty(text.Text))
+            .ToArray();
+        Assert.True(texts.Length > 3);
+        Assert.All(texts, text =>
+        {
+            Color foreground = Assert.IsAssignableFrom<ISolidColorBrush>(text.Foreground).Color;
+            Color background = FindBackground(text);
+            double contrast = ColorMeasurements.Contrast(foreground, background);
+            Assert.True(contrast >= MINIMUM_CONTRAST, $"\"{text.Text}\" has a contrast of only {contrast:F2}");
+            Assert.True(text.FontSize >= MINIMUM_FONT_SIZE, $"\"{text.Text}\" is only {text.FontSize} px");
+            Assert.True(fonts.Contains(text.FontFamily), $"\"{text.Text}\" uses the font {text.FontFamily}");
+            Assert.True(colors.Contains(foreground), $"\"{text.Text}\" uses {foreground}, which is not in the theme");
+            Assert.True(colors.Contains(background), $"\"{text.Text}\" is on {background}, which is not in the theme");
+        });
+    }
+
+    private static Color FindBackground(Visual visual) =>
+        visual.GetVisualAncestors()
+            .Select(ancestor => ancestor switch
+            {
+                Border border => border.Background,
+                Panel panel => panel.Background,
+                ContentPresenter presenter => presenter.Background,
+                Window window => window.Background,
+                _ => null
+            })
+            .OfType<ISolidColorBrush>()
+            .First(brush => brush.Color.A == byte.MaxValue)
+            .Color;
+
+    private static T Find<T>(Control area, string token) =>
+        Assert.IsType<T>(area.FindResource(ThemeVariant.Dark, token));
+}
