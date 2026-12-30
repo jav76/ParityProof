@@ -65,6 +65,18 @@ public sealed class RealPathTests : IDisposable
     }
 
     [Fact]
+    public void LinkThatGoesUp_LeadsToAPlainPath()
+    {
+        string target = Directory.CreateDirectory(Path.Combine(_rootDir, "library", "card")).FullName;
+        Directory.CreateDirectory(Path.Combine(_rootDir, "library", "deep"));
+        Directory.CreateSymbolicLink(Path.Combine(_rootDir, "hop"), Path.Combine(_rootDir, "library", "deep"));
+        string link = Path.Combine(_rootDir, "link");
+        Directory.CreateSymbolicLink(link, Path.Combine("hop", ".", "..", "card"));
+
+        Assert.Equal(target, RealPath.Resolve(link));
+    }
+
+    [Fact]
     public void MissingFolder_KeepsItsPath()
     {
         string path = Path.Combine(_rootDir, "unplugged", "DCIM");
