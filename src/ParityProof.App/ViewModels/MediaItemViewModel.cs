@@ -277,6 +277,7 @@ public sealed partial class MediaItemViewModel : ViewModelBase
     }
 
     public FileOverallStatus OverallStatus => Item.OverallStatus;
+    public StatusKind StatusKind => Item.OverallStatus.ToStatusKind();
     public string FullPath => Item.SourceFile.FullPath;
 
     public string HeadHashHex => Item.SourceFile.HeadHash.HasValue ? $"0x{Item.SourceFile.HeadHash.Value:X16}" : "None";

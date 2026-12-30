@@ -865,12 +865,10 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Status" Width="110" MinWidth="75" SortMemberPath="StatusText" IsVisible="{Binding ShowStatusColumn}">
+                                <DataGridTemplateColumn Header="Status" Width="110" MinWidth="90" SortMemberPath="StatusText" IsVisible="{Binding ShowStatusColumn}">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate x:DataType="vm:MediaItemViewModel">
-                                            <Border Background="{Binding StatusBadgeColor}" CornerRadius="4" Padding="6,2" HorizontalAlignment="Left" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding StatusText}" Foreground="#FFFFFF" FontSize="11" FontWeight="Bold"/>
-                                            </Border>
+                                            <controls:StatusMark Status="{Binding StatusKind}" Margin="12,0,0,0"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
