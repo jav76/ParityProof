@@ -225,16 +225,17 @@ internal sealed class GatedVerificationEngine : IVerificationEngine
 }
 
 /// <summary>
-/// Real duplicate analyzer behind an <see cref="OperationGate"/>, for holding a duplicate audit open. The
-/// harness uses it for the standalone audit and for "scan for duplicates during verification".
-/// <see cref="Entered"/> completes with the caller's progress sink when the analyzer is first called, before
-/// the gate.
+/// Real duplicate analyzer between two gates, for holding a duplicate audit open. The harness uses it for the
+/// standalone audit and for "scan for duplicates during verification". <see cref="Entered"/> completes with the
+/// caller's progress sink when the analyzer is first called, before <see cref="Gate"/>. <see cref="FinishGate"/>
+/// holds it after the last file and ignores cancellation, so a test can cancel exactly as an audit finishes.
 /// </summary>
 internal sealed class GatedDuplicateAnalyzer : IDuplicateAnalyzer
 {
     private readonly IDuplicateAnalyzer _inner;
     private readonly TaskCompletionSource<IProgress<VerificationProgress>?> _entered =
         new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _finishing = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public GatedDuplicateAnalyzer(IDuplicateAnalyzer inner)
     {
@@ -243,7 +244,15 @@ internal sealed class GatedDuplicateAnalyzer : IDuplicateAnalyzer
 
     public OperationGate Gate { get; } = new();
 
+    public OperationGate FinishGate { get; } = new();
+
     public Task<IProgress<VerificationProgress>?> Entered => _entered.Task;
+
+    public Task Finishing => _finishing.Task;
+
+    public VerificationMode? LastMode { get; private set; }
+
+    public IReadOnlyList<MediaFile> LastSourceFiles { get; private set; } = Array.Empty<MediaFile>();
 
     public async Task<DuplicateAnalysisResult> AnalyzeDuplicatesAsync(
         IReadOnlyList<MediaFile> sourceFiles,
@@ -254,10 +263,12 @@ internal sealed class GatedDuplicateAnalyzer : IDuplicateAnalyzer
         CancellationToken cancellationToken = default,
         PauseToken pauseToken = default)
     {
+        LastMode = mode;
+        LastSourceFiles = sourceFiles;
         _entered.TrySetResult(progress);
         await Gate.PassAsync(cancellationToken).ConfigureAwait(false);
 
-        return await _inner.AnalyzeDuplicatesAsync(
+        DuplicateAnalysisResult result = await _inner.AnalyzeDuplicatesAsync(
             sourceFiles,
             destinations,
             destinationFiles,
@@ -265,6 +276,10 @@ internal sealed class GatedDuplicateAnalyzer : IDuplicateAnalyzer
             progress,
             cancellationToken,
             pauseToken).ConfigureAwait(false);
+
+        _finishing.TrySetResult();
+        await FinishGate.PassAsync(CancellationToken.None).ConfigureAwait(false);
+        return result;
     }
 }
 
