@@ -253,6 +253,8 @@ public sealed class SqliteIndexCacheTests : IAsyncDisposable
         }
         finally
         {
+            // Pooled connections keep the file open, and Windows does not delete an open file.
+            SqliteConnection.ClearAllPools();
             if (File.Exists(dbPath))
             {
                 File.Delete(dbPath);

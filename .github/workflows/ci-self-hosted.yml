@@ -1,0 +1,65 @@
+name: CI (self-hosted)
+
+# Runs on the maintainer's own PC, so it must never run code from a fork.
+# A fork can bring its own workflow file, so the real protection is outside this file: the repository's
+# Actions policy allows only push, workflow_dispatch and workflow_call, started by an administrator.
+# Do not add pull_request, pull_request_target, issue_comment or workflow_run here or to that policy.
+on:
+  push:
+    branches: [ '**' ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests and formatting (Windows)
+    # Copies of this workflow in forks have no such runner and would only wait in the queue.
+    if: github.repository == 'jav76/ParityProof'
+    runs-on: [ self-hosted, windows, x64, parityproof ]
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build ParityProof.slnx --configuration Release -p:nodeReuse=false
+
+      - name: Test
+        run: |
+          dotnet test ParityProof.slnx \
+            --configuration Release \
+            --no-build \
+            --results-directory ./TestResults \
+            --logger "trx;LogFilePrefix=test-results" \
+            --logger "GitHubActions"
+
+      - name: Check formatting
+        if: ${{ !cancelled() }}
+        run: dotnet format ParityProof.slnx --verify-no-changes --severity warn
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: self-hosted-test-results
+          path: |
+            ./TestResults/**/*.trx
+            ./tests/ParityProof.App.Tests/bin/Release/net10.0/failed-windows/*.png
+          if-no-files-found: ignore
+          retention-days: 7

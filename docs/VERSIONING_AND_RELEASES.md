@@ -41,6 +41,12 @@ $$\text{v}\mathbf{MAJOR}.\mathbf{MINOR}.\mathbf{PATCH}[-\mathbf{PRERELEASE}]$$
   - `test`: Executes the unit test suite on Linux (`ubuntu-latest`) and collects code coverage.
   - `check-format`: Validates C# code style via `dotnet format --verify-no-changes`.
 
+### Self-Hosted CI (`ci-self-hosted.yml`)
+- **Trigger**: Every push to a branch of this repository, or manually via `workflow_dispatch`. It uses the maintainer's own PC, so the repository's Actions policy blocks runs started from forks.
+- **Jobs**: Unit tests and the formatting check on Windows.
+
+Releases are always built on GitHub-hosted runners, never on the self-hosted one.
+
 ### Cross-Platform Build Check (`build-check.yml`)
 - **Trigger**: Manual only, via `workflow_dispatch`, because a release builds every platform itself.
 - **Jobs**: Compiles the project across Ubuntu, Windows, and macOS runners.
@@ -74,7 +80,7 @@ Every release job aggregates all archives and installers, computing a unified `c
 ## 4. How to Cut a Release
 
 ### Step 1: Ensure Main Branch is Healthy
-Pull requests are not checked automatically, so run the checks locally on `main` before tagging:
+Check that the latest `CI (self-hosted)` run on `main` passed. Pull requests from forks are not checked automatically. To run the same checks locally:
 ```bash
 dotnet test ParityProof.slnx -c Release
 dotnet format ParityProof.slnx --verify-no-changes --severity warn
