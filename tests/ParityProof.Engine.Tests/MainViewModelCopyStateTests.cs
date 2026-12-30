@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
+using ParityProof.Core.Enums;
+using ParityProof.Core.Models;
 using Xunit;
 
 namespace ParityProof.Engine.Tests;
@@ -87,7 +90,7 @@ public sealed class MainViewModelCopyStateTests
         });
     }
 
-    [Fact(Skip = "Known failure: the verification starts anyway. Fixed by #45.")]
+    [Fact]
     public void CancellingAsTheCopyFinishes_StartsNoVerification()
     {
         UiThreadSimulator.Run(async () =>
@@ -107,7 +110,7 @@ public sealed class MainViewModelCopyStateTests
         });
     }
 
-    [Fact(Skip = "Known failure: the pause is lost and the verification runs. Fixed by #45.")]
+    [Fact]
     public void PausingAsTheCopyFinishes_PausesTheVerification()
     {
         UiThreadSimulator.Run(async () =>
@@ -131,6 +134,285 @@ public sealed class MainViewModelCopyStateTests
             Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
         });
     }
+
+    // Nothing about the backups is known after such a copy, so neither the old verdict nor "in progress" may stay.
+    [Theory]
+    [InlineData("card-removed")]
+    [InlineData("card-folder-gone")]
+    [InlineData("backup-removed")]
+    public void InputsThatDisappearDuringTheCopy_EndTheRunWithoutAVerdict(string change)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = await VerifyCardWithMissingPhotosAsync();
+            MainViewModel vm = harness.ViewModel;
+
+            harness.Copier.FinishGate.Close();
+            Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
+            await harness.Copier.Finishing.WaitAsync(_timeout);
+            switch (change)
+            {
+                case "card-removed":
+                    RemoveCard(harness);
+                    break;
+                case "card-folder-gone":
+                    Directory.Delete(harness.CardDir, recursive: true);
+                    break;
+                default:
+                    vm.Destinations.Clear();
+                    break;
+            }
+
+            harness.Copier.FinishGate.Open();
+            await copy.WaitAsync(_timeout);
+
+            Assert.Equal(VerdictTestHarness.INPUTS_CHANGED_BADGE, vm.SafetyBadgeText);
+            Assert.False(vm.IsOperationActive);
+            Assert.Equal(1, harness.Engine.RunCount);
+            harness.AssertVerdictCleared();
+        });
+    }
+
+    [Fact]
+    public void CancelledCopyOfARemovedCard_LeavesNoVerdict()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = await VerifyCardWithMissingPhotosAsync();
+            MainViewModel vm = harness.ViewModel;
+
+            harness.Copier.Gate.Close();
+            Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
+            await harness.Copier.Entered.WaitAsync(_timeout);
+            RemoveCard(harness);
+            vm.ConfirmCancelCommand.Execute(null);
+            await copy.WaitAsync(_timeout);
+
+            Assert.Equal("BACKUP COPY CANCELLED", vm.SafetyBadgeText);
+            Assert.Equal(1, harness.Engine.RunCount);
+            harness.AssertVerdictCleared();
+        });
+    }
+
+    [Fact]
+    public void BackupAddedDuringTheCopy_IsPartOfTheVerdict()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = await VerifyCardWithMissingPhotosAsync();
+            MainViewModel vm = harness.ViewModel;
+
+            harness.Copier.FinishGate.Close();
+            Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
+            await harness.Copier.Finishing.WaitAsync(_timeout);
+            vm.AddDestination(harness.CreateDirectory("usb-stick"));
+            harness.Copier.FinishGate.Open();
+            await copy.WaitAsync(_timeout);
+
+            Assert.StartsWith(PARTIAL_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(_missingPhotos.Length, vm.PartialCount);
+        });
+    }
+
+    // The user has to learn about files that were not copied, whatever happens to the verification after it.
+    [Theory]
+    [InlineData("cancel", "VERIFICATION CANCELLED")]
+    [InlineData("fail", "VERIFICATION FAILED")]
+    [InlineData("card-removed", VerdictTestHarness.INPUTS_CHANGED_BADGE)]
+    public void CopyFailures_StayVisibleWhenTheVerificationDoesNotComplete(string ending, string expectedBadge)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = await VerifyCardWithMissingPhotosAsync();
+            MainViewModel vm = harness.ViewModel;
+
+            harness.Copier.UnwritableDestination = harness.BackupDir;
+            harness.Engine.Gate.Close();
+            Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
+            await WaitUntilAsync(() => harness.Engine.RunCount == 2);
+            switch (ending)
+            {
+                case "cancel":
+                    vm.ConfirmCancelCommand.Execute(null);
+                    break;
+                case "fail":
+                    harness.Engine.Gate.FailureToThrow = new IOException("Drive went offline");
+                    break;
+                default:
+                    RemoveCard(harness);
+                    break;
+            }
+
+            harness.Engine.Gate.Open();
+            await copy.WaitAsync(_timeout);
+
+            Assert.Equal(expectedBadge, vm.SafetyBadgeText);
+            Assert.StartsWith("Copy incomplete: 3 of 3 files not copied to 'ssd'. ", vm.StatusMessage);
+            harness.AssertVerdictCleared();
+        });
+    }
+
+    [Fact]
+    public void CopyFailures_AreNotRepeatedByTheNextVerification()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = await VerifyCardWithMissingPhotosAsync();
+            MainViewModel vm = harness.ViewModel;
+            harness.Copier.UnwritableDestination = harness.BackupDir;
+            await vm.CopyMissingCommand.ExecuteAsync(null);
+            Assert.StartsWith("Copy incomplete: ", vm.StatusMessage);
+
+            await vm.VerifyCommand.ExecuteAsync(null);
+
+            Assert.StartsWith("Verification complete: ", vm.StatusMessage);
+        });
+    }
+
+    [Fact]
+    public void CopyAndItsVerification_AreOneOperation()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = await VerifyCardWithMissingPhotosAsync();
+            MainViewModel vm = harness.ViewModel;
+            List<bool> activeStates = new();
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.IsOperationActive))
+                {
+                    activeStates.Add(vm.IsOperationActive);
+                }
+            };
+
+            await vm.CopyMissingCommand.ExecuteAsync(null);
+
+            Assert.Equal(new[] { true, false }, activeStates);
+            Assert.Equal(2, harness.Engine.RunCount);
+        });
+    }
+
+    [Fact]
+    public void CancelQuestionOpenAsTheCopyFinishes_StaysOpenAndDescribesTheVerification()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = await VerifyCardWithMissingPhotosAsync();
+            MainViewModel vm = harness.ViewModel;
+
+            harness.Copier.FinishGate.Close();
+            harness.Engine.Gate.Close();
+            Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
+            await harness.Copier.Finishing.WaitAsync(_timeout);
+            vm.RequestCancelCommand.Execute(null);
+            Assert.Equal("Any partial file transfer will be safely removed.", vm.CancelConfirmationMessage);
+            string? shownMessage = null;
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.CancelConfirmationMessage))
+                {
+                    shownMessage = vm.CancelConfirmationMessage;
+                }
+            };
+
+            harness.Copier.FinishGate.Open();
+            await WaitUntilAsync(() => harness.Engine.RunCount == 2);
+
+            Assert.True(vm.ShowCancelConfirmation);
+            Assert.Equal("Verification progress will stop immediately.", shownMessage);
+
+            vm.ConfirmCancelCommand.Execute(null);
+            await copy.WaitAsync(_timeout);
+
+            Assert.Equal("VERIFICATION CANCELLED", vm.SafetyBadgeText);
+            Assert.False(vm.ShowCancelConfirmation);
+            harness.AssertVerdictCleared();
+        });
+    }
+
+    [Fact]
+    public void CopyStoppedByTheSystem_IsShownAsAFailure()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = await VerifyCardWithMissingPhotosAsync();
+            harness.Copier.Gate.FailureToThrow = new OperationCanceledException("The drive timed out");
+
+            await harness.ViewModel.CopyMissingCommand.ExecuteAsync(null);
+
+            Assert.Equal("BACKUP COPY FAILED", harness.ViewModel.SafetyBadgeText);
+            Assert.Equal("Copy error: The drive timed out", harness.ViewModel.StatusMessage);
+            AssertCopyEndedWithoutVerification(harness);
+        });
+    }
+
+    [Fact]
+    public void CopyProgress_IsShownForTheBatchAndForTheCurrentFile()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = await VerifyCardWithMissingPhotosAsync();
+            MainViewModel vm = harness.ViewModel;
+
+            harness.Copier.Gate.Close();
+            Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
+            IProgress<CopyProgressInfo>? progress = await harness.Copier.Entered.WaitAsync(_timeout);
+
+            Assert.Equal("BACKUP COPY TRANSFER", vm.OperationTitle);
+            Assert.Equal("BACKUP COPY IN PROGRESS", vm.SafetyBadgeText);
+            Assert.Equal("Transferring unprotected media files...", vm.StatusMessage);
+            Assert.Equal("0 / 3", vm.FilesCounterText);
+            Assert.False(vm.IsBatchIndeterminate);
+            Assert.False(vm.HasCurrentFileProgress);
+
+            CopyProgressInfo report = new(
+                CurrentFileName: "DCIM/IMG_0002.JPG",
+                TotalBytes: 4096,
+                CopiedBytes: 1024,
+                MegaBytesPerSecond: 87.5,
+                EstimatedTimeRemaining: TimeSpan.FromSeconds(75),
+                FilesCompleted: 1,
+                TotalFiles: 3,
+                CurrentFileBytes: 2048,
+                CurrentFileCopiedBytes: 1024);
+            progress!.Report(report);
+            await Task.Yield();
+
+            Assert.Equal("Copying (1/3): DCIM/IMG_0002.JPG", vm.StatusMessage);
+            Assert.Equal("Copying: DCIM/IMG_0002.JPG", vm.CurrentProgressPhase);
+            Assert.Equal("DCIM/IMG_0002.JPG", vm.CurrentFileDetailText);
+            Assert.Equal("25% (1 KB / 4 KB)", vm.BatchProgressSummaryText);
+            Assert.Equal(25.0, vm.BatchProgressPercentage);
+            Assert.Equal("1 / 3", vm.FilesCounterText);
+            Assert.Equal("87.5 MB/s", vm.ThroughputText);
+            Assert.Equal("01:15", vm.EtaText);
+            Assert.True(vm.HasCurrentFileProgress);
+            Assert.Equal("IMG_0002.JPG", vm.CurrentFileLabelText);
+            Assert.Equal(50.0, vm.CurrentFileProgressPercentage);
+            Assert.Equal("1 KB / 2 KB", vm.CurrentFileProgressText);
+
+            vm.RequestPauseResumeCommand.Execute(null);
+            progress.Report(report with { IsPaused = true });
+            await Task.Yield();
+
+            Assert.True(vm.IsPaused);
+            Assert.Equal("BACKUP COPY PAUSED", vm.SafetyBadgeText);
+            Assert.Equal("Copy paused at file boundary.", vm.StatusMessage);
+
+            vm.ConfirmCancelCommand.Execute(null);
+            await copy.WaitAsync(_timeout);
+
+            Assert.Equal("File copy cancelled by user.", vm.StatusMessage);
+            Assert.False(vm.HasCurrentFileProgress);
+        });
+    }
+
+    private static void RemoveCard(VerdictTestHarness harness) =>
+        harness.ViewModel.ApplyDriveNotification(new DriveNotificationEventArgs(
+            harness.CardDir,
+            "EOS_DIGITAL",
+            isRemovable: true,
+            DriveEventType.Removed));
 
     private static void AssertCopyEndedWithoutVerification(VerdictTestHarness harness)
     {

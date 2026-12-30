@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -21,7 +19,6 @@ using ParityProof.Core.Enums;
 using ParityProof.Core.Interfaces;
 using ParityProof.Core.Logging;
 using ParityProof.Core.Models;
-using ParityProof.Core.Threading;
 using ParityProof.Core.Utils;
 using ParityProof.Engine.Cache;
 using ParityProof.Engine.IO;
@@ -47,15 +44,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private const string COLOR_ATTENTION = "#B45309"; // Amber
     private const string SAFETY_BADGE_INPUTS_CHANGED = "INPUTS CHANGED - RE-VERIFY BEFORE FORMATTING";
 
-    private const string CARD_DRIVE_ID = "card";
-
     private static readonly OperationTexts _verificationTexts = new(
         Kind: OperationKind.Verification,
-        Badges: new OperationBadgeTexts(
-            RunningText: "VERIFICATION IN PROGRESS",
-            RunningColor: COLOR_RUNNING,
-            PausedText: "VERIFICATION PAUSED",
-            PausedStatusMessage: "Operation paused."),
+        RunningBadge: "VERIFICATION IN PROGRESS",
+        RunningColor: COLOR_RUNNING,
+        PausedBadge: "VERIFICATION PAUSED",
+        PausedStatusMessage: "Operation paused.",
         Title: "MEDIA VERIFICATION",
         AccentColor: "#38BDF8",
         StartStatusMessage: "Scanning source and destination directories...",
@@ -72,11 +66,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private static readonly OperationTexts _duplicateScanTexts = new(
         Kind: OperationKind.DuplicateScan,
-        Badges: new OperationBadgeTexts(
-            RunningText: "DUPLICATE AUDIT IN PROGRESS",
-            RunningColor: COLOR_ATTENTION,
-            PausedText: "DUPLICATE AUDIT PAUSED",
-            PausedStatusMessage: "Operation paused."),
+        RunningBadge: "DUPLICATE AUDIT IN PROGRESS",
+        RunningColor: COLOR_ATTENTION,
+        PausedBadge: "DUPLICATE AUDIT PAUSED",
+        PausedStatusMessage: "Operation paused.",
         Title: "DUPLICATE STORAGE AUDIT",
         AccentColor: "#F59E0B",
         StartStatusMessage: "Scanning destination directories for duplicate media...",
@@ -91,43 +84,53 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         FailedBadge: "DUPLICATE AUDIT FAILED",
         FailedStatusPrefix: "Duplicate scan error: ");
 
-    private static readonly OperationBadgeTexts _backupCopyBadges = new(
-        RunningText: "BACKUP COPY IN PROGRESS",
+    // The number of files is only known once a copy starts, so each run fills in its own counter.
+    private static readonly OperationTexts _backupCopyTexts = new(
+        Kind: OperationKind.BackupCopy,
+        RunningBadge: "BACKUP COPY IN PROGRESS",
         RunningColor: COLOR_RUNNING,
-        PausedText: "BACKUP COPY PAUSED",
-        PausedStatusMessage: "Copy paused at file boundary.");
+        PausedBadge: "BACKUP COPY PAUSED",
+        PausedStatusMessage: "Copy paused at file boundary.",
+        Title: "BACKUP COPY TRANSFER",
+        AccentColor: "#F59E0B",
+        StartStatusMessage: "Transferring unprotected media files...",
+        StartPhase: "Starting copy transfer...",
+        StartFileDetail: "Preparing file streams...",
+        StartBatchSummary: "0% (0 / 0)",
+        StartFilesCounter: "0 / 0",
+        StartThroughput: "-- MB/s",
+        FolderPrefix: string.Empty,
+        CancelledBadge: "BACKUP COPY CANCELLED",
+        CancelledStatusMessage: "File copy cancelled by user.",
+        FailedBadge: "BACKUP COPY FAILED",
+        FailedStatusPrefix: "Copy error: ");
 
     private readonly IVerificationEngine _verificationEngine;
     private readonly IMediaCopier _mediaCopier;
     private readonly IDriveDetector _driveDetector;
     private readonly SqliteIndexCache _indexCache;
     private readonly DuplicateScan _duplicateScan;
-    private readonly Stopwatch _operationStopwatch = new();
-    private readonly DispatcherTimer _elapsedTimer;
     private readonly object _driveActivitiesLock = new();
     private readonly OperationSession _session = new();
 
-    private CancellationTokenSource? _cts;
-    private PauseTokenSource? _pauseTokenSource;
     private VerificationSummary? _lastSummary;
     private IReadOnlyList<VerificationResultItem> _lastResults = Array.Empty<VerificationResultItem>();
     private int _verificationInputsVersion;
     private int _operationInputsVersion;
-    private OperationBadgeTexts _activeOperationBadges = _verificationTexts.Badges;
     private OperationSnapshot _shownOperation = OperationSnapshot.Idle;
 
     // Every run sets this before anything else, because a failure before its first step has no kind in the snapshot.
     private OperationTexts _operationTexts = _verificationTexts;
 
-    private sealed record OperationBadgeTexts(
-        string RunningText,
-        string RunningColor,
-        string PausedText,
-        string PausedStatusMessage);
+    // Belongs to the run that is active. Shown at its end, whatever becomes of the verification after the copy.
+    private string? _copyFailureText;
 
     private sealed record OperationTexts(
         OperationKind Kind,
-        OperationBadgeTexts Badges,
+        string RunningBadge,
+        string RunningColor,
+        string PausedBadge,
+        string PausedStatusMessage,
         string Title,
         string AccentColor,
         string StartStatusMessage,
@@ -242,18 +245,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         InvalidateVerificationResults("Filter preset changed");
     }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanStartOperation))]
-    [NotifyPropertyChangedFor(nameof(CanStartCopy))]
-    private bool _isRunning;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanStartOperation))]
-    [NotifyPropertyChangedFor(nameof(CanStartCopy))]
-    [NotifyPropertyChangedFor(nameof(CancelConfirmationMessage))]
-    private bool _isCopying;
-
-    public string CancelConfirmationMessage => IsCopying
+    public string CancelConfirmationMessage => _operationTexts.Kind == OperationKind.BackupCopy
         ? "Any partial file transfer will be safely removed."
         : "Verification progress will stop immediately.";
 
@@ -319,8 +311,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private string _throughputText = "0.0 MB/s";
-
-    private readonly EtaSmoother _etaSmoother = new();
 
     [ObservableProperty]
     private string _etaText = "--:--";
@@ -828,24 +818,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _driveDetector.DriveChanged += OnDriveChanged;
         _driveDetector.Start();
 
-        _elapsedTimer = new DispatcherTimer
-        {
-            Interval = TimeSpan.FromMilliseconds(500)
-        };
-        _elapsedTimer.Tick += OnElapsedTimerTick;
-
         _session.Changed += OnOperationChanged;
     }
 
     internal VerificationSummary? LastVerificationSummary => _lastSummary;
-
-    private void OnElapsedTimerTick(object? sender, EventArgs e)
-    {
-        if (!IsPaused && _operationStopwatch.IsRunning)
-        {
-            DurationFormatted = $"{_operationStopwatch.Elapsed.TotalSeconds:F1}s";
-        }
-    }
 
     private void OnDriveChanged(object? sender, DriveNotificationEventArgs e)
     {
@@ -1264,29 +1240,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void RequestPauseResume()
     {
-        if (_session.Current.IsActive)
-        {
-            _session.TogglePause();
-            return;
-        }
-
-        if (_pauseTokenSource is null)
-        {
-            return;
-        }
-
-        if (!IsPaused && !IsPausing)
-        {
-            ShowPausingState();
-            _pauseTokenSource.Pause();
-            _operationStopwatch.Stop();
-        }
-        else if (IsPaused)
-        {
-            ShowResumedState();
-            _operationStopwatch.Start();
-            _pauseTokenSource.Resume();
-        }
+        _session.TogglePause();
     }
 
     private void ShowPausingState()
@@ -1324,16 +1278,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void ConfirmCancel()
     {
-        if (_session.Current.IsActive)
-        {
-            _session.Cancel();
-            ShowCancelConfirmation = false;
-            return;
-        }
-
-        ShowCancellingState();
-        _pauseTokenSource?.Resume();
-        _cts?.Cancel();
+        _session.Cancel();
+        ShowCancelConfirmation = false;
     }
 
     private void ShowCancellingState()
@@ -1362,8 +1308,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         RequestCancel();
     }
 
-    // Commands are disabled while an operation runs, but a caller that skips CanExecute must still not start a
-    // second operation: it would replace the shared cancellation and pause sources and orphan the first one.
+    // Commands are disabled while an operation runs, but a caller can skip CanExecute. The session refuses a second
+    // run too, but only until the first one ends, which is just before its outcome is shown here.
     private bool IsAnotherOperationActive(string requestedOperation)
     {
         if (!IsOperationActive)
@@ -1378,26 +1324,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         return true;
     }
 
-    [MemberNotNull(nameof(_cts), nameof(_pauseTokenSource))]
-    private void StartOperationTokens()
-    {
-        _cts?.Dispose();
-        _cts = new CancellationTokenSource();
-        _pauseTokenSource = new PauseTokenSource();
-    }
-
-    // Progress reports are queued to the UI thread, so one posted before a pause, resume or cancel request can
-    // arrive after it. Only the state the user last asked for is applied.
-    private void ApplyPausedUiState()
-    {
-        if (IsCancelling || _pauseTokenSource is not { IsPaused: true })
-        {
-            return;
-        }
-
-        ShowPausedState();
-    }
-
     private void ShowPausedState()
     {
         IsPausing = false;
@@ -1408,9 +1334,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         StateBadgeText = "PAUSED";
         StateBadgeBackground = "#78350F";
         StateBadgeForeground = "#FBBF24";
-        SafetyBadgeText = _activeOperationBadges.PausedText;
+        SafetyBadgeText = _operationTexts.PausedBadge;
         SafetyBadgeColor = COLOR_ATTENTION;
-        StatusMessage = _activeOperationBadges.PausedStatusMessage;
+        StatusMessage = _operationTexts.PausedStatusMessage;
     }
 
     private void ApplyRunningUiState(string statusMessage)
@@ -1423,8 +1349,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         StateBadgeText = "RUNNING";
         StateBadgeBackground = "#064E3B";
         StateBadgeForeground = "#10B981";
-        SafetyBadgeText = _activeOperationBadges.RunningText;
-        SafetyBadgeColor = _activeOperationBadges.RunningColor;
+        SafetyBadgeText = _operationTexts.RunningBadge;
+        SafetyBadgeColor = _operationTexts.RunningColor;
         StatusMessage = statusMessage;
     }
 
@@ -1641,7 +1567,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (isNewStep)
         {
-            ShowOperationStart();
+            ShowStepStart();
         }
         else if (snapshot.Elapsed != previous.Elapsed)
         {
@@ -1664,7 +1590,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 ShowResumedState();
                 break;
             case OperationState.Running when isNewReport && !snapshot.Progress.IsPaused:
-                ApplyRunningUiState(snapshot.Progress.Phase);
+                ApplyRunningUiState(GetProgressStatus(snapshot.Progress));
                 break;
             case OperationState.Pausing when isNewState:
                 ShowPausingState();
@@ -1678,15 +1604,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void ShowOperationStart()
+    // The cancel question is left alone: it is about the whole run, so it stays open when the next step starts.
+    private void ShowStepStart()
     {
-        IsRunning = true;
         IsOperationActive = true;
-        IsBatchIndeterminate = true;
+        IsBatchIndeterminate = _operationTexts.Kind != OperationKind.BackupCopy;
         IsPausing = false;
         IsPaused = false;
         IsCancelling = false;
-        ShowCancelConfirmation = false;
+        OnPropertyChanged(nameof(CancelConfirmationMessage));
         CanPauseResume = true;
         OperationTitle = _operationTexts.Title;
         OperationAccentColor = _operationTexts.AccentColor;
@@ -1701,9 +1627,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         FilesCounterText = _operationTexts.StartFilesCounter;
         CurrentProgressPhase = _operationTexts.StartPhase;
         CurrentFileDetailText = _operationTexts.StartFileDetail;
-        _activeOperationBadges = _operationTexts.Badges;
         ApplyRunningUiState(_operationTexts.StartStatusMessage);
     }
+
+    private string GetProgressStatus(OperationProgress progress) => _operationTexts.Kind == OperationKind.BackupCopy
+        ? $"Copying ({progress.FilesDone}/{progress.FilesTotal}): {progress.CurrentFile}"
+        : progress.Phase;
 
     private void ShowOperationProgress(OperationProgress progress)
     {
@@ -1756,6 +1685,26 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         EtaText = EtaSmoother.FormatTimeSpan(progress.TimeLeft);
+
+        if (_operationTexts.Kind == OperationKind.BackupCopy)
+        {
+            ShowCurrentFileProgress(progress);
+        }
+    }
+
+    private void ShowCurrentFileProgress(OperationProgress progress)
+    {
+        CurrentFileLabelText = Path.GetFileName(progress.CurrentFile);
+        if (progress.CurrentFileBytesTotal > 0)
+        {
+            CurrentFileProgressPercentage = Math.Min(
+                100.0,
+                progress.CurrentFileBytesDone / (double)progress.CurrentFileBytesTotal * 100.0);
+            CurrentFileProgressText =
+                $"{FormatBytes(progress.CurrentFileBytesDone)} / {FormatBytes(progress.CurrentFileBytesTotal)}";
+        }
+
+        HasCurrentFileProgress = progress.CurrentFileBytesTotal > 0;
     }
 
     private void ShowOperationEnd(OperationSnapshot snapshot)
@@ -1793,9 +1742,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 break;
         }
 
+        if (_copyFailureText is not null)
+        {
+            StatusMessage = $"{_copyFailureText} {StatusMessage}";
+            _copyFailureText = null;
+        }
+
         DurationFormatted = $"{snapshot.Elapsed.TotalSeconds:F1}s";
         EtaText = EtaSmoother.DEFAULT_ETA_TEXT;
-        IsRunning = false;
+        HasCurrentFileProgress = false;
         IsBatchIndeterminate = false;
         IsPausing = false;
         IsPaused = false;
@@ -1856,24 +1811,29 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         };
     }
 
-    // A duplicate scan says nothing about backup safety, so it takes back only its own results. A verification
-    // without current results must not leave a verdict.
+    // A duplicate scan says nothing about backup safety, so it takes back only its own results. A copy that stopped
+    // keeps the list of missing files, so it can be repeated. A verification without current results must not leave
+    // a verdict.
     private void DiscardOperationResults()
     {
-        if (_operationTexts.Kind == OperationKind.DuplicateScan)
+        switch (_operationTexts.Kind)
         {
-            RetireDuplicateResults();
-        }
-        else
-        {
-            ClearVerificationResults("Verification did not complete");
+            case OperationKind.DuplicateScan:
+                RetireDuplicateResults();
+                break;
+            case OperationKind.BackupCopy:
+                break;
+            default:
+                ClearVerificationResults("Verification did not complete");
+                break;
         }
     }
 
-    // A current verdict always wins. The outcome is shown only when there is none.
+    // A current verdict wins over the outcome, except after a copy: some files may have arrived, so the verdict
+    // from before it is out of date.
     private void ShowSafetyBanner(string outcomeText, string outcomeColor)
     {
-        if (_lastSummary is not null)
+        if (_lastSummary is not null && _operationTexts.Kind != OperationKind.BackupCopy)
         {
             ApplySafetyVerdict(_lastSummary);
             return;
@@ -2014,6 +1974,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        await _session.RunAsync(CopyThenVerifyAsync);
+    }
+
+    private async Task CopyThenVerifyAsync(OperationRun run)
+    {
+        _operationTexts = _backupCopyTexts;
+
         if (_lastSummary is null || _lastResults.Count == 0 || Destinations.Count == 0)
         {
             return;
@@ -2059,184 +2026,64 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             StatusMessage = $"Warning: '{overflowDest.Name}' has low space ({overflowDest.CapacityWarningText}).";
         }
 
-        IsCopying = true;
-        IsOperationActive = true;
-        IsBatchIndeterminate = false;
-        IsPausing = false;
-        IsPaused = false;
-        IsCancelling = false;
-        ShowCancelConfirmation = false;
-        CanPauseResume = true;
-        OperationTitle = "BACKUP COPY TRANSFER";
-        OperationAccentColor = "#F59E0B";
-        StateBadgeText = "RUNNING";
-        StateBadgeBackground = "#064E3B";
-        StateBadgeForeground = "#10B981";
-        _activeOperationBadges = _backupCopyBadges;
-        SafetyBadgeText = _activeOperationBadges.RunningText;
-        SafetyBadgeColor = _activeOperationBadges.RunningColor;
-        StatusMessage = "Transferring unprotected media files...";
-        PauseResumeButtonText = "⏸ PAUSE";
-        PauseResumeButtonBackground = "#D97706";
-        BatchProgressPercentage = 0;
-        BatchProgressSummaryText = "0% (0 / 0)";
-        ClearDriveActivity();
-        HasCurrentFileProgress = false;
-        ThroughputText = "0.0 MB/s";
-        _etaSmoother.Reset();
-        EtaText = _etaSmoother.CurrentEtaText;
-        FilesCounterText = $"0 / {unprotectedFiles.Count}";
-        CurrentProgressPhase = "Starting copy transfer...";
-        CurrentFileDetailText = "Preparing file streams...";
-
-        StartOperationTokens();
-        _operationStopwatch.Restart();
-        _elapsedTimer.Start();
-
         _logger.Information(
             "Starting copy of {UnprotectedCount} unprotected files across {DestCount} destinations",
             unprotectedFiles.Count,
             activeDestinations.Count);
 
+        _operationTexts = _backupCopyTexts with { StartFilesCounter = $"0 / {unprotectedFiles.Count}" };
         List<string> targetPaths = activeDestinations.Select(d => d.RootPath).ToList();
-        bool copySucceeded = false;
-        string? copyFailureText = null;
-        try
-        {
-            Progress<CopyProgressInfo> copyProgress = new(p =>
-            {
-                if (p.IsPaused)
-                {
-                    ApplyPausedUiState();
-                }
-                else
-                {
-                    ApplyRunningUiState($"Copying ({p.FilesCompleted}/{p.TotalFiles}): {p.CurrentFileName}");
-                }
-
-                CurrentProgressPhase = $"Copying: {p.CurrentFileName}";
-                CurrentFileDetailText = p.CurrentFileName;
-                CurrentFileLabelText = Path.GetFileName(p.CurrentFileName);
-
-                if (p.TotalBytes > 0)
-                {
-                    BatchProgressPercentage = (p.CopiedBytes / (double)p.TotalBytes) * 100.0;
-                    BatchProgressSummaryText = $"{BatchProgressPercentage:F0}% ({FormatBytes(p.CopiedBytes)} / {FormatBytes(p.TotalBytes)})";
-                }
-
-                if (p.CurrentFileBytes > 0)
-                {
-                    CurrentFileProgressPercentage = Math.Min(100.0, (p.CurrentFileCopiedBytes / (double)p.CurrentFileBytes) * 100.0);
-                    CurrentFileProgressText = $"{FormatBytes(p.CurrentFileCopiedBytes)} / {FormatBytes(p.CurrentFileBytes)}";
-                }
-                HasCurrentFileProgress = p.CurrentFileBytes > 0;
-
-                FilesCounterText = $"{p.FilesCompleted} / {p.TotalFiles}";
-                ThroughputText = $"{p.MegaBytesPerSecond:F1} MB/s";
-                EtaText = _etaSmoother.RegisterSample(p.EstimatedTimeRemaining);
-
-                UpdateDriveActivity(p.SourceTelemetry, p.DestinationTelemetries, p.TotalFiles);
-            });
-
-            CopyBatchResult copyResult = await Task.Run(() => _mediaCopier.CopyMissingFilesAsync(
+        CopyBatchResult copied = await run.StepAsync(OperationKind.BackupCopy, step =>
+            _mediaCopier.CopyMissingFilesAsync(
                 unprotectedFiles,
                 targetPaths,
-                copyProgress,
-                _cts.Token,
-                _pauseTokenSource.Token)).ConfigureAwait(true);
+                step.Report<CopyProgressInfo>(OperationProgress.From),
+                step.CancellationToken,
+                step.PauseToken)).ConfigureAwait(true);
 
-            // Re-verification runs even after partial failures so the results show what actually landed.
-            copySucceeded = true;
-            int completedCount = copyResult.CopiedCount + copyResult.SkippedCount;
-            if (copyResult.FailedFileCount == 0)
-            {
-                StatusMessage = $"Copied and verified {completedCount} files. Re-running verification...";
+        _copyFailureText = DescribeCopyFailures(copied, activeDestinations, unprotectedFiles.Count);
 
-                _logger.Information(
-                    "Successfully copied and verified {CopiedCount} unprotected files",
-                    completedCount);
-            }
-            else
-            {
-                // Failures are per destination, so name each one that missed files: a failing secondary stick
-                // must not read as if the primary destination received nothing.
-                List<string> destinationShortfalls = new();
-                foreach (IGrouping<string, CopyFailure> destinationFailures in copyResult.Failures
-                    .GroupBy(failure => failure.DestinationRootPath, StringComparer.OrdinalIgnoreCase))
-                {
-                    BackupDestinationViewModel? failedDestination = activeDestinations.FirstOrDefault(d =>
-                        string.Equals(d.RootPath, destinationFailures.Key, StringComparison.OrdinalIgnoreCase));
-                    destinationShortfalls.Add(
-                        $"{destinationFailures.Count()} of {unprotectedFiles.Count} files not copied to " +
-                        $"'{failedDestination?.Name ?? destinationFailures.Key}'");
-                }
+        // The backups are different now, so the old results must not survive if the verification cannot start.
+        ClearVerificationResults("Backup copy finished");
 
-                copyFailureText = $"Copy incomplete: {string.Join("; ", destinationShortfalls)}.";
-                StatusMessage = $"{copyFailureText} Re-running verification...";
+        // Runs even after partial failures, so the results show what actually landed.
+        await VerifyStepAsync(run).ConfigureAwait(true);
+    }
 
-                _logger.Warning(
-                    "Copy finished with {FailedFileCount} of {UnprotectedCount} files not copied to every destination " +
-                    "({CopiedCount} copied, {SkippedCount} already present): {DestinationShortfalls}",
-                    copyResult.FailedFileCount,
-                    unprotectedFiles.Count,
-                    copyResult.CopiedCount,
-                    copyResult.SkippedCount,
-                    destinationShortfalls);
-            }
-        }
-        catch (OperationCanceledException)
+    // Failures are per destination, so each one that missed files is named: a failing secondary stick must not read
+    // as if the primary destination received nothing.
+    private static string? DescribeCopyFailures(
+        CopyBatchResult copied,
+        IReadOnlyList<BackupDestinationViewModel> destinations,
+        int fileCount)
+    {
+        if (copied.FailedFileCount == 0)
         {
             _logger.Information(
-                "File copy cancelled by user for {FileCount} unprotected files",
-                unprotectedFiles.Count);
-            SafetyBadgeText = "BACKUP COPY CANCELLED";
-            SafetyBadgeColor = "#7F1D1D";
-            StatusMessage = "File copy cancelled by user.";
-            CurrentProgressPhase = "Cancelled.";
-            StateBadgeText = "CANCELLED";
-            StateBadgeBackground = "#7F1D1D";
-            StateBadgeForeground = "#F87171";
-        }
-        catch (Exception ex)
-        {
-            _logger.Error(
-                ex,
-                "Failed to copy unprotected files to destinations: {Destinations}",
-                string.Join(", ", targetPaths));
-            SafetyBadgeText = "BACKUP COPY FAILED";
-            SafetyBadgeColor = "#7F1D1D";
-            StatusMessage = $"Copy error: {ex.Message}";
-            StateBadgeText = "ERROR";
-            StateBadgeBackground = "#7F1D1D";
-            StateBadgeForeground = "#F87171";
-        }
-        finally
-        {
-            HasCurrentFileProgress = false;
-            _elapsedTimer.Stop();
-            _operationStopwatch.Stop();
-            _etaSmoother.Reset();
-            EtaText = _etaSmoother.CurrentEtaText;
-            IsCopying = false;
-            IsOperationActive = false;
-            IsPausing = false;
-            IsPaused = false;
-            IsCancelling = false;
-            ShowCancelConfirmation = false;
-            CanPauseResume = false;
-            PauseResumeButtonText = "⏸ PAUSE";
-            PauseResumeButtonBackground = "#334155";
+                "Successfully copied and verified {CopiedCount} unprotected files",
+                copied.CopiedCount + copied.SkippedCount);
+            return null;
         }
 
-        if (copySucceeded)
+        List<string> shortfalls = new();
+        foreach (IGrouping<string, CopyFailure> failures in copied.Failures
+            .GroupBy(failure => failure.DestinationRootPath, StringComparer.OrdinalIgnoreCase))
         {
-            await VerifyAsync();
-
-            if (copyFailureText is not null)
-            {
-                StatusMessage = $"{copyFailureText} {StatusMessage}";
-            }
+            BackupDestinationViewModel? destination = destinations.FirstOrDefault(d =>
+                string.Equals(d.RootPath, failures.Key, StringComparison.OrdinalIgnoreCase));
+            shortfalls.Add(
+                $"{failures.Count()} of {fileCount} files not copied to '{destination?.Name ?? failures.Key}'");
         }
+
+        _logger.Warning(
+            "Copy finished with {FailedFileCount} of {UnprotectedCount} files not copied to every destination " +
+            "({CopiedCount} copied, {SkippedCount} already present): {DestinationShortfalls}",
+            copied.FailedFileCount,
+            fileCount,
+            copied.CopiedCount,
+            copied.SkippedCount,
+            shortfalls);
+        return $"Copy incomplete: {string.Join("; ", shortfalls)}.";
     }
 
     [ObservableProperty]
@@ -2377,38 +2224,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private void UpdateDriveActivity(
-        SourceTelemetryInfo? card,
-        IReadOnlyList<DestinationTelemetryInfo>? backups,
-        int totalFiles)
-    {
-        bool hasDriveData = card is not null || backups is { Count: > 0 };
-
-        // Files are being processed but no drive is measured (duplicate analysis), so old speeds would be stale.
-        // Scans also send reports without drive data, but those have no total yet.
-        if (!hasDriveData && totalFiles > 0)
-        {
-            ClearDriveActivity();
-            return;
-        }
-
-        lock (_driveActivitiesLock)
-        {
-            if (card is not null)
-            {
-                GetOrAddDriveActivity(CARD_DRIVE_ID, "Card").Update(card);
-            }
-
-            // Backups scanned at the same time report one by one, so a missing backup has not gone away.
-            foreach (DestinationTelemetryInfo backup in backups ?? Array.Empty<DestinationTelemetryInfo>())
-            {
-                GetOrAddDriveActivity(backup.DestinationId, backup.DestinationName).Update(backup);
-            }
-
-            HasDriveActivity = DriveActivities.Count > 0;
-        }
-    }
-
     private void ShowDriveReadings(IReadOnlyList<DriveReading> readings)
     {
         if (readings.Count == 0)
@@ -2444,10 +2259,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public void Dispose()
     {
         _searchDebounceTimer?.Stop();
-        _elapsedTimer.Stop();
         _driveDetector.DriveChanged -= OnDriveChanged;
         _driveDetector.Dispose();
-        _cts?.Dispose();
         _thumbnailCts?.Cancel();
         _thumbnailCts?.Dispose();
         InspectorThumbnail?.Dispose();

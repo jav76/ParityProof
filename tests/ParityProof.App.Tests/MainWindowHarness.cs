@@ -14,6 +14,7 @@ using Avalonia.VisualTree;
 using Microsoft.Data.Sqlite;
 using ParityProof.App.ViewModels;
 using ParityProof.App.Views;
+using ParityProof.Core.Enums;
 using ParityProof.Core.Interfaces;
 using ParityProof.Core.Models;
 using ParityProof.Engine.Cache;
@@ -91,6 +92,20 @@ internal sealed class MainWindowHarness : IDisposable
         _ = ViewModel.ScanDuplicatesCommand.ExecuteAsync(null);
         await DuplicateAnalyzer.Entered;
         Settle();
+    }
+
+    /// <summary>
+    /// Starts a copy with the real copier. The verification after it stays in progress.
+    /// </summary>
+    public async Task<Task> StartCopyingAsync()
+    {
+        Engine.Files = [MediaStatus.Missing];
+        await VerifyAsync();
+        string photo = ViewModel.AllItems.Single().Item.SourceFile.FullPath;
+        Directory.CreateDirectory(Path.GetDirectoryName(photo)!);
+        File.WriteAllBytes(photo, new byte[1024]);
+        Engine.KeepRunning = true;
+        return ViewModel.CopyMissingCommand.ExecuteAsync(null);
     }
 
     public void WriteCardPhoto() => File.WriteAllBytes(Path.Combine(CardDir, "IMG_0001.JPG"), new byte[1024]);

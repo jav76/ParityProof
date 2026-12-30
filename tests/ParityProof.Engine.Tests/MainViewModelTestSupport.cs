@@ -291,14 +291,18 @@ internal sealed class GatedDuplicateAnalyzer : IDuplicateAnalyzer
 internal sealed class GatedMediaCopier : IMediaCopier
 {
     private readonly MediaCopier _inner = new();
-    private readonly TaskCompletionSource _entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<IProgress<CopyProgressInfo>?> _entered =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _finishing = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public OperationGate Gate { get; } = new();
 
     public OperationGate FinishGate { get; } = new();
 
-    public Task Entered => _entered.Task;
+    /// <summary>
+    /// Completes with the caller's progress sink when the first copy starts, before <see cref="Gate"/>.
+    /// </summary>
+    public Task<IProgress<CopyProgressInfo>?> Entered => _entered.Task;
 
     public Task Finishing => _finishing.Task;
 
@@ -322,7 +326,7 @@ internal sealed class GatedMediaCopier : IMediaCopier
         CancellationToken cancellationToken = default,
         PauseToken pauseToken = default)
     {
-        _entered.TrySetResult();
+        _entered.TrySetResult(progress);
         await Gate.PassAsync(cancellationToken).ConfigureAwait(false);
 
         CopyBatchResult result = await _inner.CopyMissingFilesAsync(
