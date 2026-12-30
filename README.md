@@ -23,7 +23,7 @@ After a verification, the banner at the top of the window answers one question: 
 
 - 🟢 **This card is safe to format**: Every file on the card has a match on all your selected backups.
 - 🟡 **Some backups are missing files**: Every file is on at least one backup (e.g., your laptop SSD), but not on all of them (e.g., your external backup drive).
-- 🔴 **Do not format this card**: One or more files are missing from every backup, or have a corrupt copy.
+- 🔴 **Do not format this card**: One or more files are missing from every backup or have a corrupt copy, or a folder on the card could not be read.
 - 🔵 **Check this card again before you format it**: The card, backups or settings changed after the last verification, so its result no longer applies.
 
 While an operation runs, the banner shows its progress instead. Errors, drive events and other messages appear below the banner and do not replace the verdict.

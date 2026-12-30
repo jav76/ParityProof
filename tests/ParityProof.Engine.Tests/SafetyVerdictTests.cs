@@ -72,6 +72,24 @@ public sealed class SafetyVerdictTests
         Assert.Equal(explanation, verdict.Explanation);
     }
 
+    [Theory]
+    [InlineData(new[] { "." }, "The folder /card")]
+    [InlineData(new[] { "DCIM/101" }, "The folder DCIM/101")]
+    [InlineData(new[] { "DCIM/101", "DCIM/102" }, "The folder DCIM/101 and 1 other")]
+    [InlineData(new[] { "DCIM/101", "DCIM/102", "MISC" }, "The folder DCIM/101 and 2 others")]
+    public void CardWithUnreadableFolders_NamesTheFirstOne(string[] folders, string subject)
+    {
+        VerificationSummary summary = Summary(OverallSafetyStatus.UnsafeToFormat, verified: 10, missing: 1) with
+        {
+            UnreadableFolders = folders
+        };
+
+        Assert.Equal(
+            $"{subject} could not be read completely, so some files may not have been checked. " +
+            "1 file is missing from every backup.",
+            SafetyVerdict.From(summary).Explanation);
+    }
+
     [Fact]
     public void EmptyCard_IsNotCalledSafe()
     {

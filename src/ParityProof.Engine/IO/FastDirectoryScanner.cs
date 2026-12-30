@@ -21,6 +21,7 @@ public static class FastDirectoryScanner
 {
     private const int PROGRESS_REPORT_INTERVAL_MS = 50;
 
+
     private static readonly HashSet<string> RawExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
         ".cr2", ".cr3", ".nef", ".arw", ".raf", ".dng", ".rw2", ".orf", ".iiq", ".3fr"
@@ -48,6 +49,13 @@ public static class FastDirectoryScanner
         "#recycle", "@eadir", "appdata", ".thumbnails", ".trash", "__pycache__",
         ".zfs", "#snapshot", ".snapshots", ".recycle", "@recycle",
         ".temporaryitems", ".documentrevisions-v100"
+    };
+
+    // Folders of the operating system or NAS that normal users may not open, and that cameras never create.
+    private static readonly HashSet<string> ProtectedSystemDirectories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "lost+found", "WindowsImageBackup", "WindowsApps", "WpSystem", "WUDownloadCache", "@Recently-Snapshot",
+        "Backups.backupdb"
     };
 
     private static readonly string[] IgnoredDirectorySuffixes =
@@ -133,6 +141,10 @@ public static class FastDirectoryScanner
     /// A folder whose files are left out, also when it is reached through another path. Backups are scanned without
     /// the card, because a card inside a backup folder would otherwise count as its own backup.
     /// </param>
+    /// <param name="onUnreadableDirectory">
+    /// Called with the relative path of each folder that could not be read completely ("." for the root), possibly
+    /// from several threads at once. Files in such a folder can be absent from the result.
+    /// </param>
     [LogMethod]
     public static async Task<IReadOnlyList<MediaFile>> ScanDirectoryAsync(
         string rootPath,
@@ -145,7 +157,8 @@ public static class FastDirectoryScanner
         PauseToken pauseToken = default,
         string? destinationId = null,
         string? destinationName = null,
-        string? excludedDirectory = null)
+        string? excludedDirectory = null,
+        Action<string>? onUnreadableDirectory = null)
     {
         List<MediaFile> emptyList = new();
         if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
@@ -153,9 +166,7 @@ public static class FastDirectoryScanner
             return emptyList;
         }
 
-        string normalizedRoot = Path.GetFullPath(rootPath).TrimEnd(
-            Path.DirectorySeparatorChar,
-            Path.AltDirectorySeparatorChar);
+        string normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath));
 
         ConcurrentDictionary<string, byte> visitedDirectories = new(
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -338,7 +349,7 @@ public static class FastDirectoryScanner
         EnumerationOptions enumOptions = new()
         {
             RecurseSubdirectories = false,
-            IgnoreInaccessible = true,
+            IgnoreInaccessible = false,
             AttributesToSkip = FileAttributes.System | FileAttributes.Hidden,
             MatchCasing = MatchCasing.CaseInsensitive
         };
@@ -368,6 +379,7 @@ public static class FastDirectoryScanner
                         currentActiveFolder = isRootDir ? currentDir : normalizedRelativeDir;
 
                         List<string> subDirectoriesToEnqueue = new();
+                        Exception? readError = null;
                         try
                         {
                             FileSystemEnumerable<bool> fileSystemEnumerable = new(
@@ -396,6 +408,25 @@ public static class FastDirectoryScanner
                                         return false;
                                     }
 
+                                    long fileLength = entry.Length;
+                                    DateTime lastWriteTimeUtc = entry.LastWriteTimeUtc.UtcDateTime;
+                                    if (fileLength == 0)
+                                    {
+                                        // Linux and macOS list a file or folder that cannot be looked up as an empty
+                                        // file instead of raising an error, so empty files are looked up again.
+                                        try
+                                        {
+                                            FileInfo file = new(entry.ToFullPath());
+                                            fileLength = file.Length;
+                                            lastWriteTimeUtc = file.LastWriteTimeUtc;
+                                        }
+                                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                                        {
+                                            readError = ex;
+                                            return false;
+                                        }
+                                    }
+
                                     ReadOnlySpan<char> fileNameSpan = entry.FileName;
                                     int dotIndex = fileNameSpan.LastIndexOf('.');
                                     if (dotIndex < 0)
@@ -413,8 +444,6 @@ public static class FastDirectoryScanner
                                     string fileName = entry.FileName.ToString();
                                     string fullPath = Path.Combine(currentDir, fileName);
                                     string relativePath = isRootDir ? fileName : $"{normalizedRelativeDir}/{fileName}";
-                                    long fileLength = entry.Length;
-                                    DateTime lastWriteTimeUtc = entry.LastWriteTimeUtc.UtcDateTime;
                                     string extString = extSpan.ToString();
                                     MediaCategory category = CategorizeExtension(extString);
 
@@ -490,9 +519,27 @@ public static class FastDirectoryScanner
                                 }
                             }
                         }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                         {
-                            // Inaccessible directory skipped safely
+                            readError = ex;
+                        }
+
+                        // Linux ends the listing without an error if the folder disappears while it is read.
+                        if (readError is null && !Directory.Exists(currentDir))
+                        {
+                            readError = new DirectoryNotFoundException($"The folder '{currentDir}' disappeared.");
+                        }
+
+                        if (readError is not null)
+                        {
+                            AppLogger.Logger.Warning(readError, "Could not read all of folder {FolderPath}", currentDir);
+                        }
+
+                        bool isProtectedSystemFolder = readError is UnauthorizedAccessException && !isRootDir &&
+                            ProtectedSystemDirectories.Contains(Path.GetFileName(currentDir));
+                        if (readError is not null && !isProtectedSystemFolder)
+                        {
+                            onUnreadableDirectory?.Invoke(isRootDir ? "." : normalizedRelativeDir);
                         }
 
                         if (subDirectoriesToEnqueue.Count > 0)
