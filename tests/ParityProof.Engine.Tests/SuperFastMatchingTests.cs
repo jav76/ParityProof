@@ -138,6 +138,31 @@ public sealed class SuperFastMatchingTests : IDisposable
         Assert.Equal(MediaStatus.Missing, StatusOn(ItemIn(results, "100CANON")).Status);
     }
 
+    // The cache looks paths up without regard to case, so one of these two backup files would count twice.
+    [LinuxFact]
+    public async Task BackupPathsThatDifferOnlyInCase_AreCountedAsTheyAreOnDisk()
+    {
+        WritePhoto(_cardDir, "100CANON", "IMG_0001.JPG");
+        WritePhoto(_cardDir, "101CANON", "IMG_0001.JPG");
+        WritePhoto(_backupDir, "trip", "IMG_0001.JPG");
+        string smallerFile = WritePhoto(_backupDir, "Trip", "IMG_0001.JPG");
+        File.WriteAllBytes(smallerFile, new byte[PHOTO_SIZE_BYTES / 2]);
+        MultiDestinationVerifier verifier = new(new SqliteIndexCache(Path.Combine(_rootDir, "cache_index.db")));
+        List<BackupDestination> destinations = [new BackupDestination("ssd", "SSD", _backupDir)];
+        await verifier.VerifyAsync(_cardDir, destinations, VerificationMode.Quick, FilterPreset.PhotosOnly);
+
+        for (int i = 0; i < 10; i++)
+        {
+            (VerificationSummary summary, _) = await verifier.VerifyAsync(
+                _cardDir,
+                destinations,
+                VerificationMode.SuperFast,
+                FilterPreset.PhotosOnly);
+
+            Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
+        }
+    }
+
     [Fact]
     public async Task MatchingASingleFile_IsRefused()
     {
