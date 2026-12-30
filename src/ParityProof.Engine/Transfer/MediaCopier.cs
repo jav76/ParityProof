@@ -93,7 +93,7 @@ public sealed class MediaCopier : IMediaCopier
         List<CopyFailure> failures = new();
         HashSet<string> fullDestRoots = new(StringComparer.OrdinalIgnoreCase);
         HashSet<string> unavailableDestRoots = new(StringComparer.OrdinalIgnoreCase);
-        HashSet<string> unflushedNewDirectories = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> unflushedNewDirectories = new(StringComparer.Ordinal);
         Stopwatch overallStopwatch = Stopwatch.StartNew();
 
         CollisionSiblingIndex siblingIndex = new();

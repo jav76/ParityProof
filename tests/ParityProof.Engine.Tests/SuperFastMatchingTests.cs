@@ -138,7 +138,7 @@ public sealed class SuperFastMatchingTests : IDisposable
         Assert.Equal(MediaStatus.Missing, StatusOn(ItemIn(results, "100CANON")).Status);
     }
 
-    // The cache looks paths up without regard to case, so one of these two backup files would count twice.
+    // Taking one of these two backup files for the other would count it twice.
     [LinuxFact]
     public async Task BackupPathsThatDifferOnlyInCase_AreCountedAsTheyAreOnDisk()
     {
