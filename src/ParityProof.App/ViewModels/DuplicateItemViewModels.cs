@@ -25,17 +25,9 @@ public sealed partial class DuplicateFileItemViewModel : ViewModelBase
 
     public bool IsSameDestinationDuplicate => Item.IsSameDestinationDuplicate;
 
-    public string StatusBadgeText => !IsSameDestinationDuplicate
-        ? "BACKUP COPY"
-        : (Item.IsPrimary ? "PRIMARY" : "DUPLICATE");
-
-    public string StatusBadgeBackground => !IsSameDestinationDuplicate
-        ? "#0C4A6E"
-        : (Item.IsPrimary ? "#064E3B" : "#78350F");
-
-    public string StatusBadgeForeground => !IsSameDestinationDuplicate
-        ? "#38BDF8"
-        : (Item.IsPrimary ? "#10B981" : "#FBBF24");
+    public string RoleText => !IsSameDestinationDuplicate
+        ? "Backup copy"
+        : (Item.IsPrimary ? "Primary" : "Duplicate");
 
     public DuplicateFileItemViewModel(DuplicateFileItem item)
     {
@@ -112,49 +104,12 @@ public sealed partial class DuplicateGroupViewModel : ViewModelBase
     public string FileSizeFormatted => FormatBytes(FileSize);
     public string ReclaimableBytesFormatted => FormatBytes(ReclaimableBytes);
 
-    public string RedundancyBadgeText
+    public string RedundancyText => (IsIntraDestination, IsCrossDestination) switch
     {
-        get
-        {
-            if (IsIntraDestination && IsCrossDestination)
-            {
-                return "SAME-DRIVE WASTE & MULTI-DRIVE";
-            }
-
-            if (IsIntraDestination)
-            {
-                return "SAME-DRIVE DUPLICATE WASTE";
-            }
-
-            return "MULTI-DRIVE REDUNDANCY";
-        }
-    }
-
-    public string RedundancyBadgeBackground
-    {
-        get
-        {
-            if (IsIntraDestination)
-            {
-                return "#78350F";
-            }
-
-            return "#0C4A6E";
-        }
-    }
-
-    public string RedundancyBadgeForeground
-    {
-        get
-        {
-            if (IsIntraDestination)
-            {
-                return "#FBBF24";
-            }
-
-            return "#38BDF8";
-        }
-    }
+        (true, true) => "Same-drive waste and multi-drive",
+        (true, false) => "Same-drive waste",
+        _ => "Multi-drive redundancy"
+    };
 
     public ObservableCollection<DuplicateFileItemViewModel> Files { get; } = new();
 

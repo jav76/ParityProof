@@ -7,8 +7,10 @@ using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
+using ParityProof.App.Controls;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
+using ParityProof.Core.Models;
 using Xunit;
 
 namespace ParityProof.App.Tests;
@@ -84,6 +86,75 @@ public sealed class InspectorTests : MainWindowTest
 
         app.ViewModel.InspectorThumbnail = new WriteableBitmap(new PixelSize(4, 3), new Vector(96, 96));
         Assert.Equal(new[] { PREVIEW }, VisiblePreviewStates(app));
+    }
+
+    [AvaloniaFact]
+    public void Backups_ListTheProblemFirst()
+    {
+        MainWindowHarness app = Open(1440, 1200, backupCount: 1);
+
+        app.ShowInInspector(CreateFileWithEveryBackupResult());
+
+        Assert.Equal(
+            ["Corrupt drive: Corrupt", "Missing drive: Missing", "Unread drive: Not checked", "Good drive: Verified", "Second good drive: Verified"],
+            app.Window.GetVisualDescendants().OfType<StatusMark>()
+                .Where(mark => mark.IsEffectivelyVisible && mark.DataContext is DestinationComparisonViewModel)
+                .OrderBy(mark => app.BoundsInWindow(mark).Top)
+                .Select(mark => $"{((DestinationComparisonViewModel)mark.DataContext!).DestinationName}: {mark.Label}"));
+    }
+
+    [AvaloniaFact]
+    public void Checksums_SayWhetherTheyMatch()
+    {
+        MainWindowHarness app = Open(1440, 1200, backupCount: 1);
+
+        app.ShowInInspector(CreateFileWithEveryBackupResult());
+
+        StatusMark[] marks = app.Window.GetVisualDescendants().OfType<StatusMark>()
+            .Where(mark => mark.IsEffectivelyVisible && mark.DataContext is HashComparisonRowViewModel)
+            .OrderBy(mark => app.BoundsInWindow(mark).Top)
+            .ToArray();
+        Assert.Equal(["Match", "Differs", "Not compared", "Match", "Match", "Match"], marks.Select(mark => mark.Label));
+        Assert.Equal(
+            [StatusKind.Verified, StatusKind.Corrupt, StatusKind.NotChecked, StatusKind.Verified, StatusKind.Verified, StatusKind.Verified],
+            marks.Select(mark => mark.Status));
+        Assert.Equal(
+            ["0x5555666677778888"],
+            app.Window.GetVisualDescendants().OfType<TextBlock>()
+                .Where(text => text.IsEffectivelyVisible && Grid.GetRow(text) == 1 && Grid.GetColumn(text) == 1 &&
+                    text.DataContext is HashComparisonRowViewModel)
+                .Select(text => text.Text));
+        Assert.Single(app.Window.GetVisualDescendants().OfType<TextBlock>(), text =>
+            text.Text == "Matched without comparing checksums." && text.IsEffectivelyVisible);
+    }
+
+    /// <summary>
+    /// The good backup comes first, as the engine may report it.
+    /// </summary>
+    internal static MediaItemViewModel CreateFileWithEveryBackupResult()
+    {
+        const ulong HEAD = 0x1111222233334444;
+        const ulong TAIL = 0x5555666677778888;
+        const ulong DEEP = 0xAABBCCDDEEFF0011;
+        MediaFile file = new(
+            "DCIM/100EOSR5/IMG_0002.CR3",
+            "/no-such-card/DCIM/100EOSR5/IMG_0002.CR3",
+            47_000_000,
+            new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc),
+            MediaCategory.PhotoRaw,
+            HEAD,
+            TAIL,
+            DEEP);
+        FileMatchStatus[] results =
+        [
+            new("Good drive", "/good", MediaStatus.Verified, "/good/IMG_0002.CR3", null, HEAD, TAIL, DEEP),
+            new("Missing drive", "/missing", MediaStatus.Missing, FailureReason: "No candidate matched head/tail checksum."),
+            new("Second good drive", "/second", MediaStatus.Verified, "/second/IMG_0002.CR3"),
+            new("Unread drive", "/unread", MediaStatus.Pending),
+            new("Corrupt drive", "/corrupt", MediaStatus.Corrupt, "/corrupt/IMG_0002.CR3",
+                "Checksum mismatch on head/tail chunks.", HEAD, 0x9999888877776666)
+        ];
+        return new MediaItemViewModel(new VerificationResultItem(file, results.ToDictionary(result => result.DestinationId)));
     }
 
     private async Task<MainWindowHarness> OpenWithThreeFilesAsync()

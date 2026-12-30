@@ -10,7 +10,7 @@ using ParityProof.Core.Threading;
 namespace ParityProof.App.Tests;
 
 /// <summary>
-/// Finds nothing at once, or keeps running until it is cancelled or told to finish.
+/// Finishes at once with the given result, or keeps running until it is cancelled or told to finish.
 /// </summary>
 internal sealed class ScriptedDuplicateAnalyzer : IDuplicateAnalyzer
 {
@@ -18,6 +18,8 @@ internal sealed class ScriptedDuplicateAnalyzer : IDuplicateAnalyzer
     private readonly TaskCompletionSource _finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public bool KeepRunning { get; set; }
+
+    public DuplicateAnalysisResult Result { get; set; } = DuplicateAnalysisResult.Empty;
 
     public Task Entered => _entered.Task;
 
@@ -38,6 +40,6 @@ internal sealed class ScriptedDuplicateAnalyzer : IDuplicateAnalyzer
             await _finish.Task.WaitAsync(cancellationToken);
         }
 
-        return DuplicateAnalysisResult.Empty;
+        return Result;
     }
 }

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -53,7 +54,7 @@ public sealed class FileListTests : MainWindowTest
         app.Window.KeyPressQwerty(key, RawInputModifiers.Control);
         app.Settle();
 
-        string name = AutomationProperties.GetName(app.Window.GetVisualDescendants().OfType<RadioButton>().Single(tab => tab.IsChecked == true))!;
+        string name = AutomationProperties.GetName(FileTabs(app).Single(tab => tab.IsChecked == true))!;
         AssertActiveTab(app, expectedTab, name);
         Assert.EndsWith($"(Ctrl+{key.ToString()[^1]})", name);
     }
@@ -109,9 +110,12 @@ public sealed class FileListTests : MainWindowTest
         Assert.Equal(expectedTab, app.ViewModel.ActiveTab);
         Assert.Equal(
             [expectedName],
-            app.Window.GetVisualDescendants().OfType<RadioButton>()
+            FileTabs(app)
                 .Select(ControlAutomationPeer.CreatePeerForElement)
                 .Where(peer => Assert.IsAssignableFrom<ISelectionItemProvider>(peer).IsSelected)
                 .Select(peer => peer.GetName()));
     }
+
+    private static IEnumerable<RadioButton> FileTabs(MainWindowHarness app) =>
+        app.Window.GetVisualDescendants().OfType<RadioButton>().Where(button => button.GroupName == "FileTabs");
 }

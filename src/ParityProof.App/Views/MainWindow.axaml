@@ -666,171 +666,89 @@
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <!-- Side-by-Side Inspector Drawer with Pointer Drag Resizing -->
-                        <Grid Grid.Column="1" ColumnDefinitions="Auto,*"
+                        <!-- Details of the selected file, with a handle on the left edge to resize it -->
+                        <Grid x:Name="Inspector" Grid.Column="1" ColumnDefinitions="Auto,*"
                               Width="{Binding InspectorWidth}"
+                              TextElement.FontFamily="{StaticResource FontText}"
                               IsVisible="{Binding IsInspectorOpen}">
-                            <!-- Inspector Draggable Resizing Splitter Handle -->
                             <Border Grid.Column="0" Width="12" Background="Transparent" Cursor="SizeWestEast"
                                     PointerPressed="OnInspectorSplitterPointerPressed"
                                     PointerMoved="OnInspectorSplitterPointerMoved"
                                     PointerReleased="OnInspectorSplitterPointerReleased"
                                     ToolTip.Tip="Drag to resize inspector width">
-                                <Border Width="2" Background="#1F2937" HorizontalAlignment="Center" VerticalAlignment="Stretch" CornerRadius="1"/>
+                                <Border Width="2" Background="{DynamicResource Line}" HorizontalAlignment="Center" VerticalAlignment="Stretch"/>
                             </Border>
 
-                            <!-- Side-by-Side Inspector Drawer Panel -->
-                            <Border Grid.Column="1" Margin="2,0,0,0"
-                                    Background="#131B2E" BorderBrush="#334155" BorderThickness="1"
-                                    CornerRadius="8" Padding="14">
+                            <Border Grid.Column="1" Classes="panel" Padding="12">
                                 <ScrollViewer>
-                                    <StackPanel Spacing="12">
-                                        <!-- Inspector Header -->
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <StackPanel Grid.Column="0" Spacing="2">
-                                                <TextBlock Text="MEDIA INSPECTOR" FontSize="10" FontWeight="Bold" Foreground="#38BDF8" LetterSpacing="1"/>
-                                                <TextBlock Text="{Binding SelectedMediaItem.FileName}" FontSize="13" FontWeight="Bold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis"/>
-                                            </StackPanel>
-                                            <Button Grid.Column="1" Content="✕" Command="{Binding CloseInspectorCommand}"
-                                                    Background="#1E293B" Foreground="#94A3B8" BorderBrush="#334155" BorderThickness="1"
-                                                    CornerRadius="4" FontSize="12" FontWeight="Bold" Padding="8,3" VerticalAlignment="Top"
-                                                    ToolTip.Tip="Close Inspector (Esc)"/>
-                                        </Grid>
-
-                                    <!-- Thumbnail Preview Card -->
-                                    <Border Background="#0B0F17" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="6" Height="190" ClipToBounds="True">
-                                        <Grid>
-                                            <!-- Loading Indicator -->
-                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6"
-                                                        IsVisible="{Binding IsLoadingThumbnail}">
-                                                <ProgressBar IsIndeterminate="True" Width="80" Height="4" Foreground="#38BDF8" Background="#1E293B"/>
-                                                <TextBlock Text="Extracting preview..." FontSize="10" Foreground="#64748B" HorizontalAlignment="Center"/>
-                                            </StackPanel>
-
-                                            <!-- Thumbnail Image -->
-                                            <Image Source="{Binding InspectorThumbnail}"
-                                                   Stretch="Uniform"
-                                                   HorizontalAlignment="Center"
-                                                   VerticalAlignment="Center"
-                                                   IsVisible="{Binding !IsLoadingThumbnail}"/>
-
-                                            <!-- Fallback Placeholder when no thumbnail available -->
-                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="4"
-                                                        IsVisible="{Binding HasNoPreview}">
-                                                <TextBlock Text="📷" FontSize="28" HorizontalAlignment="Center" Opacity="0.5"/>
-                                                <TextBlock Text="No preview available" FontSize="11" Foreground="#64748B" HorizontalAlignment="Center"/>
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-
-                                    <!-- Status & Path Summary -->
-                                    <Border Background="#1E293B" CornerRadius="6" Padding="10,8">
-                                        <StackPanel Spacing="6">
-                                            <Grid ColumnDefinitions="Auto,*">
-                                                <Border Grid.Column="0" Background="{Binding SelectedMediaItem.StatusBadgeColor}" CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
-                                                    <TextBlock Text="{Binding SelectedMediaItem.StatusText}" Foreground="#FFFFFF" FontSize="10" FontWeight="Bold"/>
-                                                </Border>
-                                                <TextBlock Grid.Column="1" Text="{Binding SelectedMediaItem.SizeFormatted}" FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                                            </Grid>
-                                            <TextBlock Text="{Binding SelectedMediaItem.RelativePath}" FontSize="10" Foreground="#CBD5E1" TextWrapping="Wrap"/>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <!-- EXIF Camera & Exposure Card -->
-                                    <Border Background="#1E293B" CornerRadius="6" Padding="10,8"
-                                            IsVisible="{Binding InspectorMetadata.HasExif}">
-                                        <StackPanel Spacing="6">
-                                            <TextBlock Text="CAMERA &amp; EXPOSURE" FontSize="10" FontWeight="Bold" Foreground="#64748B"/>
-                                            <TextBlock Text="{Binding InspectorMetadata.FormattedCameraSummary}" FontSize="12" FontWeight="SemiBold" Foreground="#F8FAFC"/>
-                                            <TextBlock Text="{Binding InspectorMetadata.LensModel}" FontSize="10" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"
-                                                       IsVisible="{Binding InspectorMetadata.LensModel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                                            <TextBlock Text="{Binding InspectorMetadata.FormattedExposureSummary}" FontSize="11" Foreground="#38BDF8"/>
-                                            <TextBlock Text="{Binding InspectorMetadata.DateTimeOriginal, StringFormat='Captured: {0}'}" FontSize="10" Foreground="#64748B"
-                                                       IsVisible="{Binding InspectorMetadata.DateTimeOriginal, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                                            <TextBlock Text="{Binding InspectorMetadata.Dimensions, StringFormat='Resolution: {0}'}" FontSize="10" Foreground="#64748B"
-                                                       IsVisible="{Binding InspectorMetadata.Dimensions, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <!-- Source Checksum Fingerprints Card -->
-                                    <Border Background="#1E293B" CornerRadius="6" Padding="10,8">
+                                    <StackPanel Spacing="16">
                                         <StackPanel Spacing="6">
                                             <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Grid.Column="0" Text="SOURCE CHECKSUMS" FontSize="10" FontWeight="Bold" Foreground="#64748B"/>
-                                                <TextBlock Grid.Column="1" Text="ORIGINAL" FontSize="9" FontWeight="Bold" Foreground="#38BDF8"/>
+                                                <TextBlock Grid.Column="0" Text="{Binding SelectedMediaItem.FileName}" Classes="heading"
+                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                           ToolTip.Tip="{Binding SelectedMediaItem.FileName}"/>
+                                                <Button Grid.Column="1" Content="✕" Command="{Binding CloseInspectorCommand}" Classes="quiet compact"
+                                                        AutomationProperties.Name="Close Inspector (Esc)" ToolTip.Tip="Close Inspector (Esc)"/>
                                             </Grid>
-                                            <Grid ColumnDefinitions="45,*">
-                                                <TextBlock Grid.Column="0" Text="Head:" FontSize="10" Foreground="#64748B"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding SelectedMediaItem.HeadHashHex}" FontSize="10" FontFamily="Courier New, monospace" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedMediaItem.HeadHashHex}"/>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="45,*">
-                                                <TextBlock Grid.Column="0" Text="Tail:" FontSize="10" Foreground="#64748B"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding SelectedMediaItem.TailHashHex}" FontSize="10" FontFamily="Courier New, monospace" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedMediaItem.TailHashHex}"/>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="45,*" IsVisible="{Binding SelectedMediaItem.HasDeepHash}">
-                                                <TextBlock Grid.Column="0" Text="Deep:" FontSize="10" Foreground="#64748B"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding SelectedMediaItem.DeepHashHex}" FontSize="10" FontFamily="Courier New, monospace" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedMediaItem.DeepHashHex}"/>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="45,*" IsVisible="{Binding SelectedMediaItem.HasFullHash}">
-                                                <TextBlock Grid.Column="0" Text="Full:" FontSize="10" Foreground="#64748B"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding SelectedMediaItem.FullHashHex}" FontSize="10" FontFamily="Courier New, monospace" Foreground="#94A3B8" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedMediaItem.FullHashHex}"/>
-                                            </Grid>
+                                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                                <controls:StatusMark Status="{Binding SelectedMediaItem.StatusKind}"/>
+                                                <TextBlock Text="{Binding SelectedMediaItem.SizeFormatted}" Classes="supporting" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding SelectedMediaItem.RelativePath}" Classes="data" TextWrapping="Wrap"/>
                                         </StackPanel>
-                                    </Border>
 
-                                    <!-- Destination Comparative Verification Matrix -->
-                                    <Border Background="#1E293B" CornerRadius="6" Padding="10,8"
-                                            IsVisible="{Binding SelectedMediaItem.HasDestinations}">
-                                        <StackPanel Spacing="8">
-                                            <TextBlock Text="DESTINATION VERIFICATION MATRIX" FontSize="10" FontWeight="Bold" Foreground="#64748B"/>
+                                        <!-- Preview -->
+                                        <Border Background="{DynamicResource SurfaceWindow}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                                                CornerRadius="{StaticResource ControlRadius}" Height="190" ClipToBounds="True">
+                                            <Panel>
+                                                <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8"
+                                                            IsVisible="{Binding IsLoadingThumbnail}">
+                                                    <ProgressBar IsIndeterminate="True" Width="80" Height="4" Classes="operation"/>
+                                                    <TextBlock Text="Extracting preview..." Classes="caption" HorizontalAlignment="Center"/>
+                                                </StackPanel>
+                                                <Image Source="{Binding InspectorThumbnail}" Stretch="Uniform"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                       IsVisible="{Binding !IsLoadingThumbnail}"/>
+                                                <TextBlock Text="No preview available" Classes="caption"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           IsVisible="{Binding HasNoPreview}"/>
+                                            </Panel>
+                                        </Border>
 
+                                        <!-- Problems come first, so that a corrupt copy is not hidden below a good one -->
+                                        <StackPanel Spacing="6" IsVisible="{Binding SelectedMediaItem.HasDestinations}">
+                                            <TextBlock Text="Backups" Classes="caption"/>
                                             <ItemsControl ItemsSource="{Binding SelectedMediaItem.DestinationComparisons}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:DestinationComparisonViewModel">
-                                                        <Border Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="8" Margin="0,0,0,8">
+                                                        <Border Classes="panel" Padding="10,8" Margin="0,0,0,6">
                                                             <StackPanel Spacing="6">
-                                                                <!-- Destination Header Strip -->
-                                                                <Grid ColumnDefinitions="*,Auto">
-                                                                    <TextBlock Grid.Column="0" Text="{Binding DestinationName}" FontSize="11" FontWeight="Bold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                                                    <Border Grid.Column="1" Background="{Binding StatusBadgeBackground}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
-                                                                        <TextBlock Text="{Binding StatusText}" FontSize="10" FontWeight="Bold" Foreground="{Binding StatusBadgeColor}"/>
-                                                                    </Border>
+                                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                                    <TextBlock Grid.Column="0" Text="{Binding DestinationName}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"
+                                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                                    <controls:StatusMark Grid.Column="1" Status="{Binding StatusKind}"/>
                                                                 </Grid>
-
-                                                                <!-- Destination Matched Path -->
-                                                                <TextBlock Text="{Binding MatchedFilePath}" FontSize="9" Foreground="#64748B" TextTrimming="CharacterEllipsis"
+                                                                <TextBlock Text="{Binding FailureReason}" Classes="supporting" TextWrapping="Wrap"
+                                                                           IsVisible="{Binding HasFailureReason}"/>
+                                                                <TextBlock Text="{Binding MatchedFilePath}" Classes="caption" TextTrimming="CharacterEllipsis"
                                                                            ToolTip.Tip="{Binding MatchedFilePath}" IsVisible="{Binding HasMatchedFilePath}"/>
 
-                                                                <!-- Failure Warning Banner -->
-                                                                <Border Background="#2B1417" BorderBrush="#7F1D1D" BorderThickness="1" CornerRadius="4" Padding="6,4"
-                                                                        IsVisible="{Binding HasFailureReason}">
-                                                                    <TextBlock Text="{Binding FailureReason}" FontSize="10" Foreground="#FCA5A5" TextWrapping="Wrap"/>
-                                                                </Border>
+                                                                <TextBlock Text="Matched without comparing checksums." Classes="supporting" TextWrapping="Wrap"
+                                                                           IsVisible="{Binding IsMatchedWithoutChecksums}"/>
 
-                                                                <!-- Comparative Header -->
-                                                                <Grid ColumnDefinitions="36,*,*,62" Margin="0,2,0,0">
-                                                                    <TextBlock Grid.Column="0" Text="CHUNK" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
-                                                                    <TextBlock Grid.Column="1" Text="SOURCE" FontSize="9" FontWeight="Bold" Foreground="#64748B" Margin="2,0"/>
-                                                                    <TextBlock Grid.Column="2" Text="DEST" FontSize="9" FontWeight="Bold" Foreground="#64748B" Margin="2,0"/>
-                                                                    <TextBlock Grid.Column="3" Text="MATCH" FontSize="9" FontWeight="Bold" Foreground="#64748B" HorizontalAlignment="Center"/>
-                                                                </Grid>
-
-                                                                <!-- Chunk Rows -->
-                                                                <ItemsControl ItemsSource="{Binding Rows}">
+                                                                <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasChecksums}">
                                                                     <ItemsControl.ItemTemplate>
                                                                         <DataTemplate x:DataType="vm:HashComparisonRowViewModel">
-                                                                            <Grid ColumnDefinitions="36,*,*,62" Margin="0,2" IsVisible="{Binding IsVisible}">
-                                                                                <TextBlock Grid.Column="0" Text="{Binding ChunkName}" FontSize="9" Foreground="#94A3B8" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                                                <TextBlock Grid.Column="1" Text="{Binding SourceHashHex}" FontSize="9" FontFamily="Courier New, monospace"
-                                                                                           Foreground="#94A3B8" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SourceHashHex}"
-                                                                                           Margin="2,0" VerticalAlignment="Center"/>
-                                                                                <TextBlock Grid.Column="2" Text="{Binding DestinationHashHex}" FontSize="9" FontFamily="Courier New, monospace"
-                                                                                           Foreground="{Binding DestinationHashColor}" TextTrimming="CharacterEllipsis"
-                                                                                           ToolTip.Tip="{Binding DestinationHashHex}" Margin="2,0" VerticalAlignment="Center"/>
-                                                                                <Border Grid.Column="3" Background="{Binding MatchBadgeBackground}" CornerRadius="3" Padding="4,1"
-                                                                                        HorizontalAlignment="Center" VerticalAlignment="Center">
-                                                                                    <TextBlock Text="{Binding MatchBadgeText}" FontSize="8" FontWeight="Bold" Foreground="{Binding MatchBadgeColor}"/>
-                                                                                </Border>
+                                                                            <Grid ColumnDefinitions="40,*,Auto" RowDefinitions="Auto,Auto" Margin="0,2" IsVisible="{Binding IsVisible}">
+                                                                                <TextBlock Grid.Column="0" Text="{Binding ChunkName}" Classes="caption" VerticalAlignment="Center"/>
+                                                                                <TextBlock Grid.Column="1" Text="{Binding DestinationHashHex}" Classes="data" VerticalAlignment="Center"
+                                                                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DestinationHashHex}"/>
+                                                                                <controls:StatusMark Grid.Column="2" Status="{Binding Result}" Label="{Binding ResultText}" Size="12"/>
+                                                                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Card" Classes="caption" VerticalAlignment="Center"
+                                                                                           IsVisible="{Binding IsMismatch}"/>
+                                                                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SourceHashHex}" Classes="data" VerticalAlignment="Center"
+                                                                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SourceHashHex}"
+                                                                                           IsVisible="{Binding IsMismatch}"/>
                                                                             </Grid>
                                                                         </DataTemplate>
                                                                     </ItemsControl.ItemTemplate>
@@ -841,67 +759,81 @@
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
                                         </StackPanel>
-                                    </Border>
-                                </StackPanel>
-                            </ScrollViewer>
-                        </Border>
+
+                                        <StackPanel Spacing="4">
+                                            <TextBlock Text="Checksums of the file on the card" Classes="caption"/>
+                                            <Grid ColumnDefinitions="40,*">
+                                                <TextBlock Grid.Column="0" Text="Head" Classes="caption"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding SelectedMediaItem.HeadHashHex}" Classes="data" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedMediaItem.HeadHashHex}"/>
+                                            </Grid>
+                                            <Grid ColumnDefinitions="40,*">
+                                                <TextBlock Grid.Column="0" Text="Tail" Classes="caption"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding SelectedMediaItem.TailHashHex}" Classes="data" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedMediaItem.TailHashHex}"/>
+                                            </Grid>
+                                            <Grid ColumnDefinitions="40,*" IsVisible="{Binding SelectedMediaItem.HasDeepHash}">
+                                                <TextBlock Grid.Column="0" Text="Deep" Classes="caption"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding SelectedMediaItem.DeepHashHex}" Classes="data" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedMediaItem.DeepHashHex}"/>
+                                            </Grid>
+                                            <Grid ColumnDefinitions="40,*" IsVisible="{Binding SelectedMediaItem.HasFullHash}">
+                                                <TextBlock Grid.Column="0" Text="Full" Classes="caption"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding SelectedMediaItem.FullHashHex}" Classes="data" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedMediaItem.FullHashHex}"/>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <StackPanel Spacing="4" IsVisible="{Binding InspectorMetadata.HasExif}">
+                                            <TextBlock Text="Camera and exposure" Classes="caption"/>
+                                            <TextBlock Text="{Binding InspectorMetadata.FormattedCameraSummary}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding InspectorMetadata.LensModel}" Classes="supporting" TextTrimming="CharacterEllipsis"
+                                                       IsVisible="{Binding InspectorMetadata.LensModel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                            <TextBlock Text="{Binding InspectorMetadata.FormattedExposureSummary}" Classes="supporting" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding InspectorMetadata.DateTimeOriginal, StringFormat='Captured: {0}'}" Classes="supporting"
+                                                       IsVisible="{Binding InspectorMetadata.DateTimeOriginal, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                            <TextBlock Text="{Binding InspectorMetadata.Dimensions, StringFormat='Resolution: {0}'}" Classes="supporting"
+                                                       IsVisible="{Binding InspectorMetadata.Dimensions, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Border>
+                        </Grid>
                     </Grid>
-                </Grid>
 
-                    <!-- Duplicates Explorer View (Visible on Duplicates Tab) -->
-                    <Grid Grid.Row="1" RowDefinitions="Auto,Auto,*" IsVisible="{Binding IsDuplicatesTabActive}">
-                        <!-- Duplicates Summary Header Strip -->
-                        <Border Grid.Row="0" Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="14,10" Margin="0,0,0,10"
-                                IsVisible="{Binding HasDuplicateScanResult}">
-                            <Grid ColumnDefinitions="*,*,*,*">
-                                <StackPanel Grid.Column="0" Spacing="2">
-                                    <TextBlock Text="DUPLICATE GROUPS" FontSize="10" Foreground="#94A3B8" FontWeight="Bold"/>
-                                    <TextBlock Text="{Binding FilteredDuplicateGroups.Count}" FontSize="15" FontWeight="Bold" Foreground="#F8FAFC"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Spacing="2">
-                                    <TextBlock Text="DUPLICATE COPIES" FontSize="10" Foreground="#94A3B8" FontWeight="Bold"/>
-                                    <TextBlock Text="{Binding DuplicateFilesCount}" FontSize="15" FontWeight="Bold" Foreground="#F59E0B"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="2" Spacing="2">
-                                    <TextBlock Text="POTENTIAL SPACE SAVED" FontSize="10" Foreground="#94A3B8" FontWeight="Bold"/>
-                                    <TextBlock Text="{Binding ReclaimableSpaceFormatted}" FontSize="15" FontWeight="Bold" Foreground="#10B981"/>
-                                </StackPanel>
-                                <StackPanel Grid.Column="3" Spacing="2">
-                                    <TextBlock Text="MULTI-DRIVE REDUNDANT" FontSize="10" Foreground="#94A3B8" FontWeight="Bold"/>
-                                    <TextBlock Text="{Binding CrossDestinationRedundantCount}" FontSize="15" FontWeight="Bold" Foreground="#38BDF8"/>
-                                </StackPanel>
-                            </Grid>
-                        </Border>
+                    <!-- Duplicates Tab -->
+                    <Grid x:Name="DuplicatesView" Grid.Row="1" RowDefinitions="Auto,Auto,*"
+                          TextElement.FontFamily="{StaticResource FontText}"
+                          IsVisible="{Binding IsDuplicatesTabActive}">
+                        <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="8" Margin="0,0,0,12" IsVisible="{Binding HasDuplicateScanResult}">
+                            <HeaderedContentControl Classes="total compact" Header="Duplicate groups" Content="{Binding FilteredDuplicateGroups.Count}"/>
+                            <HeaderedContentControl Grid.Column="1" Classes="total compact" Header="Duplicate copies" Content="{Binding DuplicateFilesCount}"/>
+                            <HeaderedContentControl Grid.Column="2" Classes="total compact" Header="Reclaimable" Content="{Binding ReclaimableSpaceFormatted}"/>
+                            <HeaderedContentControl Grid.Column="3" Classes="total compact" Header="Multi-drive files" Content="{Binding CrossDestinationRedundantCount}"/>
+                        </Grid>
 
-                        <!-- Filter Pills -->
-                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="0,0,0,10"
+                        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="4" Margin="0,0,0,12"
                                     IsVisible="{Binding CanFilterDuplicateGroups}">
-                            <Button Content="All Groups" Command="{Binding SetDuplicateFilterModeCommand}" CommandParameter="All"
-                                    Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#334155" Padding="10,5" FontSize="11"/>
-                            <Button Content="Same-Drive Waste Only" Command="{Binding SetDuplicateFilterModeCommand}" CommandParameter="DuplicatesOnly"
-                                    Background="#1E293B" Foreground="#FBBF24" BorderBrush="#334155" Padding="10,5" FontSize="11"/>
-                            <Button Content="Multi-Drive Redundancy Only" Command="{Binding SetDuplicateFilterModeCommand}" CommandParameter="RedundancyOnly"
-                                    Background="#1E293B" Foreground="#38BDF8" BorderBrush="#334155" Padding="10,5" FontSize="11"/>
+                            <RadioButton IsChecked="{Binding DuplicateFilterMode, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=All}"
+                                         Content="All groups" GroupName="DuplicateFilters" Classes="tab"/>
+                            <RadioButton IsChecked="{Binding DuplicateFilterMode, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=DuplicatesOnly}"
+                                         Content="Same-drive waste only" GroupName="DuplicateFilters" Classes="tab"/>
+                            <RadioButton IsChecked="{Binding DuplicateFilterMode, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=RedundancyOnly}"
+                                         Content="Multi-drive redundancy only" GroupName="DuplicateFilters" Classes="tab"/>
                         </StackPanel>
 
                         <!-- Shown whenever the group list is not: says whether a scan ran and what it found -->
-                        <Border Grid.Row="2" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="8" Padding="24"
-                                IsVisible="{Binding !HasVisibleDuplicateGroups}" HorizontalAlignment="Stretch" VerticalAlignment="Top">
+                        <Border Grid.Row="2" Classes="panel" Padding="24"
+                                IsVisible="{Binding !HasVisibleDuplicateGroups}" VerticalAlignment="Top">
                             <StackPanel Spacing="8" HorizontalAlignment="Center">
                                 <Grid ColumnDefinitions="Auto,*" HorizontalAlignment="Center">
-                                    <TextBlock Grid.Column="0" Text="✓" FontSize="16" FontWeight="Bold" Foreground="#10B981" Margin="0,0,8,0"
+                                    <TextBlock Grid.Column="0" Text="✓" Classes="heading" Margin="0,0,8,0"
                                                IsVisible="{Binding IsDuplicateAllClear}" AutomationProperties.AccessibilityView="Raw"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding DuplicateMessage}" FontSize="16" FontWeight="Bold" Foreground="#F8FAFC"
+                                    <TextBlock Grid.Column="1" Text="{Binding DuplicateMessage}" Classes="heading"
                                                TextWrapping="Wrap" TextAlignment="Center"/>
                                 </Grid>
-                                <TextBlock Text="{Binding DuplicateMessageDetail}" FontSize="12" Foreground="#94A3B8"
+                                <TextBlock Text="{Binding DuplicateMessageDetail}" Classes="supporting"
                                            TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
-                                <Button Content="Scan for duplicates" Command="{Binding ScanDuplicatesCommand}"
-                                        IsVisible="{Binding IsDuplicateScanNeeded}" HorizontalAlignment="Center" Margin="0,8,0,0"
-                                        Background="#0F766E" Foreground="#F8FAFC" Padding="14,8" FontSize="12"/>
-                                <Button Content="Clear filter" Command="{Binding ClearDuplicateFiltersCommand}"
-                                        IsVisible="{Binding AreDuplicateGroupsHiddenByFilter}" HorizontalAlignment="Center" Margin="0,8,0,0"
-                                        Background="#334155" Foreground="#F8FAFC" Padding="14,8" FontSize="12"/>
+                                <Button Content="Scan for duplicates" Command="{Binding ScanDuplicatesCommand}" Classes="secondary"
+                                        IsVisible="{Binding IsDuplicateScanNeeded}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                                <Button Content="Clear filter" Command="{Binding ClearDuplicateFiltersCommand}" Classes="secondary"
+                                        IsVisible="{Binding AreDuplicateGroupsHiddenByFilter}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
                             </StackPanel>
                         </Border>
 
@@ -916,7 +848,7 @@
                             </ListBox.ItemsPanel>
                             <ListBox.Styles>
                                 <Style Selector="ListBoxItem">
-                                    <Setter Property="Padding" Value="0,0,0,10"/>
+                                    <Setter Property="Padding" Value="0,0,0,8"/>
                                     <Setter Property="Background" Value="Transparent"/>
                                 </Style>
                                 <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
@@ -928,49 +860,43 @@
                             </ListBox.Styles>
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:DuplicateGroupViewModel">
-                                    <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="14">
-                                        <StackPanel Spacing="10">
-                                            <!-- Group Header Bar -->
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding FileName}" FontSize="14" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="{Binding FileSizeFormatted}" FontSize="12" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                                                    <Border Background="{Binding RedundancyBadgeBackground}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding RedundancyBadgeText}" FontSize="10" FontWeight="Bold" Foreground="{Binding RedundancyBadgeForeground}"/>
+                                    <Border Classes="panel" Padding="12,10,12,4">
+                                        <StackPanel Spacing="8">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding FileName}" Classes="heading" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding FileSizeFormatted}" Classes="supporting" VerticalAlignment="Center"/>
+                                                    <Border Classes="badge" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding RedundancyText}" Classes="supporting"/>
                                                     </Border>
                                                 </StackPanel>
-
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                    <TextBlock Text="Reclaimable Space:" FontSize="11" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                                                    <TextBlock Text="{Binding ReclaimableBytesFormatted}" FontSize="13" FontWeight="Bold" Foreground="#F59E0B" VerticalAlignment="Center"/>
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="Reclaimable" Classes="caption" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding ReclaimableBytesFormatted}" Classes="figures" FontWeight="SemiBold" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextPrimary}"/>
                                                 </StackPanel>
                                             </Grid>
 
-                                            <!-- Nested Duplicate Locations -->
                                             <ItemsControl ItemsSource="{Binding Files}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:DuplicateFileItemViewModel">
-                                                        <Border Background="#111827" CornerRadius="6" Padding="10,6" Margin="0,0,0,6" BorderBrush="#1F2937" BorderThickness="1">
+                                                        <Border Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,6">
                                                             <Border.ContextMenu>
-                                                                <ContextMenu Background="#1E293B" BorderBrush="#334155">
+                                                                <ContextMenu>
                                                                     <MenuItem Header="📁 Reveal in File Manager" Command="{Binding RevealInFolderCommand}"/>
                                                                     <MenuItem Header="↗ Open in Default App" Command="{Binding OpenFileCommand}"/>
-                                                                    <Separator Background="#334155"/>
+                                                                    <Separator/>
                                                                     <MenuItem Header="📋 Copy Full Path" Command="{Binding CopyFullPathCommand}"/>
                                                                     <MenuItem Header="📋 Copy Relative Path" Command="{Binding CopyRelativePathCommand}"/>
                                                                 </ContextMenu>
                                                             </Border.ContextMenu>
-                                                            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
-                                                                <Border Grid.Column="0" Background="{Binding StatusBadgeBackground}" CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
-                                                                    <TextBlock Text="{Binding StatusBadgeText}" FontSize="10" FontWeight="Bold" Foreground="{Binding StatusBadgeForeground}"/>
-                                                                </Border>
-                                                                <Border Grid.Column="1" Background="#1E293B" CornerRadius="4" Padding="6,2" Margin="0,0,8,0" VerticalAlignment="Center">
-                                                                    <TextBlock Text="{Binding DestinationName}" FontSize="11" FontWeight="SemiBold" Foreground="#38BDF8"/>
-                                                                </Border>
-                                                                <TextBlock Grid.Column="2" Text="{Binding FullPath}" FontSize="11" Foreground="#E2E8F0"
+                                                            <Grid ColumnDefinitions="90,Auto,*,Auto" ColumnSpacing="8">
+                                                                <TextBlock Grid.Column="0" Text="{Binding RoleText}" Classes="supporting" VerticalAlignment="Center"/>
+                                                                <TextBlock Grid.Column="1" Text="{Binding DestinationName}" Classes="supporting" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                                <TextBlock Grid.Column="2" Text="{Binding FullPath}" Classes="data"
                                                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FullPath}"/>
                                                                 <Button Grid.Column="3" Content="Reveal in Folder" Command="{Binding RevealInFolderCommand}"
-                                                                        Background="#334155" Foreground="#F8FAFC" FontSize="10" Padding="8,4" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                                                        Classes="secondary compact" VerticalAlignment="Center"/>
                                                             </Grid>
                                                         </Border>
                                                     </DataTemplate>

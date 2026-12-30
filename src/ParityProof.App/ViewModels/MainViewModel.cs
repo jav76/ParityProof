@@ -525,12 +525,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
-    public void SetDuplicateFilterMode(string mode)
-    {
-        DuplicateFilterMode = mode;
-    }
-
-    [RelayCommand]
     private void ClearDuplicateFilters()
     {
         SearchText = string.Empty;

@@ -111,7 +111,7 @@ public sealed class MainViewModelDuplicateStateTests
             }
             else
             {
-                vm.SetDuplicateFilterModeCommand.Execute("RedundancyOnly");
+                vm.DuplicateFilterMode = "RedundancyOnly";
             }
 
             Assert.Equal(DuplicateState.HiddenByFilter, vm.DuplicateState);
