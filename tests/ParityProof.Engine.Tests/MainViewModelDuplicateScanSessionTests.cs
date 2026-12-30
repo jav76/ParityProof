@@ -39,7 +39,6 @@ public sealed class MainViewModelDuplicateScanSessionTests
 
             Assert.True(vm.IsOperationActive);
             Assert.Equal("DUPLICATE STORAGE AUDIT", vm.OperationTitle);
-            Assert.Equal("#F59E0B", vm.OperationAccentColor);
             Assert.Equal(RUNNING_HEADLINE, vm.OperationHeadline);
             Assert.Equal("Scanning destination directories for duplicate media...", vm.OperationStatusText);
             Assert.Equal("Scanning Destination Directories...", vm.CurrentProgressPhase);
@@ -524,14 +523,12 @@ public sealed class MainViewModelDuplicateScanSessionTests
         else
         {
             Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
-            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
         }
     }
 
     private static void AssertSafeVerdictIsShown(MainViewModel vm)
     {
-        Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
-        Assert.Equal(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
+        VerdictTestHarness.AssertSafeIsShown(vm);
         Assert.True(vm.HasResults);
         Assert.NotNull(vm.LastVerificationSummary);
     }

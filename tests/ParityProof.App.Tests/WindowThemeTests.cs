@@ -41,7 +41,9 @@ public sealed class WindowThemeTests : MainWindowTest
     [InlineData(null)]
     [InlineData(OverallSafetyStatus.SafeToFormat)]
     [InlineData(OverallSafetyStatus.PartiallyBackedUp)]
+    [InlineData(OverallSafetyStatus.NotFullyChecked)]
     [InlineData(OverallSafetyStatus.UnsafeToFormat)]
+    [InlineData(OverallSafetyStatus.NoMediaFound)]
     public async Task VerdictNoticeAndTotals_AreReadable(OverallSafetyStatus? status)
     {
         MainWindowHarness app = Open(1280, 800, backupCount: 2);

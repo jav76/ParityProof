@@ -32,14 +32,13 @@ public sealed class MainViewModelNoticeTests
             vm.AddDestination(harness.BackupDir);
             await vm.VerifyCommand.ExecuteAsync(null);
             SafetyVerdict verdict = vm.Verdict;
-            string color = vm.BannerColor;
             Assert.Equal(SafetyVerdictKind.Unsafe, verdict.Kind);
 
             Notify(vm, OTHER_DRIVE, eventType);
 
             Assert.Equal(new Notice(NoticeSeverity.Info, message), vm.Notice);
             Assert.Equal(verdict, vm.Verdict);
-            Assert.Equal(color, vm.BannerColor);
+            Assert.False(vm.IsOperationActive);
         });
     }
 
@@ -186,7 +185,7 @@ public sealed class MainViewModelNoticeTests
     // the verification believes it checked.
     [Theory]
     [InlineData(nameof(MainViewModel.Verdict))]
-    [InlineData(nameof(MainViewModel.BannerColor))]
+    [InlineData(nameof(MainViewModel.IsOperationActive))]
     [InlineData(nameof(MainViewModel.HasResults))]
     [InlineData(nameof(MainViewModel.DuplicateState))]
     public void BackupAddedWhileAVerificationStarts_IsNotReportedAsChecked(string announcedProperty)
@@ -347,43 +346,44 @@ public sealed class MainViewModelNoticeTests
         });
     }
 
-    // While anything runs, the banner belongs to the operation, whatever the last verdict was.
+    // The window hides the verdict exactly while an operation is active, so it must stay active for the whole run.
+    // BannerTests checks the window itself.
     [Theory]
     [InlineData("verify")]
     [InlineData("duplicate-audit")]
-    public void SafeColor_IsNotShownWhileAnOperationRuns(string operation)
+    public void SafeVerdict_IsNotShownWhileAnOperationRuns(string operation)
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
-            List<string> colorsWhileRunning = new();
-            vm.PropertyChanged += (_, _) =>
+            List<bool> activeChanges = new();
+            vm.PropertyChanged += (_, e) =>
             {
-                if (vm.IsOperationActive)
+                if (e.PropertyName == nameof(MainViewModel.IsOperationActive))
                 {
-                    colorsWhileRunning.Add(vm.BannerColor);
+                    activeChanges.Add(vm.IsOperationActive);
                 }
             };
 
             await (operation == "verify" ? vm.VerifyCommand : vm.ScanDuplicatesCommand).ExecuteAsync(null);
 
-            Assert.NotEmpty(colorsWhileRunning);
-            Assert.DoesNotContain(VerdictTestHarness.COLOR_SAFE, colorsWhileRunning);
-            Assert.Equal(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
+            Assert.Equal([true, false], activeChanges);
+            VerdictTestHarness.AssertSafeIsShown(vm);
         });
     }
 
     [Fact]
-    public void VerdictAndBannerColor_AreAnnouncedWhenTheyChange()
+    public void VerdictAndOperationState_AreAnnouncedWhenTheyChange()
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             SafetyVerdictKind announcedKind = vm.Verdict.Kind;
-            string announcedColor = vm.BannerColor;
+            bool isActiveAnnounced = vm.IsOperationActive;
+            bool isCancellingAnnounced = vm.IsCancelling;
             vm.PropertyChanged += (_, e) =>
             {
                 switch (e.PropertyName)
@@ -391,45 +391,57 @@ public sealed class MainViewModelNoticeTests
                     case nameof(MainViewModel.Verdict):
                         announcedKind = vm.Verdict.Kind;
                         break;
-                    case nameof(MainViewModel.BannerColor):
-                        announcedColor = vm.BannerColor;
+                    case nameof(MainViewModel.IsOperationActive):
+                        isActiveAnnounced = vm.IsOperationActive;
+                        break;
+                    case nameof(MainViewModel.IsCancelling):
+                        isCancellingAnnounced = vm.IsCancelling;
                         break;
                 }
             };
 
             await harness.VerifySafeCardAsync();
             Assert.Equal(SafetyVerdictKind.Safe, announcedKind);
-            Assert.Equal(VerdictTestHarness.COLOR_SAFE, announcedColor);
+            Assert.False(isActiveAnnounced);
 
             vm.SelectedPreset = vm.FilterPresets[1];
             Assert.Equal(SafetyVerdictKind.InputsChanged, announcedKind);
-            Assert.Equal(vm.BannerColor, announcedColor);
-            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, announcedColor);
+            Assert.False(isActiveAnnounced);
 
             harness.Engine.Gate.Close();
             Task run = vm.VerifyCommand.ExecuteAsync(null);
-            Assert.Equal(vm.BannerColor, announcedColor);
+            Assert.True(isActiveAnnounced);
+            Assert.False(isCancellingAnnounced);
             vm.ConfirmCancelCommand.Execute(null);
-            Assert.Equal(VerdictTestHarness.COLOR_CANCELLING, announcedColor);
+            Assert.True(isActiveAnnounced);
+            Assert.True(isCancellingAnnounced);
             await run.WaitAsync(_timeout);
-            Assert.Equal(vm.BannerColor, announcedColor);
+            Assert.False(isActiveAnnounced);
+            Assert.False(isCancellingAnnounced);
+            Assert.Equal(SafetyVerdictKind.NotChecked, announcedKind);
         });
     }
 
     [Fact]
-    public void PausedOperation_IsAnnouncedInTheAttentionColor()
+    public void PausedOperation_IsAnnounced()
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
-            string? announcedColor = null;
+            bool isPausedAnnounced = false;
+            string? announcedHeadline = null;
             vm.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(MainViewModel.BannerColor))
+                switch (e.PropertyName)
                 {
-                    announcedColor = vm.BannerColor;
+                    case nameof(MainViewModel.IsPaused):
+                        isPausedAnnounced = vm.IsPaused;
+                        break;
+                    case nameof(MainViewModel.OperationHeadline):
+                        announcedHeadline = vm.OperationHeadline;
+                        break;
                 }
             };
 
@@ -439,7 +451,8 @@ public sealed class MainViewModelNoticeTests
                 () => Task.CompletedTask,
                 () => vm.VerifyCommand.ExecuteAsync(null));
 
-            Assert.Equal(VerdictTestHarness.COLOR_ATTENTION, announcedColor);
+            Assert.True(isPausedAnnounced);
+            Assert.Equal("Verification paused", announcedHeadline);
             vm.ConfirmCancelCommand.Execute(null);
             await run.WaitAsync(_timeout);
         });
