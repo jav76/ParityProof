@@ -1341,6 +1341,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private void ApplyRunningUiState(string statusMessage)
     {
+        // A property changed handler can pause or cancel while the start of a step is still being shown.
         if (IsPausing || IsPaused || IsCancelling)
         {
             return;
@@ -1624,6 +1625,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         HasCurrentFileProgress = false;
         ThroughputText = _operationTexts.StartThroughput;
         EtaText = EtaSmoother.DEFAULT_ETA_TEXT;
+        DurationFormatted = "0.0s";
         FilesCounterText = _operationTexts.StartFilesCounter;
         CurrentProgressPhase = _operationTexts.StartPhase;
         CurrentFileDetailText = _operationTexts.StartFileDetail;
@@ -1829,8 +1831,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    // A current verdict wins over the outcome, except after a copy: some files may have arrived, so the verdict
-    // from before it is out of date.
+    // A current verdict wins over the outcome, except after a copy that stopped: some files may have arrived, so the
+    // verdict from before it can be too pessimistic. It is kept for repeating the copy, and a duplicate scan shows
+    // it again.
     private void ShowSafetyBanner(string outcomeText, string outcomeColor)
     {
         if (_lastSummary is not null && _operationTexts.Kind != OperationKind.BackupCopy)
@@ -2018,12 +2021,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             dest.RefreshCapacity();
             dest.CheckRequiredSpace(requiredBytes);
-        }
-
-        BackupDestinationViewModel? overflowDest = activeDestinations.FirstOrDefault(d => d.HasCapacityWarning);
-        if (overflowDest is not null)
-        {
-            StatusMessage = $"Warning: '{overflowDest.Name}' has low space ({overflowDest.CapacityWarningText}).";
         }
 
         _logger.Information(

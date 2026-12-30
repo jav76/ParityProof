@@ -311,6 +311,11 @@ internal sealed class GatedMediaCopier : IMediaCopier
     /// </summary>
     public string? UnwritableDestination { get; set; }
 
+    /// <summary>
+    /// Replaces the failures in the result. The files are still copied.
+    /// </summary>
+    public Func<IReadOnlyList<MediaFile>, IReadOnlyList<CopyFailure>>? ScriptedFailures { get; set; }
+
     public Task<CopyBatchResult> CopyMissingFilesAsync(
         IReadOnlyList<MediaFile> missingFiles,
         string destinationRootPath,
@@ -338,6 +343,16 @@ internal sealed class GatedMediaCopier : IMediaCopier
 
         _finishing.TrySetResult();
         await FinishGate.PassAsync(CancellationToken.None).ConfigureAwait(false);
+
+        if (ScriptedFailures is not null)
+        {
+            IReadOnlyList<CopyFailure> failures = ScriptedFailures(missingFiles);
+            return result with
+            {
+                Failures = failures,
+                FailedFileCount = failures.Select(failure => failure.RelativePath).Distinct().Count()
+            };
+        }
 
         if (UnwritableDestination is null)
         {

@@ -36,14 +36,6 @@ public sealed class EtaSmoother
 
     public double SmoothedSeconds => _smoothedSeconds;
 
-    public void Reset()
-    {
-        _smoothedSeconds = -1.0;
-        _lastUiUpdateTimestampMs = -1;
-        CurrentEstimate = TimeSpan.Zero;
-        _stopwatch.Restart();
-    }
-
     public string RegisterSample(TimeSpan rawEstimate)
     {
         long now = _timestampProviderMs();

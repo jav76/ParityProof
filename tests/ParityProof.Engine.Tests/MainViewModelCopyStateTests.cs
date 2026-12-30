@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -121,11 +122,14 @@ public sealed class MainViewModelCopyStateTests
             harness.Copier.FinishGate.Close();
             Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
             await harness.Copier.Finishing.WaitAsync(_timeout);
+            await WaitUntilAsync(() => vm.DurationFormatted != "0.0s");
             vm.RequestPauseResumeCommand.Execute(null);
             harness.Copier.FinishGate.Open();
             await WaitUntilAsync(() => vm.IsPaused || copy.IsCompleted);
 
             Assert.True(vm.IsPaused);
+            Assert.Equal("VERIFICATION PAUSED", vm.SafetyBadgeText);
+            Assert.Equal("0.0s", vm.DurationFormatted);
             Assert.False(copy.IsCompleted);
 
             vm.RequestPauseResumeCommand.Execute(null);
@@ -249,6 +253,79 @@ public sealed class MainViewModelCopyStateTests
             Assert.Equal(expectedBadge, vm.SafetyBadgeText);
             Assert.StartsWith("Copy incomplete: 3 of 3 files not copied to 'ssd'. ", vm.StatusMessage);
             harness.AssertVerdictCleared();
+        });
+    }
+
+    [Fact]
+    public void CopyThatFailsForTwoBackups_NamesBothWithTheirOwnCounts()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = harness.ViewModel;
+            string secondBackup = harness.CreateDirectory("usb-stick");
+            vm.AddDestination(secondBackup);
+            await VerifyCardWithMissingPhotosAsync(harness);
+
+            harness.Copier.ScriptedFailures = files =>
+            [
+                new CopyFailure(files[0].RelativePath, files[0].FullPath, harness.BackupDir, "Read error"),
+                .. files.Select(file => new CopyFailure(file.RelativePath, file.FullPath, secondBackup, "Read-only drive"))
+            ];
+            await vm.CopyMissingCommand.ExecuteAsync(null);
+
+            Assert.StartsWith("Copy incomplete: ", vm.StatusMessage);
+            Assert.Contains("1 of 3 files not copied to 'ssd'", vm.StatusMessage);
+            Assert.Contains("3 of 3 files not copied to 'usb-stick'", vm.StatusMessage);
+        });
+    }
+
+    [Fact]
+    public void Copy_SkipsDisabledBackupsAndProtectedFiles()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = harness.ViewModel;
+            string disabledBackup = harness.CreateDirectory("usb-stick");
+            vm.AddDestination(disabledBackup);
+            vm.Destinations[0].IsEnabled = false;
+            harness.WriteBackedUpPhoto("IMG_0009.JPG");
+            await VerifyCardWithMissingPhotosAsync(harness);
+
+            harness.Copier.Gate.Close();
+            Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
+            Assert.Equal("0 / 3", vm.FilesCounterText);
+            harness.Copier.Gate.Open();
+            await copy.WaitAsync(_timeout);
+
+            Assert.Empty(Directory.GetFileSystemEntries(disabledBackup));
+            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+        });
+    }
+
+    [Fact]
+    public void ConfirmingAgainWhileCancelling_ClosesTheQuestion()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = await VerifyCardWithMissingPhotosAsync();
+            MainViewModel vm = harness.ViewModel;
+            harness.Copier.FinishGate.Close();
+            Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
+            await harness.Copier.Finishing.WaitAsync(_timeout);
+            vm.ConfirmCancelCommand.Execute(null);
+
+            vm.RequestCancelCommand.Execute(null);
+            Assert.True(vm.ShowCancelConfirmation);
+            vm.ConfirmCancelCommand.Execute(null);
+
+            Assert.False(vm.ShowCancelConfirmation);
+            Assert.True(vm.IsCancelling);
+
+            harness.Copier.FinishGate.Open();
+            await copy.WaitAsync(_timeout);
+            Assert.Equal("BACKUP COPY CANCELLED", vm.SafetyBadgeText);
         });
     }
 
