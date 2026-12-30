@@ -91,6 +91,7 @@ public sealed class ContentAddressedMatcher
             if (!updated.HeadHash.HasValue || !updated.TailHash.HasValue)
             {
                 (ulong head, ulong tail) = ChunkReader.ComputeHeadTailHash(file.FullPath);
+                ScannedFile.ThrowIfSizeChanged(file);
                 updated = updated with { HeadHash = head, TailHash = tail };
                 onBytesRead?.Invoke(ChunkReader.DEFAULT_CHUNK_SIZE * 2);
 
@@ -117,6 +118,7 @@ public sealed class ContentAddressedMatcher
                     file.FullPath,
                     onBytesRead: onBytesRead,
                     cancellationToken: cancellationToken);
+                ScannedFile.ThrowIfSizeChanged(file);
 
                 updated = updated with { DeepHash = deepHash };
 
@@ -143,6 +145,7 @@ public sealed class ContentAddressedMatcher
                     file.FullPath,
                     onBytesRead: onBytesRead,
                     cancellationToken: cancellationToken).ConfigureAwait(false);
+                ScannedFile.ThrowIfSizeChanged(file);
 
                 updated = updated with
                 {
@@ -257,9 +260,9 @@ public sealed class ContentAddressedMatcher
         ChannelWriter<MediaFile>? persistenceWriter = null,
         Action<long>? onSourceBytesRead = null,
         Action<long>? onDestBytesRead = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        ConcurrentDictionary<string, ExceptionDispatchInfo>? unreadableFiles = null)
     {
-        ExceptionDispatchInfo? readError = null;
         if (mode == VerificationMode.SuperFast)
         {
             throw new ArgumentException(
@@ -268,6 +271,7 @@ public sealed class ContentAddressedMatcher
         }
 
         inMemoryCache ??= new ConcurrentDictionary<string, MediaFile>(StringComparer.Ordinal);
+        ExceptionDispatchInfo? readError = null;
 
         if (!destinationIndexByLength.TryGetValue(sourceFile.FileLength, out List<MediaFile>? candidates) ||
             candidates.Count == 0)
@@ -297,7 +301,8 @@ public sealed class ContentAddressedMatcher
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (await TryHashCandidateAsync(candidate, VerificationMode.Quick).ConfigureAwait(false) is not { } hydratedCandidate)
+                MediaFile? hydratedCandidate = await TryHashCandidateAsync(candidate, VerificationMode.Quick).ConfigureAwait(false);
+                if (hydratedCandidate is null)
                 {
                     continue;
                 }
@@ -353,7 +358,8 @@ public sealed class ContentAddressedMatcher
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (await TryHashCandidateAsync(candidate, VerificationMode.Deep).ConfigureAwait(false) is not { } hydratedCandidate)
+                MediaFile? hydratedCandidate = await TryHashCandidateAsync(candidate, VerificationMode.Deep).ConfigureAwait(false);
+                if (hydratedCandidate is null)
                 {
                     continue;
                 }
@@ -439,6 +445,8 @@ public sealed class ContentAddressedMatcher
                             DestinationFullHash: candHash.FullHash);
                     }
 
+                    ScannedFile.ThrowIfSizeChanged(candidate);
+
                     hydratedCandidate = candidate with
                     {
                         FullHash = candHash.FullHash,
@@ -499,7 +507,8 @@ public sealed class ContentAddressedMatcher
                 foreach (MediaFile candidate in orderedCandidates)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (await TryHashCandidateAsync(candidate, VerificationMode.Quick).ConfigureAwait(false) is not { } quickCand)
+                    MediaFile? quickCand = await TryHashCandidateAsync(candidate, VerificationMode.Quick).ConfigureAwait(false);
+                    if (quickCand is null)
                     {
                         continue;
                     }
@@ -524,7 +533,8 @@ public sealed class ContentAddressedMatcher
                     foreach (MediaFile qualifiedCand in qualifiedCandidates)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
-                        if (await TryHashCandidateAsync(qualifiedCand, VerificationMode.Full).ConfigureAwait(false) is not { } hydratedCand)
+                        MediaFile? hydratedCand = await TryHashCandidateAsync(qualifiedCand, VerificationMode.Full).ConfigureAwait(false);
+                        if (hydratedCand is null)
                         {
                             continue;
                         }
@@ -575,8 +585,16 @@ public sealed class ContentAddressedMatcher
             Status: MediaStatus.Missing);
 
         // A backup file that cannot be read may be the match, so it is an error unless another file matches.
+        // It is tried only once: with an unplugged backup, every photo would otherwise try every file on it again.
         async Task<MediaFile?> TryHashCandidateAsync(MediaFile candidate, VerificationMode hashMode)
         {
+            if (unreadableFiles is not null &&
+                unreadableFiles.TryGetValue(candidate.FullPath, out ExceptionDispatchInfo? earlierError))
+            {
+                readError ??= earlierError;
+                return null;
+            }
+
             try
             {
                 return await EnsureHashesAsync(
@@ -587,9 +605,11 @@ public sealed class ContentAddressedMatcher
                     onDestBytesRead,
                     cancellationToken).ConfigureAwait(false);
             }
-            catch (IOException ex)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                readError ??= ExceptionDispatchInfo.Capture(ex);
+                ExceptionDispatchInfo error = ExceptionDispatchInfo.Capture(ex);
+                unreadableFiles?.TryAdd(candidate.FullPath, error);
+                readError ??= error;
                 return null;
             }
         }

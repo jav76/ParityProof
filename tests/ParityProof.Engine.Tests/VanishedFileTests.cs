@@ -1,10 +1,14 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Runtime.Versioning;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Data.Sqlite;
+using Microsoft.Win32.SafeHandles;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Interfaces;
 using ParityProof.Core.Models;
@@ -45,7 +49,8 @@ public sealed class VanishedFileTests : IDisposable
         WritePhoto(_cardDir, "IMG_0001.JPG");
         WritePhoto(_cardDir, "IMG_0002.JPG");
         WritePhoto(_backupDir, "OTHER.JPG");
-        UnpluggingCache cache = new(CreateCache(), _cardDir, _backupDir);
+        UnpluggedFolders drives = new(_cardDir, _backupDir);
+        ScanEndCache cache = new(CreateCache(), drives.Unplug);
 
         (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync(cache, mode);
 
@@ -54,7 +59,7 @@ public sealed class VanishedFileTests : IDisposable
             "I/O Error: ",
             item.DestinationStatuses["ssd"].FailureReason));
 
-        cache.Reconnect();
+        drives.Reconnect();
         (summary, _) = await VerifyAsync(CreateCache(), mode);
         Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
     }
@@ -66,12 +71,13 @@ public sealed class VanishedFileTests : IDisposable
     public async Task CardUnpluggedDuringTheCheck_IsVerifiedAfterReconnecting(VerificationMode mode)
     {
         File.Copy(WritePhoto(_cardDir, "IMG_0001.JPG"), Path.Combine(_backupDir, "IMG_0001.JPG"));
-        UnpluggingCache cache = new(CreateCache(), _cardDir);
+        UnpluggedFolders card = new(_cardDir);
+        ScanEndCache cache = new(CreateCache(), card.Unplug);
 
         (VerificationSummary summary, _) = await VerifyAsync(cache, mode);
         Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
 
-        cache.Reconnect();
+        card.Reconnect();
         (summary, _) = await VerifyAsync(CreateCache(), mode);
         Assert.Equal(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
     }
@@ -88,7 +94,7 @@ public sealed class VanishedFileTests : IDisposable
         File.Copy(photo, Path.Combine(unplugged, "IMG_0001.JPG"));
 
         (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) =
-            await new MultiDestinationVerifier(new UnpluggingCache(CreateCache(), unplugged)).VerifyAsync(
+            await new MultiDestinationVerifier(new ScanEndCache(CreateCache(), new UnpluggedFolders(unplugged).Unplug)).VerifyAsync(
                 _cardDir,
                 [new BackupDestination("ssd", "SSD", _backupDir), new BackupDestination("hdd", "HDD", unplugged)],
                 mode,
@@ -98,6 +104,105 @@ public sealed class VanishedFileTests : IDisposable
         Assert.NotEqual(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
         Assert.Equal(MediaStatus.Verified, result.DestinationStatuses["ssd"].Status);
         Assert.StartsWith("I/O Error: ", result.DestinationStatuses["hdd"].FailureReason);
+    }
+
+    // The scanned size no longer fits, so what is left must not be compared or stored as if it were the whole photo.
+    [Theory]
+    [InlineData(VerificationMode.Quick, 0)]
+    [InlineData(VerificationMode.Deep, 0)]
+    [InlineData(VerificationMode.Full, 0)]
+    [InlineData(VerificationMode.Quick, PHOTO_SIZE_BYTES / 2)]
+    [InlineData(VerificationMode.Deep, PHOTO_SIZE_BYTES / 2)]
+    [InlineData(VerificationMode.Full, PHOTO_SIZE_BYTES / 2)]
+    public async Task FilesCutOffDuringTheCheck_AreAnError(VerificationMode mode, int remainingBytes)
+    {
+        string photo = WritePhoto(_cardDir, "IMG_0001.JPG");
+        string copy = Path.Combine(_backupDir, "IMG_0001.JPG");
+        File.Copy(photo, copy);
+        ScanEndCache cache = new(CreateCache(), () =>
+        {
+            foreach (string path in new[] { photo, copy })
+            {
+                using FileStream stream = File.OpenWrite(path);
+                stream.SetLength(remainingBytes);
+            }
+        });
+        MediaFile scannedPhoto = Describe(photo) with { LastWriteTimeUtc = File.GetLastWriteTimeUtc(photo) };
+
+        (VerificationSummary summary, _) = await VerifyAsync(cache, mode);
+
+        Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
+        Assert.Empty(await CreateCache().GetBatchAsync([scannedPhoto]));
+    }
+
+    [Fact]
+    public async Task UnreadableBackupFile_IsTriedOnlyOnceDuringACheck()
+    {
+        MediaFile photo = Describe(WritePhoto(_cardDir, "IMG_0001.JPG"));
+        MediaFile backupFile = Describe(Path.Combine(_backupDir, "IMG_0001.JPG"));
+        ConcurrentDictionary<string, ExceptionDispatchInfo> unreadableFiles = new();
+        await Assert.ThrowsAsync<FileNotFoundException>(
+            () => MatchAsync(photo, [backupFile], VerificationMode.Quick, unreadableFiles));
+        File.Copy(photo.FullPath, backupFile.FullPath);
+
+        await Assert.ThrowsAsync<FileNotFoundException>(
+            () => MatchAsync(photo, [backupFile], VerificationMode.Quick, unreadableFiles));
+        FileMatchStatus nextCheck = await MatchAsync(photo, [backupFile], VerificationMode.Quick, new());
+
+        Assert.Equal(MediaStatus.Verified, nextCheck.Status);
+    }
+
+    [FolderPermissionTheory]
+    [InlineData(VerificationMode.Quick)]
+    [InlineData(VerificationMode.Deep)]
+    [InlineData(VerificationMode.Full)]
+    [UnsupportedOSPlatform("windows")]
+    public async Task ProtectedBackupFile_AffectsOnlyItsOwnBackup(VerificationMode mode)
+    {
+        string otherBackup = Directory.CreateDirectory(Path.Combine(_rootDir, "other")).FullName;
+        string photo = WritePhoto(_cardDir, "IMG_0001.JPG");
+        string protectedCopy = Path.Combine(_backupDir, "IMG_0001.JPG");
+        File.Copy(photo, protectedCopy);
+        File.Copy(photo, Path.Combine(otherBackup, "IMG_0001.JPG"));
+        File.SetUnixFileMode(protectedCopy, UnixFileMode.None);
+
+        (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) =
+            await new MultiDestinationVerifier().VerifyAsync(
+                _cardDir,
+                [new BackupDestination("ssd", "SSD", _backupDir), new BackupDestination("hdd", "HDD", otherBackup)],
+                mode,
+                FilterPreset.PhotosOnly,
+                scanDuplicates: true);
+
+        VerificationResultItem result = Assert.Single(results);
+        Assert.NotEqual(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
+        Assert.StartsWith("I/O Error: ", result.DestinationStatuses["ssd"].FailureReason);
+        Assert.Equal(MediaStatus.Verified, result.DestinationStatuses["hdd"].Status);
+
+        File.Copy(photo, Path.Combine(_backupDir, "RENAMED.JPG"));
+        (summary, _) = await VerifyAsync(CreateCache(), mode);
+        Assert.Equal(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
+    }
+
+    // The second pass of a Full check reads only files whose stored hashes of the first pass fit.
+    [Fact]
+    public async Task BackupFileThatVanishesBetweenThePassesOfAFullCheck_IsAnErrorUnlessAnotherFileMatches()
+    {
+        MediaFile photo = Describe(WritePhoto(_cardDir, "IMG_0001.JPG"));
+        (ulong head, ulong tail) = ChunkReader.ComputeHeadTailHash(photo.FullPath);
+        string goodCopy = Path.Combine(_backupDir, "RENAMED.JPG");
+        File.Copy(photo.FullPath, goodCopy);
+        List<MediaFile> goneFiles =
+        [
+            Describe(Path.Combine(_backupDir, "IMG_0001.JPG")) with { HeadHash = head, TailHash = tail },
+            Describe(Path.Combine(_backupDir, "GONE.JPG")) with { HeadHash = head, TailHash = tail },
+        ];
+
+        FileMatchStatus status = await MatchAsync(photo, [.. goneFiles, Describe(goodCopy)], VerificationMode.Full);
+
+        Assert.Equal(MediaStatus.Verified, status.Status);
+        Assert.Equal(goodCopy, status.MatchedFilePath);
+        await Assert.ThrowsAsync<FileNotFoundException>(() => MatchAsync(photo, goneFiles, VerificationMode.Full));
     }
 
     // A file deleted from the backup says nothing about the good copy next to it.
@@ -136,10 +241,12 @@ public sealed class VanishedFileTests : IDisposable
     }
 
     [Theory]
-    [InlineData(VerificationMode.Quick)]
-    [InlineData(VerificationMode.Deep)]
-    [InlineData(VerificationMode.Full)]
-    public async Task DuplicateScan_SkipsVanishedFiles(VerificationMode mode)
+    [InlineData(VerificationMode.Quick, false)]
+    [InlineData(VerificationMode.Deep, false)]
+    [InlineData(VerificationMode.Full, false)]
+    [InlineData(VerificationMode.Deep, true)]
+    [InlineData(VerificationMode.Full, true)]
+    public async Task DuplicateScan_SkipsVanishedFiles(VerificationMode mode, bool hasStoredQuickHashes)
     {
         string photo = WritePhoto(_cardDir, "IMG_0001.JPG");
         string firstCopy = Path.Combine(_backupDir, "IMG_0001.JPG");
@@ -147,8 +254,15 @@ public sealed class VanishedFileTests : IDisposable
         File.Copy(photo, firstCopy);
         File.Copy(photo, secondCopy);
 
+        (ulong head, ulong tail) = ChunkReader.ComputeHeadTailHash(photo);
+        MediaFile DescribeGone(string folder, string name)
+        {
+            MediaFile file = Describe(Path.Combine(folder, name));
+            return hasStoredQuickHashes ? file with { HeadHash = head, TailHash = tail } : file;
+        }
+
         DuplicateAnalysisResult result = await new DuplicateAnalyzer().AnalyzeDuplicatesAsync(
-            [Describe(photo), Describe(Path.Combine(_cardDir, "GONE.JPG"))],
+            [Describe(photo), DescribeGone(_cardDir, "GONE.JPG")],
             [new BackupDestination("ssd", "SSD", _backupDir)],
             new Dictionary<string, IReadOnlyList<MediaFile>>
             {
@@ -156,8 +270,8 @@ public sealed class VanishedFileTests : IDisposable
                 [
                     Describe(firstCopy),
                     Describe(secondCopy),
-                    Describe(Path.Combine(_backupDir, "GONE_1.JPG")),
-                    Describe(Path.Combine(_backupDir, "GONE_2.JPG")),
+                    DescribeGone(_backupDir, "GONE_1.JPG"),
+                    DescribeGone(_backupDir, "GONE_2.JPG"),
                 ],
             },
             mode);
@@ -172,6 +286,16 @@ public sealed class VanishedFileTests : IDisposable
     {
         Assert.Throws<FileNotFoundException>(
             () => ChunkReader.ComputeHeadTailHash(Path.Combine(_cardDir, "GONE.JPG")));
+    }
+
+    [Fact]
+    public void ReadPastTheEndOfAFile_Throws()
+    {
+        using SafeFileHandle handle = File.OpenHandle(WritePhoto(_cardDir, "IMG_0001.JPG"));
+
+        Assert.Throws<EndOfStreamException>(
+            () => ChunkReader.ReadExact(handle, new byte[100], PHOTO_SIZE_BYTES - 99));
+        ChunkReader.ReadExact(handle, new byte[100], PHOTO_SIZE_BYTES - 100);
     }
 
     [LinuxSpecialFileFact(FILE_THAT_ENDS_EARLY)]
@@ -200,12 +324,17 @@ public sealed class VanishedFileTests : IDisposable
             mode,
             FilterPreset.PhotosOnly);
 
-    private Task<FileMatchStatus> MatchAsync(MediaFile photo, List<MediaFile> backupFiles, VerificationMode mode) =>
+    private Task<FileMatchStatus> MatchAsync(
+        MediaFile photo,
+        List<MediaFile> backupFiles,
+        VerificationMode mode,
+        ConcurrentDictionary<string, ExceptionDispatchInfo>? unreadableFiles = null) =>
         new ContentAddressedMatcher().MatchFileAsync(
             photo,
             new BackupDestination("ssd", "SSD", _backupDir),
             new Dictionary<long, List<MediaFile>> { [PHOTO_SIZE_BYTES] = backupFiles },
-            mode);
+            mode,
+            unreadableFiles: unreadableFiles);
 
     private static MediaFile Describe(string path) => new(
         Path.GetFileName(path),
@@ -223,12 +352,17 @@ public sealed class VanishedFileTests : IDisposable
         return path;
     }
 
-    /// <summary>
-    /// Makes folders disappear once the verifier has listed their files and read their stored hashes.
-    /// </summary>
-    private sealed class UnpluggingCache(IIndexCache inner, params string[] folders) : IIndexCache
+    private sealed class UnpluggedFolders(params string[] folders)
     {
         private const string UNPLUGGED_SUFFIX = ".unplugged";
+
+        public void Unplug()
+        {
+            foreach (string folder in folders)
+            {
+                Directory.Move(folder, folder + UNPLUGGED_SUFFIX);
+            }
+        }
 
         public void Reconnect()
         {
@@ -237,17 +371,19 @@ public sealed class VanishedFileTests : IDisposable
                 Directory.Move(folder + UNPLUGGED_SUFFIX, folder);
             }
         }
+    }
 
+    /// <summary>
+    /// Runs an action once the verifier has listed all files and read their stored hashes.
+    /// </summary>
+    private sealed class ScanEndCache(IIndexCache inner, Action onScanEnd) : IIndexCache
+    {
         public async Task<IReadOnlyDictionary<string, MediaFile>> GetBatchAsync(
             IReadOnlyList<MediaFile> files,
             CancellationToken cancellationToken = default)
         {
             IReadOnlyDictionary<string, MediaFile> cached = await inner.GetBatchAsync(files, cancellationToken);
-            foreach (string folder in folders)
-            {
-                Directory.Move(folder, folder + UNPLUGGED_SUFFIX);
-            }
-
+            onScanEnd();
             return cached;
         }
 

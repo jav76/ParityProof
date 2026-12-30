@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
@@ -194,6 +195,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
         Dictionary<string, Dictionary<long, List<MediaFile>>> destinationIndexes = new();
         Dictionary<string, IReadOnlyList<MediaFile>> allDestinationFiles = new();
         ConcurrentDictionary<string, MediaFile> inMemoryCache = new(StringComparer.Ordinal);
+        ConcurrentDictionary<string, ExceptionDispatchInfo> unreadableFiles = new(StringComparer.Ordinal);
 
         // Gather destination scan results
         (BackupDestination Dest, IReadOnlyList<MediaFile> Files)[] destScanResults =
@@ -748,9 +750,10 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                                         persistenceChannel.Writer,
                                         onSourceBytesRead: bytes => driveBytesRead.AddOrUpdate("SRC", bytes, (_, cur) => cur + bytes),
                                         onDestBytesRead: bytes => driveBytesRead.AddOrUpdate(dest.Id, bytes, (_, cur) => cur + bytes),
-                                        cancellationToken: ct).ConfigureAwait(false);
+                                        cancellationToken: ct,
+                                        unreadableFiles: unreadableFiles).ConfigureAwait(false);
                                 }
-                                catch (IOException ex)
+                                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                                 {
                                     AppLogger.Logger.Warning(
                                         ex,

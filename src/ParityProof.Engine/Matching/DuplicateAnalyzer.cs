@@ -243,7 +243,7 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
 
             if (!currentSource.HeadHash.HasValue || !currentSource.TailHash.HasValue)
             {
-                if (TryHashHeadAndTail(currentSource) is not { } hashedSource)
+                if (TryHash(currentSource, VerificationMode.Quick, cancellationToken) is not { } hashedSource)
                 {
                     continue;
                 }
@@ -289,6 +289,7 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
 
                 DestinationFileEntry entry = flatCandidates[index];
                 MediaFile currentFile = entry.File;
+                bool isReadable = true;
                 if (cachedMap is not null && cachedMap.TryGetValue(currentFile.FullPath, out MediaFile? cached))
                 {
                     currentFile = cached;
@@ -296,19 +297,24 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
 
                 if (!currentFile.HeadHash.HasValue || !currentFile.TailHash.HasValue)
                 {
-                    if (TryHashHeadAndTail(currentFile) is not { } hashedFile)
+                    if (TryHash(currentFile, VerificationMode.Quick, ct) is { } hashedFile)
                     {
-                        return;
+                        currentFile = hashedFile;
+                        cacheUpsertBag.Add(currentFile);
                     }
-
-                    currentFile = hashedFile;
-                    cacheUpsertBag.Add(currentFile);
+                    else
+                    {
+                        isReadable = false;
+                    }
                 }
 
-                hydratedArray[index] = new DestinationFileEntry(
-                    currentFile,
-                    entry.DestinationId,
-                    entry.DestinationName);
+                if (isReadable)
+                {
+                    hydratedArray[index] = new DestinationFileEntry(
+                        currentFile,
+                        entry.DestinationId,
+                        entry.DestinationName);
+                }
 
                 long completed = Interlocked.Increment(ref processedCandidatesCount);
                 long completedBytes = Interlocked.Add(ref processedCandidatesBytes, currentFile.FileLength);
@@ -432,8 +438,12 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
             {
                 if (!currentSource.DeepHash.HasValue)
                 {
-                    ulong deepHash = DeepProbeHasher.ComputeDeepHash(currentSource.FullPath, cancellationToken: cancellationToken);
-                    currentSource = currentSource with { DeepHash = deepHash };
+                    if (TryHash(currentSource, VerificationMode.Deep, cancellationToken) is not { } hashedSource)
+                    {
+                        continue;
+                    }
+
+                    currentSource = hashedSource;
                     cacheUpsertBag.Add(currentSource);
                 }
 
@@ -450,10 +460,13 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
                     {
                         currentSource = currentSource with { FullHash = currentSource.HeadHash.Value };
                     }
+                    else if (TryHash(currentSource, VerificationMode.Full, cancellationToken) is { } hashedSource)
+                    {
+                        currentSource = hashedSource;
+                    }
                     else
                     {
-                        ulong fullHash = ComputeFullFileHash(currentSource.FullPath, cancellationToken);
-                        currentSource = currentSource with { FullHash = fullHash };
+                        continue;
                     }
 
                     cacheUpsertBag.Add(currentSource);
@@ -470,7 +483,7 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
         long processedConfirmedBytes = 0;
         Stopwatch stage3Stopwatch = Stopwatch.StartNew();
 
-        DestinationFileEntry[] fullyHashedArray = new DestinationFileEntry[totalConfirmed];
+        DestinationFileEntry?[] fullyHashedArray = new DestinationFileEntry?[totalConfirmed];
 
         await Parallel.ForEachAsync(
             Enumerable.Range(0, totalConfirmed),
@@ -494,38 +507,34 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
 
                 DestinationFileEntry entry = confirmedCandidates[index];
                 MediaFile currentFile = entry.File;
+                bool isReadable = true;
+                bool isHashed = isDeep ? currentFile.DeepHash.HasValue : currentFile.FullHash.HasValue;
 
-                if (isDeep)
+                if (!isHashed)
                 {
-                    if (!currentFile.DeepHash.HasValue)
+                    if (!isDeep && currentFile.FileLength <= ChunkReader.DEFAULT_CHUNK_SIZE && currentFile.HeadHash.HasValue)
                     {
-                        ulong deepHash = DeepProbeHasher.ComputeDeepHash(currentFile.FullPath, cancellationToken: ct);
-                        currentFile = currentFile with { DeepHash = deepHash };
+                        currentFile = currentFile with { FullHash = currentFile.HeadHash.Value };
                         cacheUpsertBag.Add(currentFile);
                     }
-                }
-                else
-                {
-                    if (!currentFile.FullHash.HasValue)
+                    else if (TryHash(currentFile, mode, ct) is { } hashedFile)
                     {
-                        if (currentFile.FileLength <= ChunkReader.DEFAULT_CHUNK_SIZE && currentFile.HeadHash.HasValue)
-                        {
-                            currentFile = currentFile with { FullHash = currentFile.HeadHash.Value };
-                        }
-                        else
-                        {
-                            ulong fullHash = ComputeFullFileHash(currentFile.FullPath, ct);
-                            currentFile = currentFile with { FullHash = fullHash };
-                        }
-
+                        currentFile = hashedFile;
                         cacheUpsertBag.Add(currentFile);
+                    }
+                    else
+                    {
+                        isReadable = false;
                     }
                 }
 
-                fullyHashedArray[index] = new DestinationFileEntry(
-                    currentFile,
-                    entry.DestinationId,
-                    entry.DestinationName);
+                if (isReadable)
+                {
+                    fullyHashedArray[index] = new DestinationFileEntry(
+                        currentFile,
+                        entry.DestinationId,
+                        entry.DestinationName);
+                }
 
                 long completed = Interlocked.Increment(ref processedConfirmedCount);
                 long completedBytes = Interlocked.Add(ref processedConfirmedBytes, currentFile.FileLength);
@@ -555,7 +564,7 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
             await _cache.UpsertBatchAsync(cacheUpsertBag.ToList(), cancellationToken).ConfigureAwait(false);
         }
 
-        List<DestinationFileEntry> fullyHashedCandidates = fullyHashedArray.ToList();
+        List<DestinationFileEntry> fullyHashedCandidates = fullyHashedArray.OfType<DestinationFileEntry>().ToList();
 
         // Sub-group by (FileLength, Hash), only keeping destination files whose hash matches a source file
         Dictionary<(long Length, ulong Hash), List<DestinationFileEntry>> finalBuckets = new();
@@ -712,14 +721,30 @@ public sealed class DuplicateAnalyzer : IDuplicateAnalyzer
     }
 
     // A file that disappeared since the scan is no copy of anything, and no reason to give up on the others.
-    private static MediaFile? TryHashHeadAndTail(MediaFile file)
+    private static MediaFile? TryHash(MediaFile file, VerificationMode mode, CancellationToken cancellationToken)
     {
         try
         {
-            (ulong head, ulong tail) = ChunkReader.ComputeHeadTailHash(file.FullPath);
-            return file with { HeadHash = head, TailHash = tail };
+            MediaFile hashedFile;
+            switch (mode)
+            {
+                case VerificationMode.Quick:
+                    (ulong head, ulong tail) = ChunkReader.ComputeHeadTailHash(file.FullPath);
+                    hashedFile = file with { HeadHash = head, TailHash = tail };
+                    break;
+                case VerificationMode.Deep:
+                    ulong deepHash = DeepProbeHasher.ComputeDeepHash(file.FullPath, cancellationToken: cancellationToken);
+                    hashedFile = file with { DeepHash = deepHash };
+                    break;
+                default:
+                    hashedFile = file with { FullHash = ComputeFullFileHash(file.FullPath, cancellationToken) };
+                    break;
+            }
+
+            ScannedFile.ThrowIfSizeChanged(file);
+            return hashedFile;
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             AppLogger.Logger.Warning(ex, "Left {FilePath} out of the duplicate scan: it could not be read", file.FullPath);
             return null;
