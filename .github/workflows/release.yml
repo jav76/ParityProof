@@ -15,6 +15,12 @@ permissions:
   contents: write
 
 jobs:
+  verify:
+    name: Verify
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
   prepare-release:
     name: Prepare Release Metadata
     runs-on: ubuntu-latest
@@ -51,7 +57,7 @@ jobs:
 
   build-native-aot:
     name: Build Native AOT (${{ matrix.target }})
-    needs: prepare-release
+    needs: [ verify, prepare-release ]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
