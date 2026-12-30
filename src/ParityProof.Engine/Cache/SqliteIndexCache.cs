@@ -18,11 +18,13 @@ public sealed class SqliteIndexCache : IIndexCache
     private readonly SemaphoreSlim _semaphore = new(1, 1);
     private const double TIMESTAMP_TOLERANCE_SECONDS = 2.0;
 
-    // Raise this when hashes stored by earlier versions can no longer be trusted: older caches are then cleared once.
-    // 1: version 0 could store the hash of a file under another path that differs from it only in case.
-    private const int CONTENT_VERSION = 1;
+    // Earlier versions could store the hash of a file under another path that differs from it only in case. They keep
+    // their hashes in the table MediaCache, so one that is opened again after an update cannot add wrong ones here.
+    // Use a new name again if the hashes stored so far can no longer be trusted.
+    private const string TABLE_NAME = "MediaHashes";
 
-    private bool _initialized;
+    private volatile bool _initialized;
+    private bool _isUsable;
 
     public SqliteIndexCache(string? dbPath = null)
     {
@@ -44,11 +46,15 @@ public sealed class SqliteIndexCache : IIndexCache
         _connectionString = builder.ConnectionString;
     }
 
-    private async Task EnsureInitializedAsync(CancellationToken cancellationToken)
+    /// <returns>
+    /// False if the cache cannot be used, for example because its drive is full or write-protected. It then counts as
+    /// empty until the app restarts: hashes are computed again, and a verification does not fail because of it.
+    /// </returns>
+    private async Task<bool> TryInitializeAsync(CancellationToken cancellationToken)
     {
         if (_initialized)
         {
-            return;
+            return _isUsable;
         }
 
         await _semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -56,49 +62,21 @@ public sealed class SqliteIndexCache : IIndexCache
         {
             if (_initialized)
             {
-                return;
+                return _isUsable;
             }
-
-            await using SqliteConnection connection = new(_connectionString);
-            await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
-
-            await using SqliteCommand pragmaCmd = connection.CreateCommand();
-            pragmaCmd.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 30000;";
-            await pragmaCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-
-            await using SqliteCommand tableCmd = connection.CreateCommand();
-            tableCmd.CommandText = @"
-                CREATE TABLE IF NOT EXISTS MediaCache (
-                    FilePath TEXT PRIMARY KEY,
-                    RelativePath TEXT NOT NULL,
-                    FileLength INTEGER NOT NULL,
-                    LastWriteTimeUtc INTEGER NOT NULL,
-                    Category INTEGER NOT NULL,
-                    HeadHash INTEGER,
-                    TailHash INTEGER,
-                    DeepHash INTEGER,
-                    FullHash INTEGER
-                );
-                CREATE INDEX IF NOT EXISTS IX_MediaCache_Length ON MediaCache(FileLength);
-                CREATE INDEX IF NOT EXISTS IX_MediaCache_Lookup ON MediaCache(FilePath, LastWriteTimeUtc, FileLength);";
-            await tableCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
             try
             {
-                await using SqliteCommand alterCmd = connection.CreateCommand();
-                alterCmd.CommandText = @"
-                    ALTER TABLE MediaCache ADD COLUMN DeepHash INTEGER;
-                    CREATE INDEX IF NOT EXISTS IX_MediaCache_Lookup ON MediaCache(FilePath, LastWriteTimeUtc, FileLength);";
-                await alterCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+                await CreateTableAsync(cancellationToken).ConfigureAwait(false);
+                _isUsable = true;
             }
-            catch (SqliteException)
+            catch (SqliteException ex)
             {
-                // Column or index already exists or table was just created with it
+                AppLogger.Logger.Warning(ex, "The hash cache cannot be used. Files are read again until the app restarts");
             }
-
-            await ClearOutdatedContentAsync(connection, cancellationToken).ConfigureAwait(false);
 
             _initialized = true;
+            return _isUsable;
         }
         finally
         {
@@ -106,33 +84,32 @@ public sealed class SqliteIndexCache : IIndexCache
         }
     }
 
-    private static async Task ClearOutdatedContentAsync(
-        SqliteConnection connection,
-        CancellationToken cancellationToken)
+    private async Task CreateTableAsync(CancellationToken cancellationToken)
     {
-        await using SqliteTransaction transaction = connection.BeginTransaction();
-        await using SqliteCommand command = connection.CreateCommand();
-        command.Transaction = transaction;
+        await using SqliteConnection connection = new(_connectionString);
+        await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
-        command.CommandText = "PRAGMA user_version;";
-        long contentVersion = (long)(await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false))!;
-        if (contentVersion >= CONTENT_VERSION)
-        {
-            return;
-        }
+        await using SqliteCommand pragmaCmd = connection.CreateCommand();
+        pragmaCmd.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 30000;";
+        await pragmaCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
 
-        command.CommandText = "DELETE FROM MediaCache;";
-        int clearedCount = await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        command.CommandText = $"PRAGMA user_version = {CONTENT_VERSION};";
-        await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
-        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
-
-        if (clearedCount > 0)
-        {
-            AppLogger.Logger.Information(
-                "Cleared {ClearedCount} cached hashes from an earlier version. They are computed again when needed",
-                clearedCount);
-        }
+        await using SqliteCommand tableCmd = connection.CreateCommand();
+        tableCmd.CommandText = $@"
+            CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
+                FilePath TEXT PRIMARY KEY,
+                RelativePath TEXT NOT NULL,
+                FileLength INTEGER NOT NULL,
+                LastWriteTimeUtc INTEGER NOT NULL,
+                Category INTEGER NOT NULL,
+                HeadHash INTEGER,
+                TailHash INTEGER,
+                DeepHash INTEGER,
+                FullHash INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS IX_{TABLE_NAME}_Length ON {TABLE_NAME}(FileLength);
+            CREATE INDEX IF NOT EXISTS IX_{TABLE_NAME}_Lookup ON {TABLE_NAME}(FilePath, LastWriteTimeUtc, FileLength);
+            DROP TABLE IF EXISTS MediaCache;";
+        await tableCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<MediaFile?> GetAsync(
@@ -141,15 +118,18 @@ public sealed class SqliteIndexCache : IIndexCache
         DateTime lastWriteTimeUtc,
         CancellationToken cancellationToken = default)
     {
-        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+        if (!await TryInitializeAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return null;
+        }
 
         await using SqliteConnection connection = new(_connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = @"
+        command.CommandText = $@"
             SELECT RelativePath, Category, HeadHash, TailHash, DeepHash, FullHash, LastWriteTimeUtc
-            FROM MediaCache
+            FROM {TABLE_NAME}
             WHERE FilePath = @path AND FileLength = @length;";
 
         command.Parameters.AddWithValue("@path", filePath);
@@ -195,7 +175,10 @@ public sealed class SqliteIndexCache : IIndexCache
             return result;
         }
 
-        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+        if (!await TryInitializeAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return result;
+        }
 
         Dictionary<string, MediaFile> inputLookup = new(files.Count, StringComparer.Ordinal);
         foreach (MediaFile file in files)
@@ -226,7 +209,7 @@ public sealed class SqliteIndexCache : IIndexCache
 
             command.CommandText = $@"
                 SELECT FilePath, RelativePath, FileLength, LastWriteTimeUtc, Category, HeadHash, TailHash, DeepHash, FullHash
-                FROM MediaCache
+                FROM {TABLE_NAME}
                 WHERE FilePath IN ({string.Join(",", parameterNames)});";
 
             await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -276,7 +259,10 @@ public sealed class SqliteIndexCache : IIndexCache
             return;
         }
 
-        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+        if (!await TryInitializeAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
 
         const int MAX_RETRIES = 3;
         for (int attempt = 1; attempt <= MAX_RETRIES; attempt++)
@@ -289,8 +275,8 @@ public sealed class SqliteIndexCache : IIndexCache
                 await using SqliteTransaction transaction = connection.BeginTransaction();
                 await using SqliteCommand command = connection.CreateCommand();
                 command.Transaction = transaction;
-                command.CommandText = @"
-                    INSERT INTO MediaCache (
+                command.CommandText = $@"
+                    INSERT INTO {TABLE_NAME} (
                         FilePath, RelativePath, FileLength, LastWriteTimeUtc, Category, HeadHash, TailHash, DeepHash, FullHash
                     ) VALUES (
                         @path, @relPath, @length, @lastWrite, @category, @headHash, @tailHash, @deepHash, @fullHash
@@ -351,16 +337,19 @@ public sealed class SqliteIndexCache : IIndexCache
         long fileLength,
         CancellationToken cancellationToken = default)
     {
-        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+        if (!await TryInitializeAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return Array.Empty<MediaFile>();
+        }
 
         List<MediaFile> list = new();
         await using SqliteConnection connection = new(_connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = @"
+        command.CommandText = $@"
             SELECT FilePath, RelativePath, LastWriteTimeUtc, Category, HeadHash, TailHash, DeepHash, FullHash
-            FROM MediaCache
+            FROM {TABLE_NAME}
             WHERE FileLength = @length;";
         command.Parameters.AddWithValue("@length", fileLength);
 
@@ -393,13 +382,16 @@ public sealed class SqliteIndexCache : IIndexCache
 
     public async Task ClearAsync(CancellationToken cancellationToken = default)
     {
-        await EnsureInitializedAsync(cancellationToken).ConfigureAwait(false);
+        if (!await TryInitializeAsync(cancellationToken).ConfigureAwait(false))
+        {
+            return;
+        }
 
         await using SqliteConnection connection = new(_connectionString);
         await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
 
         await using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM MediaCache;";
+        command.CommandText = $"DELETE FROM {TABLE_NAME};";
         await command.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 

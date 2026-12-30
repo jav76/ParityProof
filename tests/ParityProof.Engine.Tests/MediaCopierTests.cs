@@ -1238,6 +1238,33 @@ public sealed class MediaCopierTests : IDisposable
         Assert.Equal(INJECTED_FLUSH_ERROR, failure.ErrorMessage);
     }
 
+    [LinuxFact]
+    public async Task CopyMissingFilesAsync_NewFolderFlushFailure_IsRetriedAfterAFolderThatDiffersOnlyInCase()
+    {
+        string dstDir = Path.Combine(_testDir, "case_dst");
+        Directory.CreateDirectory(dstDir);
+        MediaFile[] files =
+        [
+            CreateSourceFile("case_src", "Trip/IMG_0001.CR3", CreateRandomPayload(1024)),
+            CreateSourceFile("case_src", "trip/IMG_0002.CR3", CreateRandomPayload(1025)),
+            CreateSourceFile("case_src", "Trip/IMG_0003.CR3", CreateRandomPayload(1026)),
+        ];
+
+        string rootPath = Path.GetFullPath(dstDir);
+        int rootFlushCount = 0;
+        RecordingCommitOperations commitOperations = new()
+        {
+            ShouldFail = step => step.Kind == CommitStepKind.FlushDirectory
+                && step.Path == rootPath
+                && ++rootFlushCount == 1,
+        };
+
+        await new MediaCopier(commitOperations).CopyMissingFilesAsync(files, dstDir);
+
+        // One failed flush for Trip, one for trip, and the repeated one for Trip.
+        Assert.Equal(3, rootFlushCount);
+    }
+
     [Fact]
     public async Task CopyMissingFilesAsync_SetsTimestampsBeforeFlush()
     {

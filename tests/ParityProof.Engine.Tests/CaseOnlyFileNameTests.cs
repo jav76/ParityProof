@@ -43,19 +43,14 @@ public sealed class CaseOnlyFileNameTests : IDisposable
             File.Copy(backedUp, Path.Combine(_backupDir, $"IMG_{i:D4}.JPG"));
         }
 
-        MultiDestinationVerifier verifier = new(CreateCache());
+        (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync(mode);
 
-        // The first check hashes the files in parallel, so a mix-up depends on timing. The second reads the cache.
-        for (int check = 0; check < 2; check++)
-        {
-            (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) =
-                await VerifyAsync(verifier, mode);
-
-            Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
-            Assert.All(results, item => Assert.Equal(
-                item.SourceFile.RelativePath.StartsWith("IMG_", StringComparison.Ordinal),
-                item.IsFullyVerified));
-        }
+        Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
+        Assert.Equal(
+            Enumerable.Range(0, PAIR_COUNT).Select(i => $"IMG_{i:D4}.JPG"),
+            results.Where(item => item.IsFullyVerified)
+                .Select(item => item.SourceFile.RelativePath)
+                .Order(StringComparer.Ordinal));
     }
 
     [LinuxTheory]
@@ -70,19 +65,73 @@ public sealed class CaseOnlyFileNameTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(secondBackup)!);
         File.Copy(WritePhoto(_cardDir, "100CANON", "IMG_0001.JPG"), firstBackup);
         File.Copy(WritePhoto(_cardDir, "101CANON", "IMG_0001.JPG"), secondBackup);
-        MultiDestinationVerifier verifier = new(CreateCache());
 
-        for (int check = 0; check < 2; check++)
+        (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync(mode);
+
+        Assert.Equal(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
+        Assert.Equal(
+            [firstBackup, secondBackup],
+            results.OrderBy(item => item.SourceFile.RelativePath)
+                .Select(item => item.DestinationStatuses["ssd"].MatchedFilePath));
+    }
+
+    [LinuxTheory]
+    [InlineData(VerificationMode.Quick)]
+    [InlineData(VerificationMode.Deep)]
+    [InlineData(VerificationMode.Full)]
+    public async Task DamagedBackup_IsNotReportedAsTheGoodFileNextToIt(VerificationMode mode)
+    {
+        for (int i = 0; i < PAIR_COUNT; i++)
         {
-            (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) =
-                await VerifyAsync(verifier, mode);
-
-            Assert.Equal(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
-            Assert.Equal(
-                [firstBackup, secondBackup],
-                results.OrderBy(item => item.SourceFile.RelativePath)
-                    .Select(item => item.DestinationStatuses["ssd"].MatchedFilePath));
+            // Half of the pairs have the damaged file in upper case, so the order the files are found in is irrelevant.
+            string damagedName = i % 2 == 0 ? $"IMG_{i:D4}.JPG" : $"img_{i:D4}.jpg";
+            string goodName = i % 2 == 0 ? $"img_{i:D4}.jpg" : $"IMG_{i:D4}.JPG";
+            WritePhoto(_cardDir, damagedName);
+            WritePhoto(_backupDir, damagedName);
+            File.Copy(WritePhoto(_cardDir, goodName), Path.Combine(_backupDir, goodName));
         }
+
+        (_, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync(mode);
+
+        Assert.Equal(PAIR_COUNT, results.Count(item => item.DestinationStatuses["ssd"].Status == MediaStatus.Corrupt));
+        Assert.All(results, item => Assert.Equal(
+            Path.Combine(_backupDir, item.SourceFile.RelativePath),
+            item.DestinationStatuses["ssd"].MatchedFilePath));
+    }
+
+    [LinuxTheory]
+    [InlineData("Trip", "trip")]
+    [InlineData("trip", "Trip")]
+    public async Task SuperFast_ReportsThePhotoThatIsMissing(string backedUpFolder, string missingFolder)
+    {
+        string backup = Path.Combine(_backupDir, backedUpFolder, "IMG_0001.JPG");
+        Directory.CreateDirectory(Path.GetDirectoryName(backup)!);
+        File.Copy(WritePhoto(_cardDir, backedUpFolder, "IMG_0001.JPG"), backup);
+        WritePhoto(_cardDir, missingFolder, "IMG_0001.JPG");
+
+        (_, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync(VerificationMode.SuperFast);
+
+        Assert.Equal(
+            Path.Combine(missingFolder, "IMG_0001.JPG"),
+            Assert.Single(results, item => !item.IsFullyVerified).SourceFile.RelativePath);
+    }
+
+    [LinuxTheory]
+    [InlineData(VerificationMode.Quick)]
+    [InlineData(VerificationMode.Deep)]
+    [InlineData(VerificationMode.Full)]
+    public async Task MatchingOneFileWithoutACache_DoesNotCompareItWithItself(VerificationMode mode)
+    {
+        MediaFile photo = DescribePhoto(WritePhoto(_rootDir, "A", "IMG_0001.JPG"));
+        MediaFile otherPhoto = DescribePhoto(WritePhoto(_rootDir, "a", "IMG_0001.JPG"));
+
+        FileMatchStatus status = await new ContentAddressedMatcher().MatchFileAsync(
+            photo,
+            new BackupDestination("ssd", "SSD", _rootDir),
+            new Dictionary<long, List<MediaFile>> { [PHOTO_SIZE_BYTES] = [otherPhoto] },
+            mode);
+
+        Assert.NotEqual(MediaStatus.Verified, status.Status);
     }
 
     // Taking one file for the other would compare it with itself and call it a copy.
@@ -122,9 +171,8 @@ public sealed class CaseOnlyFileNameTests : IDisposable
     private SqliteIndexCache CreateCache() => new(Path.Combine(_rootDir, "cache_index.db"));
 
     private Task<(VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results)> VerifyAsync(
-        MultiDestinationVerifier verifier,
         VerificationMode mode) =>
-        verifier.VerifyAsync(
+        new MultiDestinationVerifier().VerifyAsync(
             _cardDir,
             [new BackupDestination("ssd", "SSD", _backupDir)],
             mode,
