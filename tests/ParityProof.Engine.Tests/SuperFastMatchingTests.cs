@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Microsoft.Data.Sqlite;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
+using ParityProof.Engine.Cache;
 using ParityProof.Engine.Matching;
 using Xunit;
 
@@ -50,8 +52,9 @@ public sealed class SuperFastMatchingTests : IDisposable
             StatusOn(item).FailureReason));
     }
 
+    // The names and sizes do not say which of the two photos the backup holds, so neither may count as backed up.
     [Fact]
-    public async Task OneBackupFile_CountsForOnlyOneOfTheCardFilesWithItsName()
+    public async Task OneBackupFileForTwoCardFiles_CountsForNeither()
     {
         WritePhoto(_cardDir, "DCIM", "100CANON", "IMG_0001.JPG");
         WritePhoto(_cardDir, "DCIM", "101CANON", "IMG_0001.JPG");
@@ -60,12 +63,21 @@ public sealed class SuperFastMatchingTests : IDisposable
         (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync();
 
         Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
-        Assert.Equal(1, summary.FullyVerifiedFiles);
-        Assert.Equal(1, summary.MissingFiles);
-        VerificationResultItem missing = Assert.Single(results, item => StatusOn(item).Status == MediaStatus.Missing);
-        Assert.Equal(
-            "The backup has fewer files with this name and size than the card.",
-            StatusOn(missing).FailureReason);
+        Assert.Equal(2, summary.MissingFiles);
+        Assert.All(results, item => Assert.Equal(
+            "The backup has fewer files with this name and size than the card. Quick mode can tell which are missing.",
+            StatusOn(item).FailureReason));
+    }
+
+    [Fact]
+    public async Task SameNameWithAnotherExtension_IsMissing()
+    {
+        WritePhoto(_cardDir, "IMG_0001.JPG");
+        WritePhoto(_backupDir, "IMG_0001.CR3");
+
+        (VerificationSummary summary, _) = await VerifyAsync();
+
+        Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
     }
 
     [Theory]
@@ -83,19 +95,59 @@ public sealed class SuperFastMatchingTests : IDisposable
         Assert.Equal(MediaStatus.Missing, StatusOn(ItemIn(results, otherFolder)).Status);
     }
 
-    [Fact]
-    public async Task SecondCopyInAnotherFolder_CountsForTheOtherCardFile()
+    [Theory]
+    [InlineData("100CANON", "101CANON")]
+    [InlineData("101CANON", "100CANON")]
+    public async Task SecondCopyInAnotherFolder_CountsForTheOtherCardFile(string samePathFolder, string otherFolder)
     {
         WritePhoto(_cardDir, "DCIM", "100CANON", "IMG_0001.JPG");
         WritePhoto(_cardDir, "DCIM", "101CANON", "IMG_0001.JPG");
-        string samePath = WritePhoto(_backupDir, "DCIM", "101CANON", "IMG_0001.JPG");
         string movedCopy = WritePhoto(_backupDir, "Sorted", "IMG_0001.JPG");
+        string samePath = WritePhoto(_backupDir, "dcim", samePathFolder.ToLowerInvariant(), "IMG_0001.JPG");
 
         (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync();
 
         Assert.Equal(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
-        Assert.Equal(samePath, StatusOn(ItemIn(results, "101CANON")).MatchedFilePath);
-        Assert.Equal(movedCopy, StatusOn(ItemIn(results, "100CANON")).MatchedFilePath);
+        Assert.Equal(samePath, StatusOn(ItemIn(results, samePathFolder)).MatchedFilePath);
+        Assert.Equal(movedCopy, StatusOn(ItemIn(results, otherFolder)).MatchedFilePath);
+    }
+
+    // The cache remembers the path relative to the folder that was checked then, which can be a parent of this one.
+    [Fact]
+    public async Task EarlierCheckOfTheParentFolder_DoesNotChangeWhichFolderMatches()
+    {
+        WritePhoto(_cardDir, "100CANON", "IMG_0001.JPG");
+        WritePhoto(_cardDir, "101CANON", "IMG_0001.JPG");
+        string shoot = Path.Combine(_backupDir, "Shoot");
+        WritePhoto(shoot, "101CANON", "IMG_0001.JPG");
+        SqliteIndexCache cache = new(Path.Combine(_rootDir, "cache_index.db"));
+        MultiDestinationVerifier verifier = new(cache);
+        await verifier.VerifyAsync(
+            _cardDir,
+            [new BackupDestination("ssd", "SSD", _backupDir)],
+            VerificationMode.Quick,
+            FilterPreset.PhotosOnly);
+
+        (_, IReadOnlyList<VerificationResultItem> results) = await verifier.VerifyAsync(
+            _cardDir,
+            [new BackupDestination("ssd", "SSD", shoot)],
+            VerificationMode.SuperFast,
+            FilterPreset.PhotosOnly);
+
+        Assert.Equal(MediaStatus.Verified, StatusOn(ItemIn(results, "101CANON")).Status);
+        Assert.Equal(MediaStatus.Missing, StatusOn(ItemIn(results, "100CANON")).Status);
+    }
+
+    [Fact]
+    public async Task MatchingASingleFile_IsRefused()
+    {
+        MediaFile file = new("IMG_0001.JPG", "/card/IMG_0001.JPG", 1, DateTime.UtcNow, MediaCategory.PhotoStandard);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => new ContentAddressedMatcher().MatchFileAsync(
+            file,
+            new BackupDestination("ssd", "SSD", _backupDir),
+            new Dictionary<long, List<MediaFile>>(),
+            VerificationMode.SuperFast));
     }
 
     [Fact]
@@ -144,10 +196,13 @@ public sealed class SuperFastMatchingTests : IDisposable
         Assert.Equal(MediaStatus.Verified, StatusOn(second).Status);
         Assert.Equal(MediaStatus.Missing, second.DestinationStatuses["nas"].Status);
         Assert.Equal("nas", second.DestinationStatuses["nas"].DestinationId);
+        Assert.Equal(secondBackup, second.DestinationStatuses["nas"].DestinationRootPath);
+        Assert.Equal(1, summary.FullyVerifiedFiles);
     }
 
     public void Dispose()
     {
+        SqliteConnection.ClearAllPools();
         Directory.Delete(_rootDir, recursive: true);
     }
 

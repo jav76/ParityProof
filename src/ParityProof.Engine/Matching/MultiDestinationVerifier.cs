@@ -356,7 +356,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
         Dictionary<string, IReadOnlyList<FileMatchStatus>>? nameAndSizeMatches = mode == VerificationMode.SuperFast
             ? activeDestinations.ToDictionary(
                 dest => dest.Id,
-                dest => ContentAddressedMatcher.MatchByNameAndSize(sourceFiles, dest, destinationIndexes[dest.Id]))
+                dest => ContentAddressedMatcher.MatchByNameAndSize(sourceFiles, dest, allDestinationFiles[dest.Id]))
             : null;
 
         VerificationResultItem[] resultArray = new VerificationResultItem[totalFiles];
