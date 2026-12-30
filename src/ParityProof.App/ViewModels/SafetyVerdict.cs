@@ -1,0 +1,98 @@
+using System.Collections.Generic;
+using ParityProof.Core.Enums;
+using ParityProof.Core.Models;
+
+namespace ParityProof.App.ViewModels;
+
+/// <summary>
+/// Answers one question: can this card be formatted? It is always worked out from a verification summary, or from the
+/// lack of a current one. Only a summary that says <see cref="OverallSafetyStatus.SafeToFormat"/> gives a safe verdict.
+/// </summary>
+public sealed record SafetyVerdict
+{
+    private SafetyVerdict(SafetyVerdictKind kind, string headline, string explanation)
+    {
+        Kind = kind;
+        Headline = headline;
+        Explanation = explanation;
+    }
+
+    public static SafetyVerdict NotChecked { get; } = new(
+        SafetyVerdictKind.NotChecked,
+        "Not checked yet",
+        "Choose the card and its backups, then run a verification before you format the card.");
+
+    public SafetyVerdictKind Kind { get; }
+
+    public string Headline { get; }
+
+    public string Explanation { get; }
+
+    /// <param name="reason">What changed, as a clause without a final period: "Source path changed".</param>
+    public static SafetyVerdict InputsChanged(string reason) => new(
+        SafetyVerdictKind.InputsChanged,
+        "Check this card again before you format it",
+        $"{reason}, so the last result no longer applies.");
+
+    public static SafetyVerdict From(VerificationSummary summary) => summary.SafetyStatus switch
+    {
+        OverallSafetyStatus.SafeToFormat => new SafetyVerdict(
+            SafetyVerdictKind.Safe,
+            "This card is safe to format",
+            ExplainSafe(summary)),
+        OverallSafetyStatus.PartiallyBackedUp => new SafetyVerdict(
+            SafetyVerdictKind.Partial,
+            "Some backups are missing files",
+            $"Every file is on at least one backup, but {FormatFiles(summary.PartiallyVerifiedFiles, "is", "are")} " +
+            "not on all of them."),
+        OverallSafetyStatus.NoMediaFound => new SafetyVerdict(
+            SafetyVerdictKind.NoMedia,
+            "No photos or videos found",
+            "Nothing was checked, so do not format this card. Check the folder and the file filter."),
+        _ => new SafetyVerdict(
+            SafetyVerdictKind.Unsafe,
+            "Do not format this card",
+            ExplainUnsafe(summary))
+    };
+
+    private static string ExplainSafe(VerificationSummary summary)
+    {
+        string files = summary.TotalFiles == 1 ? "The only file" : $"All {summary.TotalFiles} files";
+        string verb = summary.TotalFiles == 1 ? "has" : "have";
+        return summary.Mode == VerificationMode.SuperFast
+            ? $"{files} {verb} a match on every backup by name and size. Super-Fast does not read the files."
+            : $"{files} {verb} a good copy on every backup.";
+    }
+
+    private static string ExplainUnsafe(VerificationSummary summary)
+    {
+        List<string> sentences = new();
+        if (summary.MissingFiles > 0)
+        {
+            sentences.Add($"{FormatFiles(summary.MissingFiles, "is", "are")} missing from every backup.");
+        }
+
+        // One backup can hold a good copy of a file while another holds a bad one, so this must not say that the
+        // file has no good copy at all.
+        if (summary.CorruptFiles > 0)
+        {
+            sentences.Add($"{FormatFiles(summary.CorruptFiles, "has", "have")} a corrupt or unreadable copy.");
+        }
+
+        if (sentences.Count == 0)
+        {
+            sentences.Add("The verification could not confirm every file.");
+        }
+
+        if (summary.PartiallyVerifiedFiles > 0)
+        {
+            sentences.Add(
+                $"Another {FormatFiles(summary.PartiallyVerifiedFiles, "is", "are")} on only some of the backups.");
+        }
+
+        return string.Join(" ", sentences);
+    }
+
+    private static string FormatFiles(int count, string singularVerb, string pluralVerb) =>
+        count == 1 ? $"1 file {singularVerb}" : $"{count} files {pluralVerb}";
+}

@@ -42,68 +42,63 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private const string COLOR_IDLE = "#2563EB"; // Blue
     private const string COLOR_RUNNING = "#0369A1"; // Sky
     private const string COLOR_ATTENTION = "#B45309"; // Amber
-    private const string SAFETY_BADGE_INPUTS_CHANGED = "INPUTS CHANGED - RE-VERIFY BEFORE FORMATTING";
+    private const string COLOR_NO_MEDIA = "#64748B"; // Slate
+    private const string COLOR_CANCELLING = "#7F1D1D"; // Dark red
 
     private static readonly OperationTexts _verificationTexts = new(
         Kind: OperationKind.Verification,
-        RunningBadge: "VERIFICATION IN PROGRESS",
+        RunningHeadline: "Verification in progress",
         RunningColor: COLOR_RUNNING,
-        PausedBadge: "VERIFICATION PAUSED",
-        PausedStatusMessage: "Operation paused.",
+        PausedHeadline: "Verification paused",
+        PausedStatusText: "Operation paused.",
         Title: "MEDIA VERIFICATION",
         AccentColor: "#38BDF8",
-        StartStatusMessage: "Scanning source and destination directories...",
+        StartStatusText: "Scanning source and destination directories...",
         StartPhase: "Scanning Source Directory...",
         StartFileDetail: "Traversing file tree...",
         StartBatchSummary: "Scanning directory...",
         StartFilesCounter: "0 found",
         StartThroughput: "0.0 MB/s",
         FolderPrefix: "Traversing: ",
-        CancelledBadge: "VERIFICATION CANCELLED",
-        CancelledStatusMessage: "Verification cancelled by user.",
-        FailedBadge: "VERIFICATION FAILED",
-        FailedStatusPrefix: "Error: ");
+        CancelledMessage: "Verification cancelled by user.",
+        FailedMessagePrefix: "Verification failed: ");
 
     private static readonly OperationTexts _duplicateScanTexts = new(
         Kind: OperationKind.DuplicateScan,
-        RunningBadge: "DUPLICATE AUDIT IN PROGRESS",
+        RunningHeadline: "Duplicate scan in progress",
         RunningColor: COLOR_ATTENTION,
-        PausedBadge: "DUPLICATE AUDIT PAUSED",
-        PausedStatusMessage: "Operation paused.",
+        PausedHeadline: "Duplicate scan paused",
+        PausedStatusText: "Operation paused.",
         Title: "DUPLICATE STORAGE AUDIT",
         AccentColor: "#F59E0B",
-        StartStatusMessage: "Scanning destination directories for duplicate media...",
+        StartStatusText: "Scanning destination directories for duplicate media...",
         StartPhase: "Scanning Destination Directories...",
         StartFileDetail: "Traversing destination file trees...",
         StartBatchSummary: "Scanning destinations...",
         StartFilesCounter: "0 files",
         StartThroughput: "-- MB/s",
         FolderPrefix: string.Empty,
-        CancelledBadge: "DUPLICATE AUDIT CANCELLED",
-        CancelledStatusMessage: "Duplicate scan cancelled by user.",
-        FailedBadge: "DUPLICATE AUDIT FAILED",
-        FailedStatusPrefix: "Duplicate scan error: ");
+        CancelledMessage: "Duplicate scan cancelled by user.",
+        FailedMessagePrefix: "Duplicate scan failed: ");
 
     // The number of files is only known once a copy starts, so each run fills in its own counter.
     private static readonly OperationTexts _backupCopyTexts = new(
         Kind: OperationKind.BackupCopy,
-        RunningBadge: "BACKUP COPY IN PROGRESS",
+        RunningHeadline: "Backup copy in progress",
         RunningColor: COLOR_RUNNING,
-        PausedBadge: "BACKUP COPY PAUSED",
-        PausedStatusMessage: "Copy paused at file boundary.",
+        PausedHeadline: "Backup copy paused",
+        PausedStatusText: "Copy paused at file boundary.",
         Title: "BACKUP COPY TRANSFER",
         AccentColor: "#F59E0B",
-        StartStatusMessage: "Transferring unprotected media files...",
+        StartStatusText: "Transferring unprotected media files...",
         StartPhase: "Starting copy transfer...",
         StartFileDetail: "Preparing file streams...",
         StartBatchSummary: "0% (0 / 0)",
         StartFilesCounter: "0 / 0",
         StartThroughput: "-- MB/s",
         FolderPrefix: string.Empty,
-        CancelledBadge: "BACKUP COPY CANCELLED",
-        CancelledStatusMessage: "File copy cancelled by user.",
-        FailedBadge: "BACKUP COPY FAILED",
-        FailedStatusPrefix: "Copy error: ");
+        CancelledMessage: "File copy cancelled by user.",
+        FailedMessagePrefix: "Backup copy failed: ");
 
     private readonly IVerificationEngine _verificationEngine;
     private readonly IMediaCopier _mediaCopier;
@@ -113,7 +108,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly object _driveActivitiesLock = new();
     private readonly OperationSession _session = new();
 
-    private VerificationSummary? _lastSummary;
     private IReadOnlyList<VerificationResultItem> _lastResults = Array.Empty<VerificationResultItem>();
     private int _verificationInputsVersion;
     private int _operationInputsVersion;
@@ -127,23 +121,21 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private sealed record OperationTexts(
         OperationKind Kind,
-        string RunningBadge,
+        string RunningHeadline,
         string RunningColor,
-        string PausedBadge,
-        string PausedStatusMessage,
+        string PausedHeadline,
+        string PausedStatusText,
         string Title,
         string AccentColor,
-        string StartStatusMessage,
+        string StartStatusText,
         string StartPhase,
         string StartFileDetail,
         string StartBatchSummary,
         string StartFilesCounter,
         string StartThroughput,
         string FolderPrefix,
-        string CancelledBadge,
-        string CancelledStatusMessage,
-        string FailedBadge,
-        string FailedStatusPrefix);
+        string CancelledMessage,
+        string FailedMessagePrefix);
 
     private bool HaveInputsChangedSinceStart => _operationInputsVersion != _verificationInputsVersion;
 
@@ -200,7 +192,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnSourcePathChanged(string value)
     {
-        if (_lastSummary is not null && IsSamePath(value, _lastSummary.SourcePath))
+        if (LastVerificationSummary is not null && IsSamePath(value, LastVerificationSummary.SourcePath))
         {
             return;
         }
@@ -252,6 +244,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartOperation))]
     [NotifyPropertyChangedFor(nameof(CanStartCopy))]
+    [NotifyPropertyChangedFor(nameof(BannerColor))]
     [NotifyCanExecuteChangedFor(nameof(ExportReportCommand))]
     [NotifyCanExecuteChangedFor(nameof(VerifyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ScanDuplicatesCommand))]
@@ -327,17 +320,79 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private bool _canPauseResume;
 
+    // What is running. The window shows these in place of the verdict while an operation is active.
     [ObservableProperty]
-    private string _statusMessage = "Ready. Select an SD card or directory to verify.";
+    private string _operationHeadline = string.Empty;
 
     [ObservableProperty]
-    private string _currentProgressPhase = "Ready. Select an SD card or directory to verify.";
+    private string _operationStatusText = string.Empty;
 
     [ObservableProperty]
-    private string _safetyBadgeText = "READY FOR VERIFICATION";
+    [NotifyPropertyChangedFor(nameof(BannerColor))]
+    private string _operationColor = COLOR_IDLE;
 
     [ObservableProperty]
-    private string _safetyBadgeColor = COLOR_IDLE;
+    private string _currentProgressPhase = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNotice))]
+    private Notice? _notice;
+
+    public bool HasNotice => Notice is not null;
+
+    internal VerificationSummary? LastVerificationSummary
+    {
+        get;
+        private set
+        {
+            field = value;
+            NotifyVerdictChanged();
+        }
+    }
+
+    // Set as soon as the last results stop describing the card and its backups, and kept until the next verification.
+    private string? InputsChangedReason
+    {
+        get;
+        set
+        {
+            field = value;
+            NotifyVerdictChanged();
+        }
+    }
+
+    /// <summary>
+    /// Worked out from the current results, so no message or operation can overwrite it.
+    /// </summary>
+    public SafetyVerdict Verdict => (InputsChangedReason, LastVerificationSummary) switch
+    {
+        ({ } reason, _) => SafetyVerdict.InputsChanged(reason),
+        (_, { } summary) => SafetyVerdict.From(summary),
+        _ => SafetyVerdict.NotChecked
+    };
+
+    public string BannerColor => IsOperationActive ? OperationColor : GetVerdictColor(Verdict.Kind);
+
+    private void NotifyVerdictChanged()
+    {
+        OnPropertyChanged(nameof(Verdict));
+        OnPropertyChanged(nameof(BannerColor));
+    }
+
+    private static string GetVerdictColor(SafetyVerdictKind kind) => kind switch
+    {
+        SafetyVerdictKind.Safe => COLOR_SAFE,
+        SafetyVerdictKind.Partial => COLOR_PARTIAL,
+        SafetyVerdictKind.Unsafe => COLOR_UNSAFE,
+        SafetyVerdictKind.NoMedia => COLOR_NO_MEDIA,
+        _ => COLOR_IDLE
+    };
+
+    [RelayCommand]
+    private void DismissNotice()
+    {
+        Notice = null;
+    }
 
     [ObservableProperty]
     private int _totalFiles;
@@ -821,8 +876,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _session.Changed += OnOperationChanged;
     }
 
-    internal VerificationSummary? LastVerificationSummary => _lastSummary;
-
     private void OnDriveChanged(object? sender, DriveNotificationEventArgs e)
     {
         Dispatcher.UIThread.Post(() => ApplyDriveNotification(e));
@@ -832,7 +885,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         // A card swapped at the same mount path keeps SourcePath unchanged, so the drive event itself
         // must retire any verdict (finished or in flight) for media on that drive.
-        bool affectsSource = IsSameOrUnderPath(_lastSummary?.SourcePath, e.DrivePath) ||
+        bool affectsSource = IsSameOrUnderPath(LastVerificationSummary?.SourcePath, e.DrivePath) ||
             IsSameOrUnderPath(SourcePath, e.DrivePath);
 
         if (e.EventType == DriveEventType.Inserted)
@@ -846,7 +899,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             {
                 SourcePath = e.DrivePath;
             }
-            StatusMessage = $"Removable media detected: {e.VolumeLabel} ({e.DrivePath})";
+
+            ShowDriveNotice($"Removable media detected: {e.VolumeLabel} ({e.DrivePath})");
         }
         else if (e.EventType == DriveEventType.Removed)
         {
@@ -855,36 +909,55 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 InvalidateVerificationResults("Source drive was removed");
             }
 
-            StatusMessage = $"Drive removed: {e.DrivePath}";
             if (string.Equals(SourcePath, e.DrivePath, StringComparison.OrdinalIgnoreCase))
             {
                 SourcePath = string.Empty;
             }
+
+            ShowDriveNotice($"Drive removed: {e.DrivePath}");
+        }
+    }
+
+    // The user did not ask for this one, so it must not take away a problem they may not have read yet.
+    private void ShowDriveNotice(string message)
+    {
+        if (Notice is null or { Severity: NoticeSeverity.Info })
+        {
+            Notice = new Notice(NoticeSeverity.Info, message);
         }
     }
 
     private void InvalidateVerificationResults(string reason)
     {
-        // A running operation owns the banner; it reports its own outcome when it finishes.
-        if (!ClearVerificationResults(reason) || IsOperationActive)
+        bool hadResults = ClearVerificationResults(reason);
+        if (hadResults || IsOperationActive)
+        {
+            // The first change is the cause: removing a card, for example, also clears the source path.
+            InputsChangedReason ??= reason;
+        }
+
+        if (!hadResults || IsOperationActive)
         {
             return;
         }
 
         DurationFormatted = "--:--";
-        SafetyBadgeText = SAFETY_BADGE_INPUTS_CHANGED;
-        SafetyBadgeColor = COLOR_IDLE;
-        StatusMessage = $"{reason}. Previous results were cleared; verify again before formatting.";
+
+        // "No duplicates found" or a link to the exported report would describe results that are gone.
+        if (Notice is { Severity: NoticeSeverity.Info })
+        {
+            Notice = null;
+        }
     }
 
     private bool ClearVerificationResults(string reason)
     {
         _verificationInputsVersion++;
 
-        bool hadResults = _lastSummary is not null || AllItems.Count > 0 ||
+        bool hadResults = LastVerificationSummary is not null || AllItems.Count > 0 ||
             _duplicateOutcome != DuplicateState.NotScanned;
 
-        _lastSummary = null;
+        LastVerificationSummary = null;
         _lastResults = Array.Empty<VerificationResultItem>();
         ExportReportCommand.NotifyCanExecuteChanged();
         LastExportedReportPath = null;
@@ -929,9 +1002,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void RetireDuplicateResults()
     {
         ClearDuplicateResults();
-        if (_lastSummary is not null)
+        if (LastVerificationSummary is not null)
         {
-            _lastSummary = _lastSummary with { DuplicateAnalysis = null };
+            LastVerificationSummary = LastVerificationSummary with { DuplicateAnalysis = null };
         }
     }
 
@@ -1161,7 +1234,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string trimmed = path.Trim();
         if (!TryValidateSourceAndDestinationPaths(SourcePath, trimmed, out string validationError))
         {
-            StatusMessage = validationError;
+            Notice = new Notice(NoticeSeverity.Warning, validationError);
             return;
         }
 
@@ -1173,7 +1246,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             _logger.Warning(ex, "Failed to resolve full path for destination {Path}", trimmed);
-            StatusMessage = $"Invalid path: {ex.Message}";
+            Notice = new Notice(NoticeSeverity.Warning, $"Invalid path: {ex.Message}");
             return;
         }
 
@@ -1183,7 +1256,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (isDuplicate)
         {
-            StatusMessage = "Destination path has already been added.";
+            Notice = new Notice(NoticeSeverity.Warning, "Destination path has already been added.");
             return;
         }
 
@@ -1251,7 +1324,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         StateBadgeText = "PAUSING...";
         StateBadgeBackground = "#78350F";
         StateBadgeForeground = "#FBBF24";
-        StatusMessage = "Pausing operation...";
+        OperationStatusText = "Pausing operation...";
     }
 
     private void ShowResumedState()
@@ -1291,9 +1364,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         StateBadgeText = "CANCELLING...";
         StateBadgeBackground = "#7F1D1D";
         StateBadgeForeground = "#F87171";
-        SafetyBadgeText = "CANCELLING...";
-        SafetyBadgeColor = "#7F1D1D";
-        StatusMessage = "Cancelling operation and cleaning up...";
+        OperationHeadline = "Cancelling...";
+        OperationColor = COLOR_CANCELLING;
+        OperationStatusText = "Cancelling operation and cleaning up...";
     }
 
     [RelayCommand]
@@ -1334,12 +1407,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         StateBadgeText = "PAUSED";
         StateBadgeBackground = "#78350F";
         StateBadgeForeground = "#FBBF24";
-        SafetyBadgeText = _operationTexts.PausedBadge;
-        SafetyBadgeColor = COLOR_ATTENTION;
-        StatusMessage = _operationTexts.PausedStatusMessage;
+        OperationHeadline = _operationTexts.PausedHeadline;
+        OperationColor = COLOR_ATTENTION;
+        OperationStatusText = _operationTexts.PausedStatusText;
     }
 
-    private void ApplyRunningUiState(string statusMessage)
+    private void ApplyRunningUiState(string statusText)
     {
         // A property changed handler can pause or cancel while the start of a step is still being shown.
         if (IsPausing || IsPaused || IsCancelling)
@@ -1350,9 +1423,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         StateBadgeText = "RUNNING";
         StateBadgeBackground = "#064E3B";
         StateBadgeForeground = "#10B981";
-        SafetyBadgeText = _operationTexts.RunningBadge;
-        SafetyBadgeColor = _operationTexts.RunningColor;
-        StatusMessage = statusMessage;
+        OperationHeadline = _operationTexts.RunningHeadline;
+        OperationColor = _operationTexts.RunningColor;
+        OperationStatusText = statusText;
     }
 
     [RelayCommand(CanExecute = nameof(CanStartOperation))]
@@ -1373,20 +1446,20 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string trimmedSource = SourcePath?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(trimmedSource))
         {
-            StatusMessage = "Please select a valid source directory.";
+            Notice = new Notice(NoticeSeverity.Warning, "Please select a valid source directory.");
             return;
         }
 
         if (!Directory.Exists(trimmedSource))
         {
             InvalidateVerificationResults("Source directory not found");
-            StatusMessage = $"Source directory not found: {trimmedSource}";
+            Notice = new Notice(NoticeSeverity.Warning, $"Source directory not found: {trimmedSource}");
             return;
         }
 
         if (Destinations.Count == 0)
         {
-            StatusMessage = "Please add at least one backup destination.";
+            Notice = new Notice(NoticeSeverity.Warning, "Please add at least one backup destination.");
             return;
         }
 
@@ -1394,7 +1467,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             if (!TryValidateSourceAndDestinationPaths(trimmedSource, dest.RootPath, out string validationError))
             {
-                StatusMessage = $"Destination '{dest.Name}' conflict: {validationError}";
+                Notice = new Notice(NoticeSeverity.Warning, $"Destination '{dest.Name}' conflict: {validationError}");
                 return;
             }
         }
@@ -1417,6 +1490,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         // Retire the previous verdict before the first await so a cancelled or failed run cannot leave it behind.
         ClearVerificationResults("New verification started");
+        InputsChangedReason = null;
         _operationInputsVersion = _verificationInputsVersion;
         DisplayedScanMode = FormatScanMode(mode);
 
@@ -1445,9 +1519,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             _logger.Warning(
                 "Discarding verification results for {SourcePath}: inputs changed during the run",
                 trimmedSource);
-            StatusMessage = "Inputs changed during verification. Results were discarded; " +
-                "verify again before formatting.";
-            CurrentProgressPhase = StatusMessage;
+            Notice = new Notice(
+                NoticeSeverity.Warning,
+                "Inputs changed during verification. Results were discarded; verify again before formatting.");
             return;
         }
 
@@ -1461,7 +1535,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         int connectedBackupCount,
         int backupCount)
     {
-        _lastSummary = summary;
+        LastVerificationSummary = summary;
         _lastResults = results;
         ExportReportCommand.NotifyCanExecuteChanged();
 
@@ -1472,8 +1546,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         MissingCount = summary.MissingFiles;
         CorruptCount = summary.CorruptFiles;
         DisplayedScanMode = FormatScanMode(summary.Mode);
-
-        ApplySafetyVerdict(summary);
 
         Dictionary<string, string> destNames = new(StringComparer.OrdinalIgnoreCase);
         foreach (BackupDestinationViewModel dest in Destinations)
@@ -1501,26 +1573,18 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
             if (!HasDuplicateScanResult)
             {
-                _lastSummary = summary with { DuplicateAnalysis = null };
+                LastVerificationSummary = summary with { DuplicateAnalysis = null };
             }
         }
 
         HasResults = true;
         UnprotectedFileCount = summary.MissingFiles + summary.PartiallyVerifiedFiles + summary.CorruptFiles;
-        StatusMessage = $"Verification complete: {FormatStatusCounts(summary)} in {summary.Duration.TotalSeconds:F1}s.";
 
         OperationTitle = "VERIFICATION COMPLETE";
-        OperationAccentColor = summary.SafetyStatus switch
-        {
-            OverallSafetyStatus.SafeToFormat => COLOR_SAFE,
-            OverallSafetyStatus.PartiallyBackedUp => COLOR_PARTIAL,
-            OverallSafetyStatus.NoMediaFound => "#64748B",
-            _ => COLOR_UNSAFE
-        };
+        OperationAccentColor = GetVerdictColor(Verdict.Kind);
         StateBadgeText = "FINISHED";
         StateBadgeBackground = "#064E3B";
         StateBadgeForeground = "#10B981";
-        CurrentProgressPhase = StatusMessage;
         BatchProgressPercentage = 100.0;
         BatchProgressSummaryText = $"100% ({summary.TotalFiles} / {summary.TotalFiles})";
 
@@ -1560,6 +1624,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             ShowOperationEnd(snapshot);
             return;
+        }
+
+        if (!previous.IsActive)
+        {
+            Notice = null;
         }
 
         bool isNewStep = !previous.IsActive || snapshot.Kind != previous.Kind;
@@ -1629,7 +1698,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         FilesCounterText = _operationTexts.StartFilesCounter;
         CurrentProgressPhase = _operationTexts.StartPhase;
         CurrentFileDetailText = _operationTexts.StartFileDetail;
-        ApplyRunningUiState(_operationTexts.StartStatusMessage);
+        ApplyRunningUiState(_operationTexts.StartStatusText);
     }
 
     private string GetProgressStatus(OperationProgress progress) => _operationTexts.Kind == OperationKind.BackupCopy
@@ -1720,33 +1789,27 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         switch (snapshot.State)
         {
             case OperationState.Cancelled:
-                ShowSafetyBanner(_operationTexts.CancelledBadge, "#7F1D1D");
-                StatusMessage = _operationTexts.CancelledStatusMessage;
+                Notice = new Notice(NoticeSeverity.Info, _operationTexts.CancelledMessage);
                 CurrentProgressPhase = "Cancelled.";
                 StateBadgeText = "CANCELLED";
                 StateBadgeBackground = "#7F1D1D";
                 StateBadgeForeground = "#F87171";
                 break;
             case OperationState.Failed:
-                ShowSafetyBanner(_operationTexts.FailedBadge, "#7F1D1D");
-                StatusMessage = $"{_operationTexts.FailedStatusPrefix}{snapshot.Error?.Message}";
+                Notice = new Notice(
+                    NoticeSeverity.Error,
+                    $"{_operationTexts.FailedMessagePrefix}{snapshot.Error?.Message}");
                 StateBadgeText = "ERROR";
                 StateBadgeBackground = "#7F1D1D";
                 StateBadgeForeground = "#F87171";
-                break;
-            case OperationState.Completed when !hasCurrentResults:
-                ShowSafetyBanner(SAFETY_BADGE_INPUTS_CHANGED, COLOR_IDLE);
-                break;
-            case OperationState.Completed when _operationTexts.Kind == OperationKind.DuplicateScan:
-                ShowSafetyBanner(
-                    HasDuplicateScanResult ? "DUPLICATE AUDIT COMPLETE" : "DUPLICATES NOT CHECKED",
-                    COLOR_IDLE);
                 break;
         }
 
         if (_copyFailureText is not null)
         {
-            StatusMessage = $"{_copyFailureText} {StatusMessage}";
+            Notice = new Notice(
+                Notice is { Severity: NoticeSeverity.Error } ? NoticeSeverity.Error : NoticeSeverity.Warning,
+                Notice is null ? _copyFailureText : $"{_copyFailureText} {Notice.Message}");
             _copyFailureText = null;
         }
 
@@ -1767,52 +1830,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ShowCancelConfirmation = false;
     }
 
-    private static string FormatStatusCounts(VerificationSummary summary)
-    {
-        List<string> counts = new() { $"{summary.FullyVerifiedFiles} verified" };
-        if (summary.PartiallyVerifiedFiles > 0)
-        {
-            counts.Add($"{summary.PartiallyVerifiedFiles} partially backed up");
-        }
-
-        if (summary.MissingFiles > 0)
-        {
-            counts.Add($"{summary.MissingFiles} missing");
-        }
-
-        if (summary.CorruptFiles > 0)
-        {
-            counts.Add($"{summary.CorruptFiles} corrupt");
-        }
-
-        return string.Join(", ", counts);
-    }
-
-    private void ApplySafetyVerdict(VerificationSummary summary)
-    {
-        int verifiedWithAtLeastOneCopy = summary.FullyVerifiedFiles + summary.PartiallyVerifiedFiles;
-        double backupPercentage = summary.TotalFiles > 0
-            ? (double)verifiedWithAtLeastOneCopy / summary.TotalFiles * 100.0
-            : 0.0;
-        int unprotectedCount = summary.MissingFiles + summary.CorruptFiles;
-
-        SafetyBadgeText = summary.SafetyStatus switch
-        {
-            OverallSafetyStatus.SafeToFormat => "SAFE TO FORMAT - 100% BACKED UP",
-            OverallSafetyStatus.PartiallyBackedUp => $"PARTIALLY BACKED UP - 100% SINGLE COPY ({(summary.PartiallyVerifiedFiles == 1 ? "1 NEEDS" : $"{summary.PartiallyVerifiedFiles} NEED")} REDUNDANCY)",
-            OverallSafetyStatus.NoMediaFound => "NO MEDIA DETECTED - DO NOT FORMAT",
-            _ => $"UNSAFE TO FORMAT - {backupPercentage:F0}% BACKED UP ({unprotectedCount} UNPROTECTED)"
-        };
-
-        SafetyBadgeColor = summary.SafetyStatus switch
-        {
-            OverallSafetyStatus.SafeToFormat => COLOR_SAFE,
-            OverallSafetyStatus.PartiallyBackedUp => COLOR_PARTIAL,
-            OverallSafetyStatus.NoMediaFound => "#64748B",
-            _ => COLOR_UNSAFE
-        };
-    }
-
     // A duplicate scan says nothing about backup safety, so it takes back only its own results. A copy that stopped
     // keeps the list of missing files, so it can be repeated. A verification without current results must not leave
     // a verdict.
@@ -1829,21 +1846,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 ClearVerificationResults("Verification did not complete");
                 break;
         }
-    }
-
-    // A current verdict wins over the outcome, except after a copy that stopped: some files may have arrived, so the
-    // verdict from before it can be too pessimistic. It is kept for repeating the copy, and a duplicate scan shows
-    // it again.
-    private void ShowSafetyBanner(string outcomeText, string outcomeColor)
-    {
-        if (_lastSummary is not null && _operationTexts.Kind != OperationKind.BackupCopy)
-        {
-            ApplySafetyVerdict(_lastSummary);
-            return;
-        }
-
-        SafetyBadgeText = outcomeText;
-        SafetyBadgeColor = outcomeColor;
     }
 
     [RelayCommand(CanExecute = nameof(CanStartOperation))]
@@ -1864,20 +1866,20 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string trimmedSource = SourcePath?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(trimmedSource))
         {
-            StatusMessage = "Please select a valid source directory to scan for duplicates.";
+            Notice = new Notice(NoticeSeverity.Warning, "Please select a valid source directory to scan for duplicates.");
             return;
         }
 
         if (!Directory.Exists(trimmedSource))
         {
             InvalidateVerificationResults("Source directory not found");
-            StatusMessage = $"Source directory not found: {trimmedSource}";
+            Notice = new Notice(NoticeSeverity.Warning, $"Source directory not found: {trimmedSource}");
             return;
         }
 
         if (Destinations.Count == 0)
         {
-            StatusMessage = "Please add at least one backup destination to scan for duplicates.";
+            Notice = new Notice(NoticeSeverity.Warning, "Please add at least one backup destination to scan for duplicates.");
             return;
         }
 
@@ -1888,7 +1890,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (destinationModels.Count == 0)
         {
-            StatusMessage = "Please enable at least one backup destination.";
+            Notice = new Notice(NoticeSeverity.Warning, "Please enable at least one backup destination.");
             return;
         }
 
@@ -1921,8 +1923,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             _logger.Warning(
                 "Discarding duplicate scan results for {SourcePath}: inputs changed during the scan",
                 trimmedSource);
-            StatusMessage = "Inputs changed during the duplicate scan. Results were discarded; scan again.";
-            CurrentProgressPhase = StatusMessage;
+            Notice = new Notice(
+                NoticeSeverity.Warning,
+                "Inputs changed during the duplicate scan. Results were discarded; scan again.");
             return;
         }
 
@@ -1937,13 +1940,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ActiveTab = "Duplicates";
         ApplyFilter();
 
-        if (_lastSummary is not null && HasDuplicateScanResult)
+        if (LastVerificationSummary is not null && HasDuplicateScanResult)
         {
-            _lastSummary = _lastSummary with { DuplicateAnalysis = result };
+            LastVerificationSummary = LastVerificationSummary with { DuplicateAnalysis = result };
         }
 
         string uncheckedBackupsText = _duplicateUncheckedBackupCount > 0 ? $" {FormatUncheckedBackups()}" : string.Empty;
-        StatusMessage = _duplicateOutcome switch
+        string outcomeText = _duplicateOutcome switch
         {
             DuplicateState.HasGroups =>
                 $"Duplicate scan complete: {result.TotalDuplicateCopies} " +
@@ -1953,10 +1956,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             DuplicateState.NotScanned => FormatUncheckedBackups(),
             _ => DuplicateMessage
         };
+        Notice = new Notice(HasDuplicateScanResult ? NoticeSeverity.Info : NoticeSeverity.Warning, outcomeText);
         StateBadgeText = "FINISHED";
         StateBadgeBackground = "#064E3B";
         StateBadgeForeground = "#10B981";
-        CurrentProgressPhase = StatusMessage;
         BatchProgressPercentage = 100;
         BatchProgressSummaryText = HasDuplicateScanResult
             ? $"{result.Groups.Count} duplicate groups found"
@@ -1984,7 +1987,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         _operationTexts = _backupCopyTexts;
 
-        if (_lastSummary is null || _lastResults.Count == 0 || Destinations.Count == 0)
+        if (LastVerificationSummary is null || _lastResults.Count == 0 || Destinations.Count == 0)
         {
             return;
         }
@@ -1992,7 +1995,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         List<BackupDestinationViewModel> activeDestinations = Destinations.Where(d => d.IsEnabled).ToList();
         if (activeDestinations.Count == 0)
         {
-            StatusMessage = "No active backup destinations enabled to copy to.";
+            Notice = new Notice(NoticeSeverity.Warning, "No active backup destinations enabled to copy to.");
             return;
         }
 
@@ -2000,7 +2003,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             if (!TryValidateSourceAndDestinationPaths(SourcePath, dest.RootPath, out string validationError))
             {
-                StatusMessage = $"Cannot copy to '{dest.Name}': {validationError}";
+                Notice = new Notice(NoticeSeverity.Warning, $"Cannot copy to '{dest.Name}': {validationError}");
                 return;
             }
         }
@@ -2012,7 +2015,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (unprotectedFiles.Count == 0)
         {
-            StatusMessage = "No unprotected files to copy.";
+            Notice = new Notice(NoticeSeverity.Warning, "No unprotected files to copy.");
             return;
         }
 
@@ -2030,6 +2033,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         _operationTexts = _backupCopyTexts with { StartFilesCounter = $"0 / {unprotectedFiles.Count}" };
         List<string> targetPaths = activeDestinations.Select(d => d.RootPath).ToList();
+
+        // The results are kept so a copy that stops can be repeated, but they no longer describe the backups.
+        InputsChangedReason = "A backup copy started after the last verification";
         CopyBatchResult copied = await run.StepAsync(OperationKind.BackupCopy, step =>
             _mediaCopier.CopyMissingFilesAsync(
                 unprotectedFiles,
@@ -2103,27 +2109,27 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             catch (Exception ex)
             {
                 _logger.Error(ex, "Failed to open exported report {Path}", LastExportedReportPath);
-                StatusMessage = $"Could not open report: {ex.Message}";
+                Notice = new Notice(NoticeSeverity.Error, $"Could not open report: {ex.Message}");
             }
         }
     }
 
-    private bool CanExportReport() => _lastSummary is not null && _lastResults.Count > 0 && !IsOperationActive;
+    private bool CanExportReport() => LastVerificationSummary is not null && _lastResults.Count > 0 && !IsOperationActive;
 
     [RelayCommand(CanExecute = nameof(CanExportReport))]
     private async Task ExportReportAsync(string format)
     {
-        VerificationSummary? summary = _lastSummary;
+        VerificationSummary? summary = LastVerificationSummary;
         IReadOnlyList<VerificationResultItem> results = _lastResults;
         if (IsOperationActive)
         {
-            StatusMessage = "Wait for the current operation to finish before exporting a report.";
+            Notice = new Notice(NoticeSeverity.Warning, "Wait for the current operation to finish before exporting a report.");
             return;
         }
 
         if (summary is null || results.Count == 0)
         {
-            StatusMessage = "No verification results available to export.";
+            Notice = new Notice(NoticeSeverity.Warning, "No verification results available to export.");
             return;
         }
 
@@ -2172,9 +2178,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             outputPath = Path.Combine(docsDir, fileName);
         }
 
-        if (!ReferenceEquals(summary, _lastSummary))
+        if (!ReferenceEquals(summary, LastVerificationSummary))
         {
-            StatusMessage = "Verification results changed before the report was saved. Verify again, then export.";
+            Notice = new Notice(
+                NoticeSeverity.Warning,
+                "Verification results changed before the report was saved. Verify again, then export.");
             return;
         }
 
@@ -2182,13 +2190,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             await generator.GenerateReportAsync(summary, results, outputPath);
             LastExportedReportPath = outputPath;
-            StatusMessage = $"Audit report exported to: {outputPath}";
+            Notice = new Notice(
+                NoticeSeverity.Info,
+                $"Audit report exported to: {outputPath}",
+                "Open report",
+                OpenLastReportCommand);
             _logger.Information("Audit report exported successfully to {OutputPath}", outputPath);
         }
         catch (Exception ex)
         {
             _logger.Error(ex, "Failed to export audit report to {OutputPath}", outputPath);
-            StatusMessage = $"Export error: {ex.Message}";
+            Notice = new Notice(NoticeSeverity.Error, $"Export failed: {ex.Message}");
         }
     }
 

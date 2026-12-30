@@ -1,0 +1,123 @@
+using System;
+using System.Linq;
+using ParityProof.App.ViewModels;
+using ParityProof.Core.Enums;
+using ParityProof.Core.Models;
+using Xunit;
+
+namespace ParityProof.Engine.Tests;
+
+public sealed class SafetyVerdictTests
+{
+    [Theory]
+    [InlineData(1, VerificationMode.Quick, "The only file has a good copy on every backup.")]
+    [InlineData(128, VerificationMode.Full, "All 128 files have a good copy on every backup.")]
+    [InlineData(
+        1,
+        VerificationMode.SuperFast,
+        "The only file has a match on every backup by name and size. Super-Fast does not read the files.")]
+    [InlineData(
+        128,
+        VerificationMode.SuperFast,
+        "All 128 files have a match on every backup by name and size. Super-Fast does not read the files.")]
+    public void SafeCard_SaysWhatWasConfirmed(int files, VerificationMode mode, string explanation)
+    {
+        SafetyVerdict verdict = SafetyVerdict.From(
+            Summary(OverallSafetyStatus.SafeToFormat, verified: files, mode: mode));
+
+        Assert.Equal(SafetyVerdictKind.Safe, verdict.Kind);
+        Assert.Equal("This card is safe to format", verdict.Headline);
+        Assert.Equal(explanation, verdict.Explanation);
+    }
+
+    [Theory]
+    [InlineData(1, "Every file is on at least one backup, but 1 file is not on all of them.")]
+    [InlineData(124, "Every file is on at least one backup, but 124 files are not on all of them.")]
+    public void PartlyBackedUpCard_CountsTheFilesThatNeedAnotherCopy(int partial, string explanation)
+    {
+        SafetyVerdict verdict = SafetyVerdict.From(
+            Summary(OverallSafetyStatus.PartiallyBackedUp, verified: 10, partial: partial));
+
+        Assert.Equal(SafetyVerdictKind.Partial, verdict.Kind);
+        Assert.Equal("Some backups are missing files", verdict.Headline);
+        Assert.Equal(explanation, verdict.Explanation);
+    }
+
+    [Theory]
+    [InlineData(1, 0, 0, "1 file is missing from every backup.")]
+    [InlineData(52, 0, 0, "52 files are missing from every backup.")]
+    [InlineData(0, 1, 0, "1 file has a corrupt or unreadable copy.")]
+    [InlineData(0, 2, 0, "2 files have a corrupt or unreadable copy.")]
+    [InlineData(2, 1, 0, "2 files are missing from every backup. 1 file has a corrupt or unreadable copy.")]
+    [InlineData(1, 0, 1, "1 file is missing from every backup. Another 1 file is on only some of the backups.")]
+    [InlineData(0, 1, 3, "1 file has a corrupt or unreadable copy. Another 3 files are on only some of the backups.")]
+    [InlineData(
+        52,
+        1,
+        124,
+        "52 files are missing from every backup. 1 file has a corrupt or unreadable copy. " +
+        "Another 124 files are on only some of the backups.")]
+    [InlineData(0, 0, 0, "The verification could not confirm every file.")]
+    public void UnsafeCard_NamesEveryProblemAndNoOther(int missing, int corrupt, int partial, string explanation)
+    {
+        SafetyVerdict verdict = SafetyVerdict.From(Summary(
+            OverallSafetyStatus.UnsafeToFormat,
+            verified: 10,
+            partial: partial,
+            missing: missing,
+            corrupt: corrupt));
+
+        Assert.Equal(SafetyVerdictKind.Unsafe, verdict.Kind);
+        Assert.Equal("Do not format this card", verdict.Headline);
+        Assert.Equal(explanation, verdict.Explanation);
+    }
+
+    [Fact]
+    public void EmptyCard_IsNotCalledSafe()
+    {
+        SafetyVerdict verdict = SafetyVerdict.From(Summary(OverallSafetyStatus.NoMediaFound));
+
+        Assert.Equal(SafetyVerdictKind.NoMedia, verdict.Kind);
+        Assert.Contains("do not format this card", verdict.Explanation);
+    }
+
+    [Fact]
+    public void OnlyASafeSummary_GivesASafeVerdict()
+    {
+        OverallSafetyStatus[] safeStatuses = Enum.GetValues<OverallSafetyStatus>()
+            .Append((OverallSafetyStatus)99)
+            .Where(status => SafetyVerdict.From(Summary(status, verified: 3)).Kind == SafetyVerdictKind.Safe)
+            .ToArray();
+
+        Assert.Equal(new[] { OverallSafetyStatus.SafeToFormat }, safeStatuses);
+        Assert.Equal(SafetyVerdictKind.NotChecked, SafetyVerdict.NotChecked.Kind);
+        Assert.Equal(SafetyVerdictKind.InputsChanged, SafetyVerdict.InputsChanged("Source path changed").Kind);
+    }
+
+    [Fact]
+    public void ChangedInputs_SayWhatChanged()
+    {
+        Assert.Equal(
+            "Source path changed, so the last result no longer applies.",
+            SafetyVerdict.InputsChanged("Source path changed").Explanation);
+    }
+
+    private static VerificationSummary Summary(
+        OverallSafetyStatus status,
+        int verified = 0,
+        int partial = 0,
+        int missing = 0,
+        int corrupt = 0,
+        VerificationMode mode = VerificationMode.Quick) => new(
+        TimestampUtc: new DateTime(2026, 12, 30, 0, 0, 0, DateTimeKind.Utc),
+        SourcePath: "/card",
+        Mode: mode,
+        TotalFiles: verified + partial + missing + corrupt,
+        TotalBytes: 0,
+        FullyVerifiedFiles: verified,
+        PartiallyVerifiedFiles: partial,
+        MissingFiles: missing,
+        CorruptFiles: corrupt,
+        SafetyStatus: status,
+        Duration: TimeSpan.FromSeconds(1));
+}

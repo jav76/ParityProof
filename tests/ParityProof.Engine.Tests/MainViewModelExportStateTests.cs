@@ -62,7 +62,7 @@ public sealed class MainViewModelExportStateTests
             vm.ConfirmCancelCommand.Execute(null);
             await run;
 
-            Assert.Equal("VERIFICATION CANCELLED", vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Verification cancelled by user.");
             harness.AssertVerdictCleared();
         });
     }
@@ -80,7 +80,7 @@ public sealed class MainViewModelExportStateTests
             harness.Engine.Gate.FailureToThrow = new IOException("Backup destination went offline");
             await vm.VerifyCommand.ExecuteAsync(null);
 
-            Assert.Equal("VERIFICATION FAILED", vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Verification failed: ");
             harness.AssertVerdictCleared();
         });
     }
@@ -151,7 +151,7 @@ public sealed class MainViewModelExportStateTests
             Assert.NotNull(summary);
             Assert.Equal(2, summary.TotalFiles);
             Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
-            Assert.StartsWith(VerdictTestHarness.UNSAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
         });
     }
 
@@ -175,7 +175,7 @@ public sealed class MainViewModelExportStateTests
             Assert.NotNull(exported);
             Assert.Equal(vm.AllDuplicateGroups.Count, exported.Groups.Count);
             Assert.Equal(vm.DuplicateFilesCount, exported.TotalDuplicateCopies);
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
             Assert.True(vm.ExportReportCommand.CanExecute("html"));
         });
     }

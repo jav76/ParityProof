@@ -13,7 +13,6 @@ namespace ParityProof.Engine.Tests;
 
 public sealed class MainViewModelCopyStateTests
 {
-    private const string PARTIAL_BADGE_PREFIX = "PARTIALLY BACKED UP";
 
     private static readonly string[] _missingPhotos = { "IMG_0001.JPG", "IMG_0002.JPG", "IMG_0003.JPG" };
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(10);
@@ -32,13 +31,14 @@ public sealed class MainViewModelCopyStateTests
             vm.ConfirmCancelCommand.Execute(null);
             await copy.WaitAsync(_timeout);
 
-            Assert.Equal("BACKUP COPY CANCELLED", vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "File copy cancelled by user.");
+            Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
             AssertCopyEndedWithoutVerification(harness);
 
             harness.Copier.Gate.Open();
             await vm.CopyMissingCommand.ExecuteAsync(null);
 
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
         });
     }
 
@@ -53,14 +53,14 @@ public sealed class MainViewModelCopyStateTests
             harness.Copier.Gate.FailureToThrow = new IOException("Drive went offline");
             await vm.CopyMissingCommand.ExecuteAsync(null);
 
-            Assert.Equal("BACKUP COPY FAILED", vm.SafetyBadgeText);
-            Assert.Contains("Drive went offline", vm.StatusMessage);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Backup copy failed: Drive went offline");
+            Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
             AssertCopyEndedWithoutVerification(harness);
 
             harness.Copier.Gate.FailureToThrow = null;
             await vm.CopyMissingCommand.ExecuteAsync(null);
 
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
         });
     }
 
@@ -79,10 +79,10 @@ public sealed class MainViewModelCopyStateTests
             await vm.CopyMissingCommand.ExecuteAsync(null);
 
             Assert.Equal(2, harness.Engine.RunCount);
-            Assert.StartsWith(PARTIAL_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Partial, vm.Verdict.Kind);
             Assert.Equal(_missingPhotos.Length, vm.PartialCount);
             Assert.True(vm.CanStartCopy);
-            Assert.Contains("3 of 3 files not copied to 'usb-stick'", vm.StatusMessage);
+            Assert.Equal("Copy incomplete: 3 of 3 files not copied to 'usb-stick'.", vm.Notice?.Message);
             foreach (string photo in _missingPhotos)
             {
                 Assert.True(File.Exists(Path.Combine(harness.BackupDir, photo)));
@@ -106,7 +106,8 @@ public sealed class MainViewModelCopyStateTests
             harness.Copier.FinishGate.Open();
             await copy.WaitAsync(_timeout);
 
-            Assert.Equal("BACKUP COPY CANCELLED", vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "File copy cancelled by user.");
+            Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
             AssertCopyEndedWithoutVerification(harness);
         });
     }
@@ -128,14 +129,14 @@ public sealed class MainViewModelCopyStateTests
             await WaitUntilAsync(() => vm.IsPaused || copy.IsCompleted);
 
             Assert.True(vm.IsPaused);
-            Assert.Equal("VERIFICATION PAUSED", vm.SafetyBadgeText);
+            Assert.Equal("Verification paused", vm.OperationHeadline);
             Assert.Equal("0.0s", vm.DurationFormatted);
             Assert.False(copy.IsCompleted);
 
             vm.RequestPauseResumeCommand.Execute(null);
             await copy.WaitAsync(_timeout);
 
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
         });
     }
 
@@ -170,7 +171,7 @@ public sealed class MainViewModelCopyStateTests
             harness.Copier.FinishGate.Open();
             await copy.WaitAsync(_timeout);
 
-            Assert.Equal(VerdictTestHarness.INPUTS_CHANGED_BADGE, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
             Assert.False(vm.IsOperationActive);
             Assert.Equal(1, harness.Engine.RunCount);
             harness.AssertVerdictCleared();
@@ -192,7 +193,8 @@ public sealed class MainViewModelCopyStateTests
             vm.ConfirmCancelCommand.Execute(null);
             await copy.WaitAsync(_timeout);
 
-            Assert.Equal("BACKUP COPY CANCELLED", vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "File copy cancelled by user.");
+            Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
             Assert.Equal(1, harness.Engine.RunCount);
             harness.AssertVerdictCleared();
         });
@@ -213,17 +215,21 @@ public sealed class MainViewModelCopyStateTests
             harness.Copier.FinishGate.Open();
             await copy.WaitAsync(_timeout);
 
-            Assert.StartsWith(PARTIAL_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Partial, vm.Verdict.Kind);
             Assert.Equal(_missingPhotos.Length, vm.PartialCount);
         });
     }
 
     // The user has to learn about files that were not copied, whatever happens to the verification after it.
     [Theory]
-    [InlineData("cancel", "VERIFICATION CANCELLED")]
-    [InlineData("fail", "VERIFICATION FAILED")]
-    [InlineData("card-removed", VerdictTestHarness.INPUTS_CHANGED_BADGE)]
-    public void CopyFailures_StayVisibleWhenTheVerificationDoesNotComplete(string ending, string expectedBadge)
+    [InlineData("cancel", SafetyVerdictKind.NotChecked, NoticeSeverity.Warning, "Verification cancelled by user.")]
+    [InlineData("fail", SafetyVerdictKind.NotChecked, NoticeSeverity.Error, "Verification failed: Drive went offline")]
+    [InlineData("card-removed", SafetyVerdictKind.InputsChanged, NoticeSeverity.Warning, "Inputs changed")]
+    public void CopyFailures_StayVisibleWhenTheVerificationDoesNotComplete(
+        string ending,
+        SafetyVerdictKind expectedKind,
+        NoticeSeverity expectedSeverity,
+        string expectedOutcome)
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -250,8 +256,11 @@ public sealed class MainViewModelCopyStateTests
             harness.Engine.Gate.Open();
             await copy.WaitAsync(_timeout);
 
-            Assert.Equal(expectedBadge, vm.SafetyBadgeText);
-            Assert.StartsWith("Copy incomplete: 3 of 3 files not copied to 'ssd'. ", vm.StatusMessage);
+            Assert.Equal(expectedKind, vm.Verdict.Kind);
+            VerdictTestHarness.AssertNotice(
+                vm,
+                expectedSeverity,
+                $"Copy incomplete: 3 of 3 files not copied to 'ssd'. {expectedOutcome}");
             harness.AssertVerdictCleared();
         });
     }
@@ -274,9 +283,9 @@ public sealed class MainViewModelCopyStateTests
             ];
             await vm.CopyMissingCommand.ExecuteAsync(null);
 
-            Assert.StartsWith("Copy incomplete: ", vm.StatusMessage);
-            Assert.Contains("1 of 3 files not copied to 'ssd'", vm.StatusMessage);
-            Assert.Contains("3 of 3 files not copied to 'usb-stick'", vm.StatusMessage);
+            Assert.Equal(
+                "Copy incomplete: 1 of 3 files not copied to 'ssd'; 3 of 3 files not copied to 'usb-stick'.",
+                vm.Notice?.Message);
         });
     }
 
@@ -300,7 +309,7 @@ public sealed class MainViewModelCopyStateTests
             await copy.WaitAsync(_timeout);
 
             Assert.Empty(Directory.GetFileSystemEntries(disabledBackup));
-            Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
         });
     }
 
@@ -325,7 +334,8 @@ public sealed class MainViewModelCopyStateTests
 
             harness.Copier.FinishGate.Open();
             await copy.WaitAsync(_timeout);
-            Assert.Equal("BACKUP COPY CANCELLED", vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "File copy cancelled by user.");
+            Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
         });
     }
 
@@ -338,11 +348,11 @@ public sealed class MainViewModelCopyStateTests
             MainViewModel vm = harness.ViewModel;
             harness.Copier.UnwritableDestination = harness.BackupDir;
             await vm.CopyMissingCommand.ExecuteAsync(null);
-            Assert.StartsWith("Copy incomplete: ", vm.StatusMessage);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Copy incomplete: ");
 
             await vm.VerifyCommand.ExecuteAsync(null);
 
-            Assert.StartsWith("Verification complete: ", vm.StatusMessage);
+            Assert.Null(vm.Notice);
         });
     }
 
@@ -401,7 +411,7 @@ public sealed class MainViewModelCopyStateTests
             vm.ConfirmCancelCommand.Execute(null);
             await copy.WaitAsync(_timeout);
 
-            Assert.Equal("VERIFICATION CANCELLED", vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Verification cancelled by user.");
             Assert.False(vm.ShowCancelConfirmation);
             harness.AssertVerdictCleared();
         });
@@ -417,8 +427,10 @@ public sealed class MainViewModelCopyStateTests
 
             await harness.ViewModel.CopyMissingCommand.ExecuteAsync(null);
 
-            Assert.Equal("BACKUP COPY FAILED", harness.ViewModel.SafetyBadgeText);
-            Assert.Equal("Copy error: The drive timed out", harness.ViewModel.StatusMessage);
+            VerdictTestHarness.AssertNotice(
+                harness.ViewModel,
+                NoticeSeverity.Error,
+                "Backup copy failed: The drive timed out");
             AssertCopyEndedWithoutVerification(harness);
         });
     }
@@ -436,8 +448,8 @@ public sealed class MainViewModelCopyStateTests
             IProgress<CopyProgressInfo>? progress = await harness.Copier.Entered.WaitAsync(_timeout);
 
             Assert.Equal("BACKUP COPY TRANSFER", vm.OperationTitle);
-            Assert.Equal("BACKUP COPY IN PROGRESS", vm.SafetyBadgeText);
-            Assert.Equal("Transferring unprotected media files...", vm.StatusMessage);
+            Assert.Equal("Backup copy in progress", vm.OperationHeadline);
+            Assert.Equal("Transferring unprotected media files...", vm.OperationStatusText);
             Assert.Equal("0 / 3", vm.FilesCounterText);
             Assert.False(vm.IsBatchIndeterminate);
             Assert.False(vm.HasCurrentFileProgress);
@@ -455,7 +467,7 @@ public sealed class MainViewModelCopyStateTests
             progress!.Report(report);
             await Task.Yield();
 
-            Assert.Equal("Copying (1/3): DCIM/IMG_0002.JPG", vm.StatusMessage);
+            Assert.Equal("Copying (1/3): DCIM/IMG_0002.JPG", vm.OperationStatusText);
             Assert.Equal("Copying: DCIM/IMG_0002.JPG", vm.CurrentProgressPhase);
             Assert.Equal("DCIM/IMG_0002.JPG", vm.CurrentFileDetailText);
             Assert.Equal("25% (1 KB / 4 KB)", vm.BatchProgressSummaryText);
@@ -473,13 +485,13 @@ public sealed class MainViewModelCopyStateTests
             await Task.Yield();
 
             Assert.True(vm.IsPaused);
-            Assert.Equal("BACKUP COPY PAUSED", vm.SafetyBadgeText);
-            Assert.Equal("Copy paused at file boundary.", vm.StatusMessage);
+            Assert.Equal("Backup copy paused", vm.OperationHeadline);
+            Assert.Equal("Copy paused at file boundary.", vm.OperationStatusText);
 
             vm.ConfirmCancelCommand.Execute(null);
             await copy.WaitAsync(_timeout);
 
-            Assert.Equal("File copy cancelled by user.", vm.StatusMessage);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "File copy cancelled by user.");
             Assert.False(vm.HasCurrentFileProgress);
         });
     }
