@@ -12,4 +12,4 @@ Only the latest release gets security fixes.
 
 ## Pull requests from forks
 
-Automatic checks do not run on pull requests from forks, because CI uses the maintainer's own hardware. Run the commands in [CONTRIBUTING.md](CONTRIBUTING.md) locally. The maintainer reviews the change before running it.
+Checks run on GitHub-hosted runners with a read-only token and no access to secrets. GitHub may hold the first run until the maintainer approves it.
