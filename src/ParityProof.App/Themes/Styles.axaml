@@ -9,6 +9,93 @@
         <Setter Property="Padding" Value="{StaticResource PanelPadding}"/>
     </Style>
 
+    <!-- The colored edge shows the state. Text stays on a neutral surface, because white on a status color is hard to read. -->
+    <Style Selector="Border.banner, Border.notice">
+        <Setter Property="Background" Value="{DynamicResource SurfacePanel}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}"/>
+    </Style>
+    <Style Selector="Border.banner">
+        <Setter Property="BorderBrush" Value="{DynamicResource StatusNotChecked}"/>
+        <Setter Property="BorderThickness" Value="10,0,0,0"/>
+        <Setter Property="Padding" Value="{StaticResource PanelPadding}"/>
+    </Style>
+    <Style Selector="Border.banner.safe">
+        <Setter Property="BorderBrush" Value="{DynamicResource StatusVerified}"/>
+    </Style>
+    <Style Selector="Border.banner.partial, Border.banner.incomplete">
+        <Setter Property="BorderBrush" Value="{DynamicResource StatusPartial}"/>
+    </Style>
+    <Style Selector="Border.banner.unsafe">
+        <Setter Property="BorderBrush" Value="{DynamicResource StatusMissing}"/>
+    </Style>
+    <!-- Last, so that an old verdict never colors a running operation -->
+    <Style Selector="Border.banner.operation">
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlAccent}"/>
+    </Style>
+
+    <Style Selector="Border.notice">
+        <Setter Property="BorderBrush" Value="{DynamicResource ControlAccent}"/>
+        <Setter Property="BorderThickness" Value="4,0,0,0"/>
+        <Setter Property="Padding" Value="12,6"/>
+    </Style>
+    <Style Selector="Border.notice.warning">
+        <Setter Property="BorderBrush" Value="{DynamicResource StatusPartial}"/>
+    </Style>
+    <Style Selector="Border.notice.error">
+        <Setter Property="BorderBrush" Value="{DynamicResource StatusMissing}"/>
+    </Style>
+
+    <Style Selector="Border.badge">
+        <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}"/>
+        <Setter Property="Padding" Value="6,2"/>
+    </Style>
+
+    <!-- A figure with its name above it -->
+    <Style Selector="HeaderedContentControl.total">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeTitle}"/>
+        <Setter Property="Padding" Value="12,8"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{DynamicResource SurfacePanel}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                        CornerRadius="{StaticResource ControlRadius}" Padding="{TemplateBinding Padding}">
+                    <StackPanel Spacing="2">
+                        <!-- Text in a template is hidden from screen readers unless it asks to be shown -->
+                        <TextBlock Classes="caption" Text="{TemplateBinding Header}" AutomationProperties.AccessibilityView="Content"/>
+                        <ContentPresenter Content="{TemplateBinding Content}" FontWeight="SemiBold" TextElement.FontFeatures="tnum"/>
+                    </StackPanel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </Style>
+    <Style Selector="HeaderedContentControl.total.compact">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+        <Setter Property="Padding" Value="10,6"/>
+    </Style>
+
+    <Style Selector="ProgressBar.operation">
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+        <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}"/>
+    </Style>
+
+    <Style Selector="TextBlock.heading">
+        <Setter Property="FontFamily" Value="{StaticResource FontHeading}"/>
+        <Setter Property="FontSize" Value="{StaticResource FontSizeTitle}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+
+    <Style Selector="TextBlock.heading.verdict">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeVerdict}"/>
+    </Style>
+
+    <Style Selector="TextBlock.supporting">
+        <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
+        <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+    </Style>
+
     <Style Selector="TextBlock.caption">
         <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
         <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}"/>
@@ -18,6 +105,7 @@
     <!-- Numbers that line up below each other. The digits of the text font have different widths without "tnum". -->
     <Style Selector="TextBlock.figures">
         <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
+        <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
         <Setter Property="FontFeatures" Value="tnum"/>
     </Style>
 
@@ -83,5 +171,10 @@
             <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
         </Style>
+    </Style>
+
+    <Style Selector="Button.compact">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+        <Setter Property="Padding" Value="10,4"/>
     </Style>
 </Styles>

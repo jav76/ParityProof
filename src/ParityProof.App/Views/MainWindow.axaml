@@ -11,8 +11,8 @@
         x:Class="ParityProof.App.Views.MainWindow"
         x:Name="MainWindowRoot"
         x:DataType="vm:MainViewModel"
-        Background="#0B0F17"
-        Foreground="#F3F4F6"
+        Background="{DynamicResource SurfaceWindow}"
+        Foreground="{DynamicResource TextPrimary}"
         MinWidth="960" MinHeight="650"
         Title="{Binding WindowTitle}">
 
@@ -66,112 +66,103 @@
         </Border.Styles>
         <Grid RowDefinitions="Auto,Auto,*">
         <!-- 1. Header Bar -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
+        <Grid x:Name="HeaderBar" TextElement.FontFamily="{StaticResource FontText}" Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,16">
             <StackPanel Grid.Column="0" Orientation="Vertical" Spacing="4">
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                    <TextBlock Text="PARITYPROOF" FontSize="20" FontWeight="Bold" Foreground="#38BDF8" LetterSpacing="1"/>
-                    <Border Background="#1E293B" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding AppVersionDisplay}" FontSize="11" Foreground="#94A3B8" FontFamily="Consolas,monospace"/>
+                    <TextBlock Text="PARITYPROOF" Classes="heading" LetterSpacing="1"/>
+                    <Border Classes="badge" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding AppVersionDisplay}" Classes="data"/>
                     </Border>
                 </StackPanel>
-                <TextBlock Text="Cross-Platform High-Performance Media Backup &amp; Integrity Verification"
-                           FontSize="12" Foreground="#94A3B8"/>
+                <TextBlock Text="Cross-Platform High-Performance Media Backup &amp; Integrity Verification" Classes="caption"/>
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <Button Content="Export HTML" Command="{Binding ExportReportCommand}" CommandParameter="html"
-                        AutomationProperties.Name="Export HTML Verification Report"
-                        Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" Padding="12,6"/>
-                <Button Content="Export CSV" Command="{Binding ExportReportCommand}" CommandParameter="csv"
-                        AutomationProperties.Name="Export CSV Verification Report"
-                        Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" Padding="12,6"/>
-                <Button Content="Export JSON" Command="{Binding ExportReportCommand}" CommandParameter="json"
-                        AutomationProperties.Name="Export JSON Verification Report"
-                        Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" Padding="12,6"/>
-                <Button Content="📂 Open Report" Command="{Binding OpenLastReportCommand}"
+                <Button Content="Export HTML" Command="{Binding ExportReportCommand}" CommandParameter="html" Classes="secondary"
+                        AutomationProperties.Name="Export HTML Verification Report"/>
+                <Button Content="Export CSV" Command="{Binding ExportReportCommand}" CommandParameter="csv" Classes="secondary"
+                        AutomationProperties.Name="Export CSV Verification Report"/>
+                <Button Content="Export JSON" Command="{Binding ExportReportCommand}" CommandParameter="json" Classes="secondary"
+                        AutomationProperties.Name="Export JSON Verification Report"/>
+                <Button Content="Open Report" Command="{Binding OpenLastReportCommand}" Classes="secondary"
                         AutomationProperties.Name="Open Exported Verification Report"
-                        IsVisible="{Binding HasExportedReport}"
-                        Background="#0F766E" Foreground="#F0FDFA" BorderBrush="#14B8A6" Padding="12,6"/>
-                <Button AutomationProperties.Name="Text and Interface Scaling Accessibility Options"
-                        Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" Padding="10,6"
+                        IsVisible="{Binding HasExportedReport}"/>
+                <Button AutomationProperties.Name="Text and Interface Scaling Accessibility Options" Classes="secondary"
                         ToolTip.Tip="Adjust Text and Interface Scaling (Ctrl++/Ctrl+-/Ctrl+0)">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <TextBlock Text="Aa" FontWeight="Bold" FontSize="12" Foreground="#38BDF8" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding TextScalePercentageText}" VerticalAlignment="Center" FontSize="11" Foreground="#94A3B8"/>
+                        <TextBlock Text="Aa" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding TextScalePercentageText}" Classes="caption" VerticalAlignment="Center"/>
                     </StackPanel>
                     <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedRight">
-                            <Border Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="16" Width="280">
+                            <Border Classes="panel" Width="280">
                                 <StackPanel Spacing="12">
                                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <TextBlock Text="ACCESSIBILITY" FontSize="14" FontWeight="Bold" Foreground="#38BDF8"/>
-                                        <Border Background="#1E293B" CornerRadius="4" Padding="4,1" VerticalAlignment="Center">
-                                            <TextBlock Text="Display" FontSize="9" FontWeight="Bold" Foreground="#A78BFA"/>
+                                        <TextBlock Text="ACCESSIBILITY" Classes="heading"/>
+                                        <Border Classes="badge" VerticalAlignment="Center">
+                                            <TextBlock Text="Display" Classes="caption"/>
                                         </Border>
                                     </StackPanel>
                                     <TextBlock Text="Adjust text and interface scaling for enhanced readability."
-                                               FontSize="11" Foreground="#94A3B8" TextWrapping="Wrap"/>
-                                    <Separator Background="#1E293B" Height="1"/>
+                                               Classes="supporting" TextWrapping="Wrap"/>
+                                    <Separator Background="{DynamicResource Line}" Height="1"/>
                                     <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                                        <Button Grid.Column="0" Content="A−" Command="{Binding DecreaseTextScaleCommand}"
+                                        <Button Grid.Column="0" Content="A−" Command="{Binding DecreaseTextScaleCommand}" Classes="secondary"
                                                 IsEnabled="{Binding CanDecreaseScale}"
-                                                AutomationProperties.Name="Decrease text scaling"
-                                                Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" Padding="12,5" FontWeight="Bold"/>
-                                        <TextBlock Grid.Column="1" Text="{Binding TextScalePercentageText}"
-                                                   FontWeight="Bold" FontSize="16" Foreground="#F8FAFC"
+                                                AutomationProperties.Name="Decrease text scaling"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding TextScalePercentageText}" Classes="heading"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        <Button Grid.Column="2" Content="A+" Command="{Binding IncreaseTextScaleCommand}"
+                                        <Button Grid.Column="2" Content="A+" Command="{Binding IncreaseTextScaleCommand}" Classes="secondary"
                                                 IsEnabled="{Binding CanIncreaseScale}"
-                                                AutomationProperties.Name="Increase text scaling"
-                                                Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" Padding="12,5" FontWeight="Bold"/>
+                                                AutomationProperties.Name="Increase text scaling"/>
                                     </Grid>
-                                    <UniformGrid Columns="5" Margin="0,4,0,0">
-                                        <Button Content="90%" Command="{Binding SetTextScaleCommand}" CommandParameter="0.90"
-                                                Background="#1E293B" Foreground="#94A3B8" BorderBrush="#334155" Padding="4,4" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="1"/>
-                                        <Button Content="100%" Command="{Binding SetTextScaleCommand}" CommandParameter="1.00"
-                                                Background="#1E293B" Foreground="#F8FAFC" BorderBrush="#38BDF8" Padding="4,4" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="1" FontWeight="SemiBold"/>
-                                        <Button Content="110%" Command="{Binding SetTextScaleCommand}" CommandParameter="1.10"
-                                                Background="#1E293B" Foreground="#94A3B8" BorderBrush="#334155" Padding="4,4" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="1"/>
-                                        <Button Content="125%" Command="{Binding SetTextScaleCommand}" CommandParameter="1.25"
-                                                Background="#1E293B" Foreground="#94A3B8" BorderBrush="#334155" Padding="4,4" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="1"/>
-                                        <Button Content="150%" Command="{Binding SetTextScaleCommand}" CommandParameter="1.50"
-                                                Background="#1E293B" Foreground="#94A3B8" BorderBrush="#334155" Padding="4,4" FontSize="10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="1"/>
+                                    <UniformGrid Columns="5" ColumnSpacing="4" Margin="0,4,0,0">
+                                        <UniformGrid.Styles>
+                                            <Style Selector="Button.secondary">
+                                                <Setter Property="Padding" Value="0,4"/>
+                                                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                                                <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                            </Style>
+                                        </UniformGrid.Styles>
+                                        <Button Content="90%" Command="{Binding SetTextScaleCommand}" CommandParameter="0.90" Classes="secondary compact"/>
+                                        <Button Content="100%" Command="{Binding SetTextScaleCommand}" CommandParameter="1.00" Classes="secondary compact"/>
+                                        <Button Content="110%" Command="{Binding SetTextScaleCommand}" CommandParameter="1.10" Classes="secondary compact"/>
+                                        <Button Content="125%" Command="{Binding SetTextScaleCommand}" CommandParameter="1.25" Classes="secondary compact"/>
+                                        <Button Content="150%" Command="{Binding SetTextScaleCommand}" CommandParameter="1.50" Classes="secondary compact"/>
                                     </UniformGrid>
-                                    <Button Content="Reset to Default (100%)" Command="{Binding ResetTextScaleCommand}"
-                                            Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155"
-                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,5" FontSize="11"/>
-                                    <TextBlock Text="Shortcuts: Ctrl++ / Ctrl+- / Ctrl+0" FontSize="10" Foreground="#64748B" HorizontalAlignment="Center"/>
+                                    <Button Content="Reset to Default (100%)" Command="{Binding ResetTextScaleCommand}" Classes="secondary compact"
+                                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                                    <TextBlock Text="Shortcuts: Ctrl++ / Ctrl+- / Ctrl+0" Classes="caption" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </Border>
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-                <Button AutomationProperties.Name="About ParityProof and Build Information"
-                        Background="#1E293B" Foreground="#E2E8F0" BorderBrush="#334155" Padding="12,6">
+                <Button AutomationProperties.Name="About ParityProof and Build Information" Classes="secondary">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <PathIcon Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-5h2v-4h-2v4zm0-6h2V7h-2v2z"
-                                  Width="13" Height="13" Foreground="#38BDF8" VerticalAlignment="Center"/>
+                                  Width="13" Height="13" VerticalAlignment="Center"/>
                         <TextBlock Text="About" VerticalAlignment="Center"/>
                     </StackPanel>
                     <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedRight">
-                            <Border Background="#0F172A" BorderBrush="#1E293B" BorderThickness="1" CornerRadius="8" Padding="16" Width="300">
+                            <Border Classes="panel" Width="300">
                                 <StackPanel Spacing="8">
                                     <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <TextBlock Text="PARITYPROOF" FontSize="15" FontWeight="Bold" Foreground="#38BDF8"/>
-                                        <Border Background="#1E293B" CornerRadius="4" Padding="4,1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding BuildConfiguration}" FontSize="9" FontWeight="Bold" Foreground="#A78BFA"/>
+                                        <TextBlock Text="PARITYPROOF" Classes="heading"/>
+                                        <Border Classes="badge" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding BuildConfiguration}" Classes="caption"/>
                                         </Border>
                                     </StackPanel>
-                                    <TextBlock Text="{Binding AppVersionDisplay}" FontSize="12" Foreground="#E2E8F0" FontWeight="SemiBold"/>
-                                    <Separator Background="#1E293B" Height="1"/>
-                                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" Margin="0,2">
-                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Version:" FontSize="11" Foreground="#64748B" Margin="0,0,10,4"/>
-                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding BuildSemVer}" FontSize="11" Foreground="#94A3B8" FontFamily="Consolas,monospace"/>
-                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Commit:" FontSize="11" Foreground="#64748B" Margin="0,0,10,4"/>
-                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding BuildCommitSha}" FontSize="11" Foreground="#94A3B8" FontFamily="Consolas,monospace"/>
-                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Build:" FontSize="11" Foreground="#64748B"/>
-                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding BuildConfiguration}" FontSize="11" Foreground="#94A3B8"/>
+                                    <TextBlock Text="{Binding AppVersionDisplay}" Classes="data"/>
+                                    <Separator Background="{DynamicResource Line}" Height="1"/>
+                                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4" Margin="0,2">
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="Version:" Classes="caption"/>
+                                        <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding BuildSemVer}" Classes="data"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Commit:" Classes="caption"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding BuildCommitSha}" Classes="data"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="Build:" Classes="caption"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding BuildConfiguration}" Classes="data"/>
                                     </Grid>
                                 </StackPanel>
                             </Border>
@@ -181,156 +172,89 @@
             </StackPanel>
         </Grid>
 
-        <!-- 2. Hero Safety Banner, Summary Metrics & Sleek Glassmorphic Progress Hub -->
-        <StackPanel Grid.Row="1" Spacing="12" Margin="0,0,0,16">
+        <!-- 2. Safety verdict or running operation, notice, totals and progress -->
+        <StackPanel x:Name="SummaryArea" TextElement.FontFamily="{StaticResource FontText}" Grid.Row="1" Spacing="12" Margin="0,0,0,16">
             <!-- The verdict, or the running operation in its place -->
-            <Border x:Name="Banner" Background="{Binding BannerColor}" CornerRadius="8" Padding="16">
+            <Border x:Name="Banner" Classes="banner"
+                    Classes.safe="{Binding Verdict.Kind, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Safe}"
+                    Classes.partial="{Binding Verdict.Kind, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Partial}"
+                    Classes.incomplete="{Binding Verdict.Kind, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=NotFullyChecked}"
+                    Classes.unsafe="{Binding Verdict.Kind, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Unsafe}"
+                    Classes.operation="{Binding IsOperationActive}">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel x:Name="VerdictPanel" Grid.Column="0" Spacing="4" VerticalAlignment="Center"
                                 IsVisible="{Binding !IsOperationActive}">
-                        <TextBlock Text="{Binding Verdict.Headline}" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding Verdict.Explanation}" FontSize="13" Foreground="#FFFFFF" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Verdict.Headline}" Classes="heading verdict" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Verdict.Explanation}" Classes="supporting" TextWrapping="Wrap"/>
                     </StackPanel>
                     <StackPanel x:Name="OperationPanel" Grid.Column="0" Spacing="4" VerticalAlignment="Center"
                                 IsVisible="{Binding IsOperationActive}">
-                        <TextBlock Text="{Binding OperationHeadline}" FontSize="18" FontWeight="Bold" Foreground="#FFFFFF"/>
-                        <TextBlock Text="{Binding OperationStatusText}" FontSize="13" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Text="{Binding OperationHeadline}" Classes="heading"/>
+                        <TextBlock Text="{Binding OperationStatusText}" Classes="supporting" TextTrimming="CharacterEllipsis"/>
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding DurationFormatted}" FontSize="16" FontWeight="SemiBold"
-                               Foreground="#FFFFFF" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding DurationFormatted}" Classes="figures" FontSize="{StaticResource FontSizeEmphasis}"
+                               VerticalAlignment="Center"/>
                 </Grid>
             </Border>
 
-            <Border x:Name="NoticePanel" Classes="notice" CornerRadius="6" BorderThickness="1" Padding="12,6"
+            <Border x:Name="NoticePanel" Classes="notice"
                     Classes.warning="{Binding Notice.IsWarning, FallbackValue=False}"
                     Classes.error="{Binding Notice.IsError, FallbackValue=False}"
                     IsVisible="{Binding HasNotice}">
-                <Border.Styles>
-                    <Style Selector="Border.notice">
-                        <Setter Property="Background" Value="#111827"/>
-                        <Setter Property="BorderBrush" Value="#334155"/>
-                    </Style>
-                    <Style Selector="Border.notice.warning">
-                        <Setter Property="Background" Value="#451A03"/>
-                        <Setter Property="BorderBrush" Value="#F59E0B"/>
-                    </Style>
-                    <Style Selector="Border.notice.error">
-                        <Setter Property="Background" Value="#450A0A"/>
-                        <Setter Property="BorderBrush" Value="#EF4444"/>
-                    </Style>
-                </Border.Styles>
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-                    <TextBlock Grid.Column="0" Text="{Binding Notice.SeverityText}" FontSize="11" FontWeight="Bold" VerticalAlignment="Center"/>
-                    <TextBlock Grid.Column="1" Text="{Binding Notice.Message}" FontSize="12" VerticalAlignment="Center"
+                    <TextBlock Grid.Column="0" Text="{Binding Notice.SeverityText}" Classes="supporting" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Notice.Message}" Classes="supporting" VerticalAlignment="Center"
                                TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
                                ToolTip.Tip="{Binding Notice.Message}"
                                AutomationProperties.LiveSetting="Polite"/>
                     <Button x:Name="NoticeActionButton" Grid.Column="2" Content="{Binding Notice.ActionText}" Command="{Binding Notice.Action}"
-                            IsVisible="{Binding Notice.HasAction, FallbackValue=False}"
-                            Background="#334155" Foreground="#F8FAFC" Padding="10,4" FontSize="11"/>
-                    <Button Grid.Column="3" Content="Dismiss" Command="{Binding DismissNoticeCommand}"
-                            AutomationProperties.Name="Dismiss notice"
-                            Background="#334155" Foreground="#F8FAFC" Padding="10,4" FontSize="11"/>
+                            Classes="secondary compact" IsVisible="{Binding Notice.HasAction, FallbackValue=False}"/>
+                    <Button Grid.Column="3" Content="Dismiss" Command="{Binding DismissNoticeCommand}" Classes="secondary compact"
+                            AutomationProperties.Name="Dismiss notice"/>
                 </Grid>
             </Border>
 
-            <!-- Metrics Strip -->
-            <Grid ColumnDefinitions="*,1.2*,*,*,*,*,1.2*,1.35*">
-                <Border Grid.Column="0" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="0,0,4,0">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="TOTAL FILES" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding TotalFiles}" FontSize="18" FontWeight="Bold" Foreground="#F8FAFC"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Column="1" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,4,0">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="TOTAL SIZE" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding TotalSizeFormatted}" FontSize="18" FontWeight="Bold" Foreground="#38BDF8"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Column="2" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,4,0">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="VERIFIED" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding VerifiedCount}" FontSize="18" FontWeight="Bold" Foreground="#10B981"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Column="3" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,4,0">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="MISSING" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding MissingCount}" FontSize="18" FontWeight="Bold" Foreground="#F43F5E"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Column="4" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,4,0"
-                        ToolTip.Tip="Files that are verified on some backups but not on all of them">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="PARTIAL" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding PartialCount}" FontSize="18" FontWeight="Bold" Foreground="#FDE047"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Column="5" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,4,0">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="CORRUPTED" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding CorruptCount}" FontSize="18" FontWeight="Bold" Foreground="#F59E0B"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Column="6" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,4,0">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="RECLAIMABLE" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding ReclaimableSpaceFormatted}" FontSize="18" FontWeight="Bold" Foreground="#F59E0B"/>
-                    </StackPanel>
-                </Border>
-
-                <Border Grid.Column="7" Background="#111827" BorderBrush="#1F2937" BorderThickness="1" CornerRadius="6" Padding="12,8" Margin="4,0,0,0">
-                    <StackPanel Spacing="2">
-                        <TextBlock Text="SCAN MODE" FontSize="10" Foreground="#64748B" FontWeight="Bold"/>
-                        <TextBlock Text="{Binding DisplayedScanMode}" FontSize="16" FontWeight="Bold" Foreground="#A855F7"/>
-                    </StackPanel>
-                </Border>
+            <!-- Totals -->
+            <Grid ColumnDefinitions="*,1.2*,*,*,*,*,1.2*,1.35*" ColumnSpacing="8">
+                <HeaderedContentControl Grid.Column="0" Classes="total" Header="Total files" Content="{Binding TotalFiles}"/>
+                <HeaderedContentControl Grid.Column="1" Classes="total" Header="Total size" Content="{Binding TotalSizeFormatted}"/>
+                <HeaderedContentControl Grid.Column="2" Classes="total" Header="Verified" Content="{Binding VerifiedCount}"/>
+                <HeaderedContentControl Grid.Column="3" Classes="total" Header="Missing" Content="{Binding MissingCount}"/>
+                <HeaderedContentControl Grid.Column="4" Classes="total" Header="Partial" Content="{Binding PartialCount}"
+                                        ToolTip.Tip="Files that are verified on some backups but not on all of them"/>
+                <HeaderedContentControl Grid.Column="5" Classes="total" Header="Corrupt" Content="{Binding CorruptCount}"/>
+                <HeaderedContentControl Grid.Column="6" Classes="total" Header="Reclaimable" Content="{Binding ReclaimableSpaceFormatted}"/>
+                <HeaderedContentControl Grid.Column="7" Classes="total" Header="Scan mode" Content="{Binding DisplayedScanMode}"/>
             </Grid>
 
-            <!-- Sleek Glassmorphic Progress Hub (Auto-collapses when idle, expands when active) -->
-            <Border Background="#131B2E"
-                    BorderBrush="{Binding OperationAccentColor}"
-                    BorderThickness="1.5"
-                    CornerRadius="10"
-                    Padding="16,14"
-                    IsVisible="{Binding IsOperationActive}">
+            <!-- Progress (only while an operation runs) -->
+            <Border Classes="panel" IsVisible="{Binding IsOperationActive}">
                 <StackPanel Spacing="12">
                     <!-- 1. Header & Quick Actions -->
                     <Grid ColumnDefinitions="Auto,*,Auto">
-                        <!-- Left Badges -->
                         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                            <Border Background="#1E293B" CornerRadius="6" Padding="8,4">
-                                <TextBlock Text="{Binding OperationTitle}" FontSize="11" FontWeight="Bold" Foreground="{Binding OperationAccentColor}"/>
+                            <Border Classes="badge">
+                                <TextBlock Text="{Binding OperationTitle}" Classes="supporting" FontWeight="SemiBold"/>
                             </Border>
-                            <Border Background="{Binding StateBadgeBackground}" CornerRadius="6" Padding="8,4">
-                                <TextBlock Text="{Binding StateBadgeText}" FontSize="11" FontWeight="Bold" Foreground="{Binding StateBadgeForeground}"/>
+                            <Border Classes="badge">
+                                <TextBlock Text="{Binding StateBadgeText}" Classes="supporting" FontWeight="SemiBold"/>
                             </Border>
                         </StackPanel>
 
                         <!-- Middle Active Phase Details -->
                         <StackPanel Grid.Column="1" Classes="tall" VerticalAlignment="Center" Margin="16,0" Spacing="2">
-                            <TextBlock Text="{Binding CurrentProgressPhase}" FontSize="13" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis"/>
-                            <TextBlock Text="{Binding CurrentFileDetailText}" FontSize="11" Foreground="#94A3B8" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding CurrentProgressPhase}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding CurrentFileDetailText}" Classes="caption" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
 
                         <!-- Overall progress on one line, for short windows (the banner already shows the phase) -->
                         <Grid Grid.Column="1" Classes="short" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="16,0" VerticalAlignment="Center">
-                            <TextBlock Grid.Column="0" Text="{Binding BatchProgressPercentage, StringFormat={}{0:F0}%}"
-                                       FontSize="12" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
-                            <ProgressBar Grid.Column="1" Value="{Binding BatchProgressPercentage}"
+                            <TextBlock Grid.Column="0" Text="{Binding BatchProgressPercentage, StringFormat={}{0:F0}%}" Classes="figures" VerticalAlignment="Center"/>
+                            <ProgressBar Grid.Column="1" Value="{Binding BatchProgressPercentage}" Classes="operation"
                                          AutomationProperties.Name="Overall Progress"
                                          IsIndeterminate="{Binding IsBatchIndeterminate}"
-                                         MinWidth="0" Maximum="100" Height="10" CornerRadius="5"
-                                         Foreground="{Binding OperationAccentColor}" Background="#1A2234"/>
-                            <TextBlock Grid.Column="2" Text="{Binding EtaText, StringFormat='ETA {0}'}"
-                                       FontSize="12" FontWeight="SemiBold" Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                         MinWidth="0" Maximum="100" Height="10"/>
+                            <TextBlock Grid.Column="2" Text="{Binding EtaText, StringFormat='ETA {0}'}" Classes="figures" VerticalAlignment="Center"/>
                         </Grid>
 
                         <!-- Right Actions (Pause/Resume & Cancel) -->
@@ -339,132 +263,78 @@
                                     Command="{Binding RequestPauseResumeCommand}"
                                     AutomationProperties.Name="Pause or Resume Current Operation (Ctrl+P)"
                                     IsEnabled="{Binding CanPauseResume}"
-                                    Background="{Binding PauseResumeButtonBackground}"
-                                    Foreground="#FFFFFF"
-                                    FontWeight="Bold"
-                                    Padding="14,6"
-                                    FontSize="11"/>
+                                    Classes="secondary compact"/>
                             <Button Content="⏹ CANCEL"
                                     Command="{Binding RequestCancelCommand}"
                                     AutomationProperties.Name="Cancel Active Operation"
                                     IsEnabled="{Binding IsOperationActive}"
-                                    Background="#1E293B"
-                                    BorderBrush="#EF4444"
-                                    BorderThickness="1"
-                                    Foreground="#EF4444"
-                                    FontWeight="Bold"
-                                    Padding="14,6"
-                                    FontSize="11"/>
+                                    Classes="secondary compact"/>
                         </StackPanel>
                     </Grid>
 
-                    <!-- 2. Inline Cancellation Confirmation Alert Strip -->
-                    <Border IsVisible="{Binding ShowCancelConfirmation}"
-                            Background="#2A1218"
-                            BorderBrush="#EF4444"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Padding="12,8">
-                        <Grid ColumnDefinitions="*,Auto,Auto">
+                    <!-- 2. Cancel question -->
+                    <Border IsVisible="{Binding ShowCancelConfirmation}" Classes="notice warning">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                <TextBlock Text="⚠️ Cancel active operation?" FontWeight="Bold" Foreground="#FECDD3" FontSize="12" VerticalAlignment="Center"/>
-                                <TextBlock Text="{Binding CancelConfirmationMessage}" Foreground="#FDA4AF" FontSize="11" VerticalAlignment="Center"/>
+                                <TextBlock Text="Cancel active operation?" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding CancelConfirmationMessage}" Classes="supporting" VerticalAlignment="Center"/>
                             </StackPanel>
-                            <Button Grid.Column="1" Content="Yes, Cancel" Command="{Binding ConfirmCancelCommand}"
-                                    Background="#EF4444" Foreground="#FFFFFF" FontWeight="Bold" Padding="12,5" FontSize="11" Margin="0,0,8,0"/>
-                            <Button Grid.Column="2" Content="Keep Running" Command="{Binding DismissCancelCommand}"
-                                    Background="#334155" Foreground="#F8FAFC" FontWeight="Bold" Padding="12,5" FontSize="11"/>
+                            <Button Grid.Column="1" Content="Yes, Cancel" Command="{Binding ConfirmCancelCommand}" Classes="primary compact"/>
+                            <Button Grid.Column="2" Content="Keep Running" Command="{Binding DismissCancelCommand}" Classes="secondary compact"/>
                         </Grid>
                     </Border>
 
                     <!-- 3. Overall Progress, Current File & Drives -->
-                    <Border Classes="tall" Background="#0C1220"
-                            BorderBrush="#1F2937"
-                            BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="14,12">
-                        <StackPanel Spacing="10">
-                            <!-- Overall Progress Header -->
-                            <Grid ColumnDefinitions="Auto,*,Auto">
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <Border Background="#1E293B" CornerRadius="4" Padding="6,2">
-                                        <TextBlock Text="OVERALL" FontSize="10" FontWeight="Bold" Foreground="#38BDF8"/>
-                                    </Border>
-                                    <TextBlock Text="{Binding BatchProgressPercentage, StringFormat={}{0:F0}%}"
-                                               FontSize="12" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
-                                </StackPanel>
-                                <TextBlock Grid.Column="2" Text="{Binding BatchProgressSummaryText}"
-                                           FontSize="11" FontWeight="SemiBold" Foreground="#94A3B8" VerticalAlignment="Center"/>
-                            </Grid>
-
-                            <!-- Overall Progress Bar -->
-                            <ProgressBar Value="{Binding BatchProgressPercentage}"
-                                         AutomationProperties.Name="Overall Progress"
-                                         IsIndeterminate="{Binding IsBatchIndeterminate}"
-                                         Maximum="100" Height="10" CornerRadius="5"
-                                         Foreground="{Binding OperationAccentColor}" Background="#1A2234"/>
-
-                            <!-- Current file: only while copying, the one operation that reports bytes within a file -->
-                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" IsVisible="{Binding HasCurrentFileProgress}">
-                                <TextBlock Grid.Column="0" Text="{Binding CurrentFileLabelText}" FontSize="12" Foreground="#E2E8F0"
-                                           TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Grid.Column="1" Text="{Binding CurrentFileProgressText}" FontSize="12" Foreground="#94A3B8" Margin="12,0,0,0"/>
-                                <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Value="{Binding CurrentFileProgressPercentage}" Maximum="100"
-                                             Height="4" CornerRadius="2" Margin="0,4,0,0"
-                                             AutomationProperties.Name="Current File Progress"
-                                             Background="#1E293B" Foreground="#F59E0B"/>
-                            </Grid>
-
-                            <!-- One row per drive: what it is doing, and its speed when that is measured -->
-                            <ScrollViewer MaxHeight="120" IsVisible="{Binding HasDriveActivity}">
-                                <ItemsControl ItemsSource="{Binding DriveActivities}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:DriveActivityViewModel">
-                                            <Grid ColumnDefinitions="*,*,90" Margin="0,2">
-                                                <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="12" FontWeight="SemiBold" Foreground="#E2E8F0"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding ActivityText}" FontSize="12" Foreground="#94A3B8"
-                                                           TextTrimming="CharacterEllipsis"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding SpeedText}" FontSize="12" Foreground="#F8FAFC"
-                                                           TextAlignment="Right"/>
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </ScrollViewer>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- 4. Live Telemetry Strip -->
-                    <Grid Classes="tall" ColumnDefinitions="*,*,*,*">
-                        <Border Grid.Column="0" Background="#111827" CornerRadius="4" Padding="10,6" Margin="0,0,4,0">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="THROUGHPUT" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
-                                <TextBlock Text="{Binding ThroughputText}" FontSize="13" FontWeight="Bold" Foreground="#F8FAFC"/>
+                    <StackPanel Classes="tall" Spacing="10">
+                        <!-- Overall Progress Header -->
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="Overall" Classes="supporting" VerticalAlignment="Center"/>
+                                <TextBlock Text="{Binding BatchProgressPercentage, StringFormat={}{0:F0}%}" Classes="figures" VerticalAlignment="Center"/>
                             </StackPanel>
-                        </Border>
+                            <TextBlock Grid.Column="2" Text="{Binding BatchProgressSummaryText}" Classes="supporting" VerticalAlignment="Center"/>
+                        </Grid>
 
-                        <Border Grid.Column="1" Background="#111827" CornerRadius="4" Padding="10,6" Margin="4,0,4,0">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="ELAPSED TIME" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
-                                <TextBlock Text="{Binding DurationFormatted}" FontSize="13" FontWeight="Bold" Foreground="#F8FAFC"/>
-                            </StackPanel>
-                        </Border>
+                        <!-- Overall Progress Bar -->
+                        <ProgressBar Value="{Binding BatchProgressPercentage}" Classes="operation"
+                                     AutomationProperties.Name="Overall Progress"
+                                     IsIndeterminate="{Binding IsBatchIndeterminate}"
+                                     Maximum="100" Height="10"/>
 
-                        <Border Grid.Column="2" Background="#111827" CornerRadius="4" Padding="10,6" Margin="4,0,4,0">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="EST. REMAINING" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
-                                <TextBlock Text="{Binding EtaText}" FontSize="13" FontWeight="Bold" Foreground="#F8FAFC"/>
-                            </StackPanel>
-                        </Border>
+                        <!-- Current file: only while copying, the one operation that reports bytes within a file -->
+                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4"
+                              IsVisible="{Binding HasCurrentFileProgress}">
+                            <TextBlock Grid.Column="0" Text="{Binding CurrentFileLabelText}" Classes="supporting" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Grid.Column="1" Text="{Binding CurrentFileProgressText}" Classes="supporting"/>
+                            <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Value="{Binding CurrentFileProgressPercentage}" Maximum="100"
+                                         Classes="operation" Height="4"
+                                         AutomationProperties.Name="Current File Progress"/>
+                        </Grid>
 
-                        <Border Grid.Column="3" Background="#111827" CornerRadius="4" Padding="10,6" Margin="4,0,0,0">
-                            <StackPanel Spacing="2">
-                                <TextBlock Text="FILES PROCESSED" FontSize="9" FontWeight="Bold" Foreground="#64748B"/>
-                                <TextBlock Text="{Binding FilesCounterText}" FontSize="13" FontWeight="Bold" Foreground="#F8FAFC"/>
-                            </StackPanel>
-                        </Border>
-                    </Grid>
+                        <!-- One row per drive: what it is doing, and its speed when that is measured -->
+                        <ScrollViewer MaxHeight="120" IsVisible="{Binding HasDriveActivity}">
+                            <ItemsControl ItemsSource="{Binding DriveActivities}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:DriveActivityViewModel">
+                                        <Grid ColumnDefinitions="*,*,90" Margin="0,2">
+                                            <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding ActivityText}" Classes="supporting" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding SpeedText}" Classes="figures" TextAlignment="Right"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </StackPanel>
+
+                    <!-- 4. Live figures -->
+                    <UniformGrid Classes="tall" Columns="4" ColumnSpacing="8">
+                        <HeaderedContentControl Classes="total compact" Header="Throughput" Content="{Binding ThroughputText}"/>
+                        <HeaderedContentControl Classes="total compact" Header="Elapsed time" Content="{Binding DurationFormatted}"/>
+                        <HeaderedContentControl Classes="total compact" Header="Est. remaining" Content="{Binding EtaText}"/>
+                        <HeaderedContentControl Classes="total compact" Header="Files processed" Content="{Binding FilesCounterText}"/>
+                    </UniformGrid>
                 </StackPanel>
             </Border>
         </StackPanel>
