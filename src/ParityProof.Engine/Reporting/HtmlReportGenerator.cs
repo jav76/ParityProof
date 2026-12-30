@@ -28,16 +28,15 @@ public sealed class HtmlReportGenerator : IReportGenerator
         string badgeBg = summary.SafetyStatus switch
         {
             OverallSafetyStatus.SafeToFormat => "#059669",
-            OverallSafetyStatus.PartiallyBackedUp => "#d97706",
+            OverallSafetyStatus.PartiallyBackedUp or OverallSafetyStatus.NotFullyChecked => "#d97706",
             OverallSafetyStatus.NoMediaFound => "#64748b",
             _ => "#dc2626"
         };
 
         string badgeText = summary.SafetyStatus switch
         {
-            OverallSafetyStatus.SafeToFormat => summary.SkippedFileTypes.Any(type => type.IsMedia())
-                ? "ALL CHECKED FILES VERIFIED"
-                : "SAFE TO FORMAT - ALL MEDIA VERIFIED",
+            OverallSafetyStatus.SafeToFormat => "SAFE TO FORMAT - ALL MEDIA VERIFIED",
+            OverallSafetyStatus.NotFullyChecked => "NOT FULLY CHECKED - ATTENTION REQUIRED",
             OverallSafetyStatus.PartiallyBackedUp => "PARTIALLY BACKED UP - ATTENTION REQUIRED",
             OverallSafetyStatus.NoMediaFound => summary.SkippedFileTypes.Count == 0
                 ? "NO MEDIA DETECTED - DO NOT FORMAT"

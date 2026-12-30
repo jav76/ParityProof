@@ -25,6 +25,29 @@ public sealed class MainViewModelVerdictStateTests
     }
 
     [Fact]
+    public void VideoLeftOutByTheDefaultFilter_TurnsTheBannerYellowUntilItIsChecked()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            await harness.VerifySafeCardAsync();
+            MainViewModel vm = harness.ViewModel;
+            harness.WriteBackedUpPhoto("MVI_0002.MP4");
+
+            await vm.VerifyCommand.ExecuteAsync(null);
+
+            Assert.Equal(SafetyVerdictKind.NotFullyChecked, vm.Verdict.Kind);
+            Assert.Equal(VerdictTestHarness.COLOR_ATTENTION, vm.BannerColor);
+
+            vm.SelectedPreset = FilterPreset.PhotosAndVideos;
+            await vm.VerifyCommand.ExecuteAsync(null);
+
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
+            Assert.Equal(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
+        });
+    }
+
+    [Fact]
     public void ReassigningEquivalentSourcePath_AfterSafeVerdict_KeepsVerdict()
     {
         UiThreadSimulator.Run(async () =>

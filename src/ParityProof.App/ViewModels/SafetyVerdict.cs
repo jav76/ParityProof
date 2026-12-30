@@ -41,10 +41,13 @@ public sealed record SafetyVerdict
     {
         OverallSafetyStatus.SafeToFormat => new SafetyVerdict(
             SafetyVerdictKind.Safe,
-            summary.SkippedFileTypes.Any(type => type.IsMedia())
-                ? "The checked files are safe, but not every file was checked"
-                : "This card is safe to format",
+            "This card is safe to format",
             ExplainSafe(summary) + ExplainSkippedFiles(summary)),
+        OverallSafetyStatus.NotFullyChecked => new SafetyVerdict(
+            SafetyVerdictKind.NotFullyChecked,
+            "Not every file on this card was checked",
+            $"{ExplainSafe(summary)}{ExplainSkippedFiles(summary)} " +
+            "Choose a wider filter and verify again before you format the card."),
         OverallSafetyStatus.PartiallyBackedUp => new SafetyVerdict(
             SafetyVerdictKind.Partial,
             "Some backups are missing files",

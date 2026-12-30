@@ -382,7 +382,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private static string GetVerdictColor(SafetyVerdictKind kind) => kind switch
     {
         SafetyVerdictKind.Safe => COLOR_SAFE,
-        SafetyVerdictKind.Partial => COLOR_PARTIAL,
+        SafetyVerdictKind.Partial or SafetyVerdictKind.NotFullyChecked => COLOR_PARTIAL,
         SafetyVerdictKind.Unsafe => COLOR_UNSAFE,
         SafetyVerdictKind.NoMedia => COLOR_NO_MEDIA,
         _ => COLOR_IDLE

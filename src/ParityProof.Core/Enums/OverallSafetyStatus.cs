@@ -5,5 +5,10 @@ public enum OverallSafetyStatus
     SafeToFormat,
     PartiallyBackedUp,
     UnsafeToFormat,
-    NoMediaFound
+    NoMediaFound,
+
+    /// <summary>
+    /// Every checked file is on every backup, but the file filter left out photos, videos or recordings.
+    /// </summary>
+    NotFullyChecked
 }
