@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 
 namespace ParityProof.Core.Models;
@@ -10,31 +9,25 @@ public sealed record FilterPreset(
 {
     public static readonly FilterPreset PhotosOnly = new(
         "Photos Only",
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ".cr2", ".cr3", ".nef", ".arw", ".raf", ".dng", ".rw2", ".orf",
-            ".jpg", ".jpeg", ".heic", ".heif", ".tif", ".tiff", ".png", ".webp"
-        },
+        MediaFileTypes.Combine(MediaFileTypes.RawPhotos, MediaFileTypes.StandardPhotos),
         IncludeSidecars: false);
 
     public static readonly FilterPreset PhotosAndVideos = new(
         "Photos and Videos",
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ".cr2", ".cr3", ".nef", ".arw", ".raf", ".dng", ".rw2", ".orf",
-            ".jpg", ".jpeg", ".heic", ".heif", ".tif", ".tiff", ".png", ".webp",
-            ".mov", ".mp4", ".mxf", ".braw", ".r3d", ".avi", ".mts"
-        },
+        MediaFileTypes.Combine(
+            MediaFileTypes.RawPhotos,
+            MediaFileTypes.StandardPhotos,
+            MediaFileTypes.Videos,
+            MediaFileTypes.Audio),
         IncludeSidecars: false);
 
     public static readonly FilterPreset AllCameraMediaWithSidecars = new(
         "All Camera Media (with Sidecars)",
-        new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ".cr2", ".cr3", ".nef", ".arw", ".raf", ".dng", ".rw2", ".orf",
-            ".jpg", ".jpeg", ".heic", ".heif", ".tif", ".tiff", ".png", ".webp",
-            ".mov", ".mp4", ".mxf", ".braw", ".r3d", ".avi", ".mts",
-            ".xmp", ".thm", ".lrv"
-        },
+        MediaFileTypes.Combine(
+            MediaFileTypes.RawPhotos,
+            MediaFileTypes.StandardPhotos,
+            MediaFileTypes.Videos,
+            MediaFileTypes.Audio,
+            MediaFileTypes.Sidecars),
         IncludeSidecars: true);
 }

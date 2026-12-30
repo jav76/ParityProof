@@ -24,5 +24,11 @@ public sealed record VerificationSummary(
     /// </summary>
     public IReadOnlyList<string> UnreadableFolders { get; init; } = [];
 
+    /// <summary>
+    /// Files on the card that were not checked because the file filter leaves out their type. Photos,
+    /// videos and recordings come first, then sidecars.
+    /// </summary>
+    public IReadOnlyList<SkippedFileType> SkippedFileTypes { get; init; } = [];
+
     public string GetFolderLabel(string folder) => folder == "." ? SourcePath : folder;
 }

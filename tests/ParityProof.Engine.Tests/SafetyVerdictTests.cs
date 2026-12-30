@@ -73,6 +73,60 @@ public sealed class SafetyVerdictTests
     }
 
     [Theory]
+    [InlineData(".mp4", "The checked files are safe, but not every file was checked")]
+    [InlineData(".hif", "The checked files are safe, but not every file was checked")]
+    [InlineData(".wav", "The checked files are safe, but not every file was checked")]
+    [InlineData(".xmp", "This card is safe to format")]
+    [InlineData(".ctg", "This card is safe to format")]
+    [InlineData("", "This card is safe to format")]
+    public void CardWithLeftOutPhotosVideosOrRecordings_IsNotCalledSafeToFormat(string extension, string headline)
+    {
+        VerificationSummary summary = Summary(OverallSafetyStatus.SafeToFormat, verified: 1) with
+        {
+            SkippedFileTypes = [new(".ctg", 3), new(extension, 1)]
+        };
+
+        SafetyVerdict verdict = SafetyVerdict.From(summary);
+
+        Assert.Equal(headline, verdict.Headline);
+        Assert.StartsWith("The only checked file has a good copy on every backup. ", verdict.Explanation);
+    }
+
+    [Fact]
+    public void CardWithOnlyLeftOutFiles_PointsToTheFilter()
+    {
+        VerificationSummary summary = Summary(OverallSafetyStatus.NoMediaFound, verified: 0);
+
+        Assert.Equal("No photos or videos found", SafetyVerdict.From(summary).Headline);
+        Assert.Equal(
+            "No files match the file filter",
+            SafetyVerdict.From(summary with { SkippedFileTypes = [new(".mp4", 1)] }).Headline);
+    }
+
+    [Fact]
+    public void FilesLeftOutByTheFilter_AreNamedInEveryVerdict()
+    {
+        VerificationSummary safe = Summary(OverallSafetyStatus.SafeToFormat, verified: 2);
+        SkippedFileType[] types = [new(".mp4", 7), new(".ctg", 2), new("", 1), new(".dat", 1)];
+
+        Assert.Equal(
+            "All 2 checked files have a good copy on every backup. " +
+            "The file filter left out 11 files that were not checked (.mp4, .ctg, no extension and more).",
+            SafetyVerdict.From(safe with { SkippedFileTypes = types }).Explanation);
+        Assert.EndsWith(
+            " The file filter left out 1 file that was not checked (.hif).",
+            SafetyVerdict.From(safe with { SkippedFileTypes = [new(".hif", 1)] }).Explanation);
+        Assert.EndsWith(
+            " (.mp4, .ctg, no extension).",
+            SafetyVerdict.From(safe with { SkippedFileTypes = types[..3] }).Explanation);
+        Assert.All(
+            Enum.GetValues<OverallSafetyStatus>(),
+            status => Assert.EndsWith(
+                ". The file filter left out 9 files that were not checked (.mp4, .ctg).",
+                SafetyVerdict.From(safe with { SafetyStatus = status, SkippedFileTypes = types[..2] }).Explanation));
+    }
+
+    [Theory]
     [InlineData(new[] { "." }, "The folder /card")]
     [InlineData(new[] { "DCIM/101" }, "The folder DCIM/101")]
     [InlineData(new[] { "DCIM/101", "DCIM/102" }, "The folder DCIM/101 and 1 other")]

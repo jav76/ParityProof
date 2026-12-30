@@ -212,6 +212,7 @@ public sealed partial class MediaItemViewModel : ViewModelBase
         MediaCategory.PhotoRaw => "📷",
         MediaCategory.PhotoStandard => "🖼️",
         MediaCategory.Video => "🎬",
+        MediaCategory.Audio => "🎤",
         MediaCategory.Sidecar => "📄",
         _ => "📁"
     };
@@ -221,6 +222,7 @@ public sealed partial class MediaItemViewModel : ViewModelBase
         MediaCategory.PhotoRaw => "#F59E0B",
         MediaCategory.PhotoStandard => "#10B981",
         MediaCategory.Video => "#38BDF8",
+        MediaCategory.Audio => "#A78BFA",
         MediaCategory.Sidecar => "#94A3B8",
         _ => "#64748B"
     };
@@ -230,6 +232,7 @@ public sealed partial class MediaItemViewModel : ViewModelBase
         MediaCategory.PhotoRaw => "RAW Photo",
         MediaCategory.PhotoStandard => "Standard Photo",
         MediaCategory.Video => "Video",
+        MediaCategory.Audio => "Audio Recording",
         MediaCategory.Sidecar => "Metadata Sidecar",
         _ => "Other Media File"
     };

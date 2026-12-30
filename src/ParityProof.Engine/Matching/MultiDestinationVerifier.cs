@@ -140,6 +140,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
 
         // Launch concurrent directory scans across source media and all active backup targets simultaneously
         ConcurrentBag<string> unreadableFolderBag = new();
+        ConcurrentDictionary<string, int> skippedFileCounts = new();
         Task<IReadOnlyList<MediaFile>> sourceScanTask = FastDirectoryScanner.ScanDirectoryAsync(
             sourcePath,
             filterPreset,
@@ -149,7 +150,11 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             progress: progress,
             cancellationToken: cancellationToken,
             pauseToken: pauseToken,
-            onUnreadableDirectory: unreadableFolderBag.Add);
+            onUnreadableDirectory: unreadableFolderBag.Add,
+            onSkippedFile: extension => skippedFileCounts.AddOrUpdate(
+                SkippedFileType.NormalizeExtension(extension),
+                1,
+                (_, count) => count + 1));
 
         Task<(BackupDestination Dest, IReadOnlyList<MediaFile> Files)>[] destScanTasks = activeDestinations
             .Select(async dest =>
@@ -176,6 +181,13 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
         long totalBytes = sourceFiles.Sum(f => f.FileLength);
         int totalFiles = sourceFiles.Count;
         string[] unreadableFolders = unreadableFolderBag.Order(StringComparer.Ordinal).ToArray();
+        SkippedFileType[] skippedFileTypes = skippedFileCounts
+            .Select(entry => new SkippedFileType(entry.Key, entry.Value))
+            .OrderByDescending(type => type.IsMedia())
+            .ThenBy(type => MediaFileTypes.GetCategory(type.Extension) == MediaCategory.Other)
+            .ThenByDescending(type => type.FileCount)
+            .ThenBy(type => type.Extension, StringComparer.Ordinal)
+            .ToArray();
 
         if (totalFiles == 0)
         {
@@ -195,7 +207,8 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                     : OverallSafetyStatus.NoMediaFound,
                 Duration: stopwatch.Elapsed)
             {
-                UnreadableFolders = unreadableFolders
+                UnreadableFolders = unreadableFolders,
+                SkippedFileTypes = skippedFileTypes
             };
 
             return (emptySummary, Array.Empty<VerificationResultItem>());
@@ -928,7 +941,8 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             Duration: stopwatch.Elapsed,
             DuplicateAnalysis: duplicateAnalysis)
         {
-            UnreadableFolders = unreadableFolders
+            UnreadableFolders = unreadableFolders,
+            SkippedFileTypes = skippedFileTypes
         };
 
         Dictionary<string, long> finalDriveSnapshot = new(driveBytesRead);

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 
@@ -10,6 +11,8 @@ namespace ParityProof.App.ViewModels;
 /// </summary>
 public sealed record SafetyVerdict
 {
+    private const int MAX_NAMED_FILE_TYPES = 3;
+
     private SafetyVerdict(SafetyVerdictKind kind, string headline, string explanation)
     {
         Kind = kind;
@@ -38,26 +41,30 @@ public sealed record SafetyVerdict
     {
         OverallSafetyStatus.SafeToFormat => new SafetyVerdict(
             SafetyVerdictKind.Safe,
-            "This card is safe to format",
-            ExplainSafe(summary)),
+            summary.SkippedFileTypes.Any(type => type.IsMedia())
+                ? "The checked files are safe, but not every file was checked"
+                : "This card is safe to format",
+            ExplainSafe(summary) + ExplainSkippedFiles(summary)),
         OverallSafetyStatus.PartiallyBackedUp => new SafetyVerdict(
             SafetyVerdictKind.Partial,
             "Some backups are missing files",
             $"Every file is on at least one backup, but {FormatFiles(summary.PartiallyVerifiedFiles, "is", "are")} " +
-            "not on all of them."),
+            "not on all of them." + ExplainSkippedFiles(summary)),
         OverallSafetyStatus.NoMediaFound => new SafetyVerdict(
             SafetyVerdictKind.NoMedia,
-            "No photos or videos found",
-            "Nothing was checked, so do not format this card. Check the folder and the file filter."),
+            summary.SkippedFileTypes.Count == 0 ? "No photos or videos found" : "No files match the file filter",
+            "Nothing was checked, so do not format this card. Check the folder and the file filter." +
+            ExplainSkippedFiles(summary)),
         _ => new SafetyVerdict(
             SafetyVerdictKind.Unsafe,
             "Do not format this card",
-            ExplainUnsafe(summary))
+            ExplainUnsafe(summary) + ExplainSkippedFiles(summary))
     };
 
     private static string ExplainSafe(VerificationSummary summary)
     {
-        string files = summary.TotalFiles == 1 ? "The only file" : $"All {summary.TotalFiles} files";
+        string kind = summary.SkippedFileTypes.Count == 0 ? string.Empty : "checked ";
+        string files = summary.TotalFiles == 1 ? $"The only {kind}file" : $"All {summary.TotalFiles} {kind}files";
         string verb = summary.TotalFiles == 1 ? "has" : "have";
         return summary.Mode == VerificationMode.SuperFast
             ? $"{files} {verb} a match on every backup by name and size. Super-Fast does not read the files."
@@ -97,6 +104,21 @@ public sealed record SafetyVerdict
         }
 
         return string.Join(" ", sentences);
+    }
+
+    private static string ExplainSkippedFiles(VerificationSummary summary)
+    {
+        if (summary.SkippedFileTypes.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        int files = summary.SkippedFileTypes.Sum(type => type.FileCount);
+        string noun = files == 1 ? "file" : "files";
+        string verb = files == 1 ? "was" : "were";
+        string types = string.Join(", ", summary.SkippedFileTypes.Take(MAX_NAMED_FILE_TYPES).Select(type => type.GetLabel()));
+        string more = summary.SkippedFileTypes.Count > MAX_NAMED_FILE_TYPES ? " and more" : string.Empty;
+        return $" The file filter left out {files} {noun} that {verb} not checked ({types}{more}).";
     }
 
     private static string FormatFolders(VerificationSummary summary)
