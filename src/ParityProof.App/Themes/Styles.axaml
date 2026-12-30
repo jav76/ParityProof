@@ -1,6 +1,11 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+    <Styles.Resources>
+        <!-- The stock table keeps 32 px free in every header for a sort arrow, which cuts off the names of narrow columns. -->
+        <x:Double x:Key="DataGridSortIconMinWidth">0</x:Double>
+    </Styles.Resources>
+
     <Style Selector="Border.panel">
         <Setter Property="Background" Value="{DynamicResource SurfacePanel}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
@@ -116,7 +121,7 @@
         <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
     </Style>
 
-    <Style Selector="Button.primary, Button.secondary, Button.quiet">
+    <Style Selector="Button.primary, Button.secondary, Button.quiet, ToggleButton.secondary">
         <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
         <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
         <Setter Property="FontWeight" Value="Medium"/>
@@ -144,7 +149,7 @@
         </Style>
     </Style>
 
-    <Style Selector="Button.secondary">
+    <Style Selector="Button.secondary, ToggleButton.secondary">
         <Setter Property="BorderBrush" Value="{DynamicResource ActionBorder}"/>
     </Style>
 
@@ -173,8 +178,132 @@
         </Style>
     </Style>
 
-    <Style Selector="Button.compact">
+    <Style Selector="ToggleButton.secondary:checked /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource TextMuted}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+    </Style>
+
+    <Style Selector="Button.compact, ToggleButton.compact">
         <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
         <Setter Property="Padding" Value="10,4"/>
+    </Style>
+
+    <!-- One of several views. A radio button, so that screen readers announce which one is selected. -->
+    <Style Selector="RadioButton.tab">
+        <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}"/>
+        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                  Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                                  Padding="{TemplateBinding Padding}"/>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+        </Style>
+        <Style Selector="^:checked">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource TextMuted}"/>
+        </Style>
+    </Style>
+
+    <!-- A short list with one choice, drawn as radio buttons -->
+    <Style Selector="ListBox.choices">
+        <!-- Otherwise the settings around the list open scrolled down to the selected option. -->
+        <Setter Property="AutoScrollToSelectedItem" Value="False"/>
+        <Setter Property="ItemsPanel">
+            <ItemsPanelTemplate>
+                <StackPanel Spacing="4"/>
+            </ItemsPanelTemplate>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <ItemsPresenter ItemsPanel="{TemplateBinding ItemsPanel}"/>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^ > ListBoxItem">
+            <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource SpaceSmall}" Background="Transparent" MinHeight="32">
+                        <Panel Width="18" Height="18" VerticalAlignment="Center">
+                            <Ellipse x:Name="Ring" Stroke="{DynamicResource TextMuted}" StrokeThickness="1.5"/>
+                            <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{TemplateBinding Foreground}" IsVisible="False"/>
+                        </Panel>
+                        <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                          VerticalAlignment="Center"/>
+                    </StackPanel>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="^ > ListBoxItem:pointerover /template/ Ellipse#Ring">
+            <Setter Property="Stroke" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+        <Style Selector="^ > ListBoxItem:selected /template/ Ellipse#Ring">
+            <Setter Property="Stroke" Value="{TemplateBinding Foreground}"/>
+        </Style>
+        <Style Selector="^ > ListBoxItem:selected /template/ Ellipse#Dot">
+            <Setter Property="IsVisible" Value="True"/>
+        </Style>
+        <Style Selector="^ > ListBoxItem:disabled">
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+        </Style>
+    </Style>
+
+    <Style Selector="TextBox">
+        <Setter Property="PlaceholderForeground" Value="{DynamicResource TextMuted}"/>
+    </Style>
+    <!-- The stock template makes it half transparent on top of that. Only a style with a state overrides a template value. -->
+    <Style Selector="TextBox:empty /template/ TextBlock#PART_Placeholder">
+        <Setter Property="Opacity" Value="1"/>
+    </Style>
+
+    <Style Selector="ProgressBar.capacity">
+        <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+        <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
+        <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}"/>
+    </Style>
+    <Style Selector="ProgressBar.capacity.low">
+        <Setter Property="Foreground" Value="{DynamicResource StatusPartial}"/>
+    </Style>
+    <Style Selector="ProgressBar.capacity.critical">
+        <Setter Property="Foreground" Value="{DynamicResource StatusMissing}"/>
+    </Style>
+
+    <Style Selector="DataGrid.files">
+        <Setter Property="Background" Value="{DynamicResource SurfaceWindow}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Line}"/>
+
+        <Style Selector="^ DataGridColumnHeader">
+            <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
+            <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Setter Property="Background" Value="{DynamicResource SurfacePanel}"/>
+            <Setter Property="SeparatorBrush" Value="{DynamicResource Line}"/>
+        </Style>
+        <Style Selector="^ DataGridCell">
+            <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
+            <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+        </Style>
+        <Style Selector="^ DataGridRow:pointerover /template/ Rectangle#BackgroundRectangle">
+            <Setter Property="Fill" Value="{DynamicResource SurfaceRaised}"/>
+        </Style>
+        <Style Selector="^ DataGridRow:selected /template/ Rectangle#BackgroundRectangle">
+            <Setter Property="Fill" Value="{DynamicResource Line}"/>
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
     </Style>
 </Styles>

@@ -209,6 +209,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private VerificationMode _selectedMode = VerificationMode.Quick;
 
+    public IReadOnlyList<VerificationModeOption> ModeOptions => VerificationModeOption.All;
+
     [ObservableProperty]
     private string _displayedScanMode = "Quick";
 

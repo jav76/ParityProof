@@ -23,9 +23,10 @@ namespace ParityProof.App.Tests;
 public sealed class WindowThemeTests : MainWindowTest
 {
     private const double MINIMUM_CONTRAST = 4.5;
+    private const double MINIMUM_MARK_CONTRAST = 3;
     private const double MINIMUM_FONT_SIZE = 12;
 
-    private static readonly string[] ThemedAreas = ["HeaderBar", "SummaryArea"];
+    private static readonly string[] ThemedAreas = ["HeaderBar", "SummaryArea", "SetupPanel", "FileToolbar", "FileList"];
 
     private static readonly string[] Fonts = ["FontText", "FontHeading", "FontData"];
 
@@ -78,6 +79,7 @@ public sealed class WindowThemeTests : MainWindowTest
     [AvaloniaTheory]
     [InlineData("Text and Interface Scaling")]
     [InlineData("About ParityProof")]
+    [InlineData("Toggle Column Visibility")]
     public void Flyouts_AreReadable(string buttonName)
     {
         MainWindowHarness app = Open(1280, 800, backupCount: 1);
@@ -87,8 +89,20 @@ public sealed class WindowThemeTests : MainWindowTest
         flyout.ShowAt(button);
         app.Settle();
 
-        AssertReadable(Assert.IsAssignableFrom<Control>(flyout.Content));
+        Assert.True(AssertReadable(Assert.IsAssignableFrom<Control>(flyout.Content)) > 3);
         flyout.Hide();
+    }
+
+    [AvaloniaFact]
+    public void SelectedRow_KeepsItsTextAndMarksVisible()
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 1);
+        Color row = Find<SolidColorBrush>(app.Window, "Line").Color;
+
+        Assert.All(["TextPrimary", "TextSecondary"], token => AssertContrast(app, token, row, MINIMUM_CONTRAST));
+        Assert.All(
+            ["StatusVerified", "StatusPartial", "StatusMissing", "StatusCorrupt", "StatusNotChecked"],
+            token => AssertContrast(app, token, row, MINIMUM_MARK_CONTRAST));
     }
 
     [AvaloniaFact]
@@ -112,33 +126,42 @@ public sealed class WindowThemeTests : MainWindowTest
             .SelectMany(GetAnnouncedTexts)
             .Concat(peer.IsControlElement() ? [peer.GetName()] : []);
 
-    private static void AssertThemedAreasAreReadable(MainWindowHarness app)
+    private static void AssertContrast(MainWindowHarness app, string token, Color background, double minimum)
     {
-        foreach (string area in ThemedAreas)
-        {
-            AssertReadable(app.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == area));
-        }
+        double contrast = ColorMeasurements.Contrast(Find<SolidColorBrush>(app.Window, token).Color, background);
+        Assert.True(contrast >= minimum, $"{token} has a contrast of only {contrast:F2}");
     }
 
-    private static void AssertReadable(Control area)
+    private static void AssertThemedAreasAreReadable(MainWindowHarness app)
+    {
+        int texts = ThemedAreas.Sum(area =>
+            AssertReadable(app.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == area)));
+        Assert.True(texts > 30);
+    }
+
+    /// <returns>The number of texts that were checked. Disabled controls are left out, because they may be faint.</returns>
+    private static int AssertReadable(Control area)
     {
         FontFamily[] fonts = Fonts.Select(token => Find<FontFamily>(area, token)).ToArray();
         Color[] colors = Colors.Select(token => Find<SolidColorBrush>(area, token).Color).ToArray();
         TextBlock[] texts = area.GetVisualDescendants().OfType<TextBlock>()
-            .Where(text => text.IsEffectivelyVisible && !string.IsNullOrEmpty(text.Text))
+            .Where(text => text.IsEffectivelyVisible && text.IsEffectivelyEnabled && !string.IsNullOrEmpty(text.Text))
             .ToArray();
-        Assert.True(texts.Length > 3);
         Assert.All(texts, text =>
         {
             Color foreground = Assert.IsAssignableFrom<ISolidColorBrush>(text.Foreground).Color;
             Color background = FindBackground(text);
             double contrast = ColorMeasurements.Contrast(foreground, background);
+            Assert.True(
+                text.GetSelfAndVisualAncestors().All(visual => visual.Opacity == 1),
+                $"\"{text.Text}\" is partly transparent, so it is fainter than its color");
             Assert.True(contrast >= MINIMUM_CONTRAST, $"\"{text.Text}\" has a contrast of only {contrast:F2}");
             Assert.True(text.FontSize >= MINIMUM_FONT_SIZE, $"\"{text.Text}\" is only {text.FontSize} px");
             Assert.True(fonts.Contains(text.FontFamily), $"\"{text.Text}\" uses the font {text.FontFamily}");
             Assert.True(colors.Contains(foreground), $"\"{text.Text}\" uses {foreground}, which is not in the theme");
             Assert.True(colors.Contains(background), $"\"{text.Text}\" is on {background}, which is not in the theme");
         });
+        return texts.Length;
     }
 
     private static Color FindBackground(Visual visual) =>
