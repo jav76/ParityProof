@@ -38,7 +38,7 @@ public sealed class ClosingTests : MainWindowTest
         await app.WaitUntilOperationEndsAsync();
 
         Assert.True(_isClosed);
-        Assert.Equal("VERIFICATION CANCELLED", app.ViewModel.SafetyBadgeText);
+        Assert.Equal("Verification cancelled by user.", app.ViewModel.Notice?.Message);
     }
 
     [AvaloniaFact]
@@ -81,7 +81,7 @@ public sealed class ClosingTests : MainWindowTest
         app.Window.Close();
         Assert.True(app.ViewModel.ShowCancelConfirmation);
 
-        while (app.ViewModel.SafetyBadgeText != "VERIFICATION IN PROGRESS")
+        while (app.ViewModel.OperationHeadline != "Verification in progress")
         {
             Assert.False(copy.IsCompleted);
             await Task.Delay(5, TestContext.Current.CancellationToken);

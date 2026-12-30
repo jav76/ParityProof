@@ -17,9 +17,8 @@ namespace ParityProof.Engine.Tests;
 public sealed class MainViewModelDuplicateScanSessionTests
 {
     private const string PHOTO = "IMG_0001.JPG";
-    private const string COMPLETE_BADGE = "DUPLICATE AUDIT COMPLETE";
-    private const string RUNNING_BADGE = "DUPLICATE AUDIT IN PROGRESS";
-    private const string CANCELLED_STATUS = "Duplicate scan cancelled by user.";
+    private const string RUNNING_HEADLINE = "Duplicate scan in progress";
+    private const string CANCELLED_NOTICE = "Duplicate scan cancelled by user.";
     private const long MEGABYTE = 1024 * 1024;
 
     private const string NO_DURATION = "--:--";
@@ -41,8 +40,8 @@ public sealed class MainViewModelDuplicateScanSessionTests
             Assert.True(vm.IsOperationActive);
             Assert.Equal("DUPLICATE STORAGE AUDIT", vm.OperationTitle);
             Assert.Equal("#F59E0B", vm.OperationAccentColor);
-            Assert.Equal(RUNNING_BADGE, vm.SafetyBadgeText);
-            Assert.Equal("Scanning destination directories for duplicate media...", vm.StatusMessage);
+            Assert.Equal(RUNNING_HEADLINE, vm.OperationHeadline);
+            Assert.Equal("Scanning destination directories for duplicate media...", vm.OperationStatusText);
             Assert.Equal("Scanning Destination Directories...", vm.CurrentProgressPhase);
             Assert.Equal("Traversing destination file trees...", vm.CurrentFileDetailText);
             Assert.Equal("Scanning destinations...", vm.BatchProgressSummaryText);
@@ -134,10 +133,9 @@ public sealed class MainViewModelDuplicateScanSessionTests
 
             await scan.WaitAsync(_timeout);
 
-            Assert.Equal(COMPLETE_BADGE, vm.SafetyBadgeText);
             Assert.Equal("FINISHED", vm.StateBadgeText);
-            Assert.StartsWith("Duplicate scan complete: 1 duplicate found.", vm.StatusMessage);
-            Assert.Equal(vm.StatusMessage, vm.CurrentProgressPhase);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Duplicate scan complete: 1 duplicate found.");
+            Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
             Assert.Equal(100, vm.BatchProgressPercentage);
             Assert.Equal("1 duplicate groups found", vm.BatchProgressSummaryText);
             Assert.NotEqual(NO_DURATION, vm.DurationFormatted);
@@ -161,7 +159,8 @@ public sealed class MainViewModelDuplicateScanSessionTests
 
             Assert.Equal("Duplicates not checked", vm.BatchProgressSummaryText);
             AssertNoDuplicateResults(vm);
-            AssertVerdictOrBadge(vm, hasVerdict, "DUPLICATES NOT CHECKED");
+            AssertVerdictIsUntouched(vm, hasVerdict);
+            Assert.Equal(NoticeSeverity.Warning, vm.Notice?.Severity);
         });
     }
 
@@ -184,7 +183,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
             Assert.False(vm.IsPaused);
             Assert.Equal("⏸ PAUSE", vm.PauseResumeButtonText);
             Assert.Equal("Cancelled.", vm.CurrentProgressPhase);
-            Assert.Equal("DUPLICATE AUDIT CANCELLED", vm.SafetyBadgeText);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, CANCELLED_NOTICE);
         });
     }
 
@@ -235,8 +234,8 @@ public sealed class MainViewModelDuplicateScanSessionTests
             List<string?> changes = RecordChanges(vm);
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            Assert.Equal(new[] { nameof(MainViewModel.StatusMessage) }, changes);
-            Assert.StartsWith("Please", vm.StatusMessage);
+            Assert.Equal(new[] { nameof(MainViewModel.Notice), nameof(MainViewModel.HasNotice) }, changes);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Please");
         });
     }
 
@@ -255,11 +254,11 @@ public sealed class MainViewModelDuplicateScanSessionTests
 
             vm.RequestCancelCommand.Execute(null);
             vm.ConfirmCancelCommand.Execute(null);
-            Assert.Equal("CANCELLING...", vm.SafetyBadgeText);
+            Assert.Equal("Cancelling...", vm.OperationHeadline);
             harness.DuplicateAudit.FinishGate.Open();
             await scan.WaitAsync(_timeout);
 
-            Assert.Equal(CANCELLED_STATUS, vm.StatusMessage);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, CANCELLED_NOTICE);
             Assert.Equal("CANCELLED", vm.StateBadgeText);
             AssertNoDuplicateResults(vm);
             AssertSafeVerdictIsShown(vm);
@@ -279,10 +278,10 @@ public sealed class MainViewModelDuplicateScanSessionTests
 
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            Assert.Equal("Duplicate scan error: The drive did not answer", vm.StatusMessage);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Duplicate scan failed: The drive did not answer");
             Assert.Equal("ERROR", vm.StateBadgeText);
             AssertNoDuplicateResults(vm);
-            AssertVerdictOrBadge(vm, hasVerdict, "DUPLICATE AUDIT FAILED");
+            AssertVerdictIsUntouched(vm, hasVerdict);
         });
     }
 
@@ -309,7 +308,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
 
             Assert.True(hasThrown);
             Assert.False(vm.IsOperationActive);
-            Assert.Equal("Duplicate scan error: The view failed", vm.StatusMessage);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Duplicate scan failed: The view failed");
             AssertSafeVerdictIsShown(vm);
         });
     }
@@ -333,7 +332,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
             await Task.Yield();
 
             Assert.Empty(changes);
-            AssertVerdictOrBadge(vm, hasVerdict, COMPLETE_BADGE);
+            AssertVerdictIsUntouched(vm, hasVerdict);
         });
     }
 
@@ -350,13 +349,12 @@ public sealed class MainViewModelDuplicateScanSessionTests
             (Task scan, _) = await StartHeldScanAsync(harness);
 
             vm.AddDestination(harness.CreateDirectory("second_ssd"));
-            Assert.Equal(RUNNING_BADGE, vm.SafetyBadgeText);
+            Assert.Equal(RUNNING_HEADLINE, vm.OperationHeadline);
             harness.DuplicateAudit.Gate.Open();
             await scan.WaitAsync(_timeout);
 
-            Assert.Equal(VerdictTestHarness.INPUTS_CHANGED_BADGE, vm.SafetyBadgeText);
-            Assert.StartsWith("Inputs changed during the duplicate scan.", vm.StatusMessage);
-            Assert.Equal(vm.StatusMessage, vm.CurrentProgressPhase);
+            Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Inputs changed during the duplicate scan.");
             AssertNoDuplicateResults(vm);
             harness.AssertVerdictCleared();
         });
@@ -396,12 +394,12 @@ public sealed class MainViewModelDuplicateScanSessionTests
             AssertNoDuplicateResults(vm);
             if (interruption == "cancel")
             {
-                Assert.Equal(CANCELLED_STATUS, vm.StatusMessage);
+                VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, CANCELLED_NOTICE);
                 AssertSafeVerdictIsShown(vm);
             }
             else
             {
-                Assert.Equal(VerdictTestHarness.INPUTS_CHANGED_BADGE, vm.SafetyBadgeText);
+                Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
                 harness.AssertVerdictCleared();
             }
         });
@@ -517,7 +515,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
         Assert.Null(vm.LastVerificationSummary?.DuplicateAnalysis);
     }
 
-    private static void AssertVerdictOrBadge(MainViewModel vm, bool hasVerdict, string badge)
+    private static void AssertVerdictIsUntouched(MainViewModel vm, bool hasVerdict)
     {
         if (hasVerdict)
         {
@@ -525,15 +523,15 @@ public sealed class MainViewModelDuplicateScanSessionTests
         }
         else
         {
-            Assert.Equal(badge, vm.SafetyBadgeText);
-            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, vm.SafetyBadgeColor);
+            Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
+            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
         }
     }
 
     private static void AssertSafeVerdictIsShown(MainViewModel vm)
     {
-        Assert.StartsWith(VerdictTestHarness.SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
-        Assert.Equal(VerdictTestHarness.COLOR_SAFE, vm.SafetyBadgeColor);
+        Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
+        Assert.Equal(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
         Assert.True(vm.HasResults);
         Assert.NotNull(vm.LastVerificationSummary);
     }
