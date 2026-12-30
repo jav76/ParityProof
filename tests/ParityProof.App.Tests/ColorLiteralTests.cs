@@ -33,6 +33,11 @@ public sealed class ColorLiteralTests
             @"\b(?:Colors|Brushes)\.(?!Transparent\b)\w+",
             @"\b(?:Color|HslColor|HsvColor|Brush|SolidColorBrush)\.(?:From\w+|Parse|TryParse)\b",
             @"\bnew (?:[\w.]+\.)?(?:Color|HslColor|HsvColor)\(",
+            @"\bnew (?:[\w.]+\.)?\w*SolidColorBrush\(\s*\d\w*",
+            // new(255, 16, 185, 129) in a statement that names a color type. A block starts new statements, unless it
+            // is a getter or only returns the color.
+            @"\b(?:Color|HslColor|HsvColor|\w*SolidColorBrush)\b" +
+            @"(?:[^;{]|\{\s*get;[^}]*\}\s*=|\{\s*(?:get|return)\b)*?\bnew\([^;)]*?\b\d\w*",
             $"(?<=[\"'>=,]\\s*)(?i:{string.Join('|', GetColorNames())})(?=\\s*[\"'<,}}])"));
 
     [Fact]
@@ -65,6 +70,13 @@ public sealed class ColorLiteralTests
     [InlineData("A.cs", "Color color = Color.Parse(text);", "Color.Parse")]
     [InlineData("A.cs", "Color color = Color.FromRgb(1, 2, 3);", "Color.FromRgb")]
     [InlineData("A.cs", "Color color = new Color(255, 1, 2, 3);", "new Color(")]
+    [InlineData("A.cs", "public Avalonia.Media.Color StatusColor => new(255, 16, 185, 129);", "Color StatusColor => new(255")]
+    [InlineData("A.cs", "private static readonly Color SAFE_COLOR = new(255, 16, 185, 129);", "Color SAFE_COLOR = new(255")]
+    [InlineData("A.cs", "public Color? Fill { get; set; } = new(byte.MaxValue, 16, 1, 2);", "Color? Fill { get; set; } = new(byte.MaxValue, 16")]
+    [InlineData("A.cs", "public HslColor GetColor() { return new(1, 160, 0.8, 0.4); }", "HslColor GetColor() { return new(1")]
+    [InlineData("A.cs", "brush.Color = new(255, 16, 185, 129);", "Color = new(255")]
+    [InlineData("A.cs", "SolidColorBrush brush = new(0xFF10B981);", "SolidColorBrush brush = new(0xFF10B981")]
+    [InlineData("A.cs", "IBrush brush = new Avalonia.Media.SolidColorBrush(0xFF10B981);", "new Avalonia.Media.SolidColorBrush(0xFF10B981")]
     [InlineData("A.axaml", """<Border Background="#1E293B"/>""", "#1E293B")]
     [InlineData("A.axaml", """<Border Background="White"/>""", "White")]
     [InlineData("A.axaml", """<Border Background="white"/>""", "white")]
@@ -81,6 +93,9 @@ public sealed class ColorLiteralTests
     [InlineData("A.cs", "/* The old\n#10B981 */")]
     [InlineData("A.cs", "#region Colors")]
     [InlineData("A.cs", "IBrush brush = Brushes.Transparent;")]
+    [InlineData("A.cs", "Color color = GetThemeColor(); Size size = new(16, 16);")]
+    [InlineData("A.cs", "public Color Fill { get; } public Size Size { get; } = new(16, 16);")]
+    [InlineData("A.cs", "void Draw(Color color) { Size size = new(16, 16); }")]
     [InlineData("A.cs", """string title = "Red Sea.jpg";""")]
     [InlineData("A.axaml", "<!-- The old\n#10B981 -->")]
     [InlineData("A.axaml", """<Border Background="Transparent" BorderBrush="{DynamicResource Line}"/>""")]

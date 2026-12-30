@@ -16,6 +16,7 @@ public sealed class BannerStateTests
         ("Not checked yet", SafetyVerdictKind.NotChecked),
         ("Check this card again before you format it", SafetyVerdictKind.InputsChanged),
         ("This card is safe to format", SafetyVerdictKind.Safe),
+        ("Not every file on this card was checked", SafetyVerdictKind.NotFullyChecked),
         ("Some backups are missing files", SafetyVerdictKind.Partial),
         ("Do not format this card", SafetyVerdictKind.Unsafe),
         ("No photos or videos found", SafetyVerdictKind.NoMedia),
@@ -73,6 +74,8 @@ public sealed class BannerStateTests
                 () => vm.CopyMissingCommand.ExecuteAsync(null));
             await vm.VerifyCommand.ExecuteAsync(null);
             await vm.CopyMissingCommand.ExecuteAsync(null);
+            harness.WriteBackedUpPhoto("MVI_0002.MP4");
+            await vm.VerifyCommand.ExecuteAsync(null);
             vm.AddDestination(harness.CreateDirectory("nas"));
             await vm.VerifyCommand.ExecuteAsync(null);
         }
