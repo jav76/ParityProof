@@ -4,6 +4,7 @@ One place decides how the app looks: `src/ParityProof.App/Themes`.
 
 - `Tokens.axaml`: colors, fonts, sizes, corner radius and spacing.
 - `Styles.axaml`: style classes built from the tokens.
+- `StatusMark.axaml`: shape, color and wording of every status.
 
 `ThemeTests` checks every rule on this page that can be measured.
 
@@ -57,6 +58,24 @@ color blindness (at least 15 and 8 are required):
 | **Corrupt** | | | | 22.6 / 21.1 |
 
 A mid gray for `StatusNotChecked` does not work: `#767672` is only 5.7 away from `StatusVerified` with color blindness.
+
+## Status marks
+
+Show a status with the `StatusMark` control: `<controls:StatusMark Status="{Binding StatusKind}"/>`. Never choose a status
+color in a view model.
+
+| Status | Shape |
+| :--- | :--- |
+| Verified | A full slot |
+| Partial | A slot that is half full |
+| Missing | An empty slot, open at the top |
+| Corrupt | Taller than its slot, with a crack through it |
+| Not checked | A dash |
+
+- `StatusKindExtensions` turns the engine's statuses into a `StatusKind`. An unknown status becomes "Not checked", never
+  "Verified".
+- `ShowLabel="False"` hides the label. Screen readers still announce it.
+- `Size` sets the height of the mark. The default is 16.
 
 ## Type
 
