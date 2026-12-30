@@ -35,7 +35,9 @@ public sealed class HtmlReportGenerator : IReportGenerator
 
         string badgeText = summary.SafetyStatus switch
         {
-            OverallSafetyStatus.SafeToFormat => "SAFE TO FORMAT - ALL MEDIA VERIFIED",
+            OverallSafetyStatus.SafeToFormat => summary.SkippedFileTypes.Count == 0
+                ? "SAFE TO FORMAT - ALL MEDIA VERIFIED"
+                : "SAFE TO FORMAT - ALL CHECKED FILES VERIFIED",
             OverallSafetyStatus.PartiallyBackedUp => "PARTIALLY BACKED UP - ATTENTION REQUIRED",
             OverallSafetyStatus.NoMediaFound => "NO MEDIA DETECTED - DO NOT FORMAT",
             _ => $"UNSAFE TO FORMAT - {summary.MissingFiles:N0} MISSING, {summary.CorruptFiles:N0} CORRUPT"
@@ -44,6 +46,12 @@ public sealed class HtmlReportGenerator : IReportGenerator
         {
             string noun = summary.UnreadableFolders.Count == 1 ? "FOLDER" : "FOLDERS";
             badgeText += $", {summary.UnreadableFolders.Count:N0} UNREADABLE {noun}";
+        }
+
+        int skippedFiles = summary.SkippedFileTypes.Sum(type => type.FileCount);
+        if (skippedFiles > 0)
+        {
+            badgeText += $", {skippedFiles:N0} {(skippedFiles == 1 ? "FILE" : "FILES")} NOT CHECKED";
         }
 
         sb.AppendLine("<!DOCTYPE html>");
@@ -93,6 +101,7 @@ public sealed class HtmlReportGenerator : IReportGenerator
         sb.AppendLine("    </div>");
 
         AppendUnreadableFolders(sb, summary);
+        AppendSkippedFileTypes(sb, summary);
         AppendDestinationsTable(sb, results);
 
         sb.AppendLine("    <h2>Media Verification Details</h2>");
@@ -212,6 +221,23 @@ public sealed class HtmlReportGenerator : IReportGenerator
         foreach (string folder in summary.UnreadableFolders)
         {
             sb.AppendLine($"      <li><code>{WebUtility.HtmlEncode(summary.GetFolderLabel(folder))}</code></li>");
+        }
+        sb.AppendLine("    </ul>");
+    }
+
+    private static void AppendSkippedFileTypes(StringBuilder sb, VerificationSummary summary)
+    {
+        if (summary.SkippedFileTypes.Count == 0)
+        {
+            return;
+        }
+
+        sb.AppendLine("    <h2>Files That Were Not Checked</h2>");
+        sb.AppendLine("    <p>The file filter leaves out these types on the card.</p>");
+        sb.AppendLine("    <ul>");
+        foreach (SkippedFileType type in summary.SkippedFileTypes)
+        {
+            sb.AppendLine($"      <li><code>{WebUtility.HtmlEncode(type.GetLabel())}</code>: {type.FileCount:N0}</li>");
         }
         sb.AppendLine("    </ul>");
     }

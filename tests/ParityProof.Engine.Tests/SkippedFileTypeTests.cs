@@ -1,0 +1,147 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using ParityProof.Core.Enums;
+using ParityProof.Core.Models;
+using ParityProof.Engine.Matching;
+using Xunit;
+
+namespace ParityProof.Engine.Tests;
+
+/// <summary>
+/// A photo in a format that ParityProof did not know was skipped without a word, and the card was called safe.
+/// </summary>
+public sealed class SkippedFileTypeTests : IDisposable
+{
+    private readonly string _rootDir;
+    private readonly string _cardDir;
+    private readonly string _backupDir;
+
+    public SkippedFileTypeTests()
+    {
+        _rootDir = Path.Combine(Path.GetTempPath(), "ParityProof_Skipped_" + Guid.NewGuid().ToString("N"));
+        _cardDir = Directory.CreateDirectory(Path.Combine(_rootDir, "card")).FullName;
+        _backupDir = Directory.CreateDirectory(Path.Combine(_rootDir, "backup")).FullName;
+    }
+
+    [Theory]
+    [InlineData("DSC00001.HIF")]
+    [InlineData("DSC_0001.NRW")]
+    [InlineData("IMGP0001.PEF")]
+    [InlineData("SAM_0001.SRW")]
+    [InlineData("GOPR0001.GPR")]
+    [InlineData("L1000001.RWL")]
+    [InlineData("CF000001.IIQ")]
+    [InlineData("B0000001.3FR")]
+    [InlineData("SDIM0001.X3F")]
+    public async Task PhotoWithoutABackup_IsUnsafeWithTheDefaultFilter(string name)
+    {
+        WriteOnCardAndBackup("IMG_0001.JPG");
+        WriteOnCard(name);
+
+        VerificationSummary summary = await VerifyAsync(FilterPreset.PhotosOnly);
+
+        Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
+        Assert.Equal(1, summary.MissingFiles);
+        Assert.Empty(summary.SkippedFileTypes);
+    }
+
+    [Theory]
+    [InlineData("A001C001.CRM")]
+    [InlineData("DSC_0001.NEV")]
+    [InlineData("VID_0001.INSV")]
+    public async Task VideoWithoutABackup_IsUnsafeWithTheVideoFilter(string name)
+    {
+        WriteOnCard(name);
+
+        VerificationSummary summary = await VerifyAsync(FilterPreset.PhotosAndVideos);
+
+        Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
+    }
+
+    [Fact]
+    public async Task FilesLeftOutByTheFilter_AreCountedByTypeWithKnownTypesFirst()
+    {
+        WriteOnCardAndBackup("DCIM/IMG_0001.JPG");
+        WriteOnCard("MISC/INDEX.CTG");
+        WriteOnCard("MISC/AUTPRINT.MRK");
+        WriteOnCard("MISC/OTHER.MRK");
+        WriteOnCard("MISC/README");
+        WriteOnCard("DCIM/MVI_0002.MP4");
+        WriteOnCard("PRIVATE/clip.mp4");
+        WriteOnCard("PRIVATE/THUMB.THM");
+        File.WriteAllText(Path.Combine(_backupDir, "notes.txt"), "Only the card matters");
+
+        VerificationSummary summary = await VerifyAsync(FilterPreset.PhotosOnly);
+
+        Assert.Equal(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
+        Assert.Equal(
+            [new(".mp4", 2), new(".thm", 1), new(".mrk", 2), new("", 1), new(".ctg", 1)],
+            summary.SkippedFileTypes);
+    }
+
+    [Fact]
+    public async Task CardWithOnlyLeftOutFiles_StillCountsThem()
+    {
+        WriteOnCard("MVI_0002.MP4");
+
+        VerificationSummary summary = await VerifyAsync(FilterPreset.PhotosOnly);
+
+        Assert.Equal(OverallSafetyStatus.NoMediaFound, summary.SafetyStatus);
+        Assert.Equal([new(".mp4", 1)], summary.SkippedFileTypes);
+    }
+
+    [Fact]
+    public void EveryFilteredType_HasACategoryAndIsInTheReadme()
+    {
+        string readme = File.ReadAllText(FindReadme());
+
+        Assert.All(FilterPreset.AllCameraMediaWithSidecars.Extensions, extension =>
+        {
+            Assert.NotEqual(MediaCategory.Other, MediaFileTypes.GetCategory(extension.ToUpperInvariant()));
+            Assert.Contains($"`{extension}`", readme);
+        });
+    }
+
+    public void Dispose()
+    {
+        Directory.Delete(_rootDir, recursive: true);
+    }
+
+    private static string FindReadme()
+    {
+        DirectoryInfo? folder = new(AppContext.BaseDirectory);
+        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "README.md")))
+        {
+            folder = folder.Parent;
+        }
+
+        return Path.Combine(folder!.FullName, "README.md");
+    }
+
+    private void WriteOnCardAndBackup(string relativePath)
+    {
+        string backupPath = Path.Combine(_backupDir, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(backupPath)!);
+        File.Copy(WriteOnCard(relativePath), backupPath);
+    }
+
+    private string WriteOnCard(string relativePath)
+    {
+        string path = Path.Combine(_cardDir, relativePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, $"Content of {relativePath}");
+        return path;
+    }
+
+    private async Task<VerificationSummary> VerifyAsync(FilterPreset preset)
+    {
+        (VerificationSummary summary, _) = await new MultiDestinationVerifier().VerifyAsync(
+            _cardDir,
+            [new BackupDestination("ssd", "SSD", _backupDir)],
+            VerificationMode.Quick,
+            preset);
+        return summary;
+    }
+}

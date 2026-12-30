@@ -21,7 +21,7 @@ Every photographer knows the anxiety of formatting a memory card after a shoot.
 
 After a verification, the banner at the top of the window answers one question: can you format this card?
 
-- 🟢 **This card is safe to format**: Every file on the card has a match on all your selected backups.
+- 🟢 **This card is safe to format**: Every file that the file filter includes has a match on all your selected backups. If the banner says that files were left out, check those yourself or choose a wider filter.
 - 🟡 **Some backups are missing files**: Every file is on at least one backup (e.g., your laptop SSD), but not on all of them (e.g., your external backup drive).
 - 🔴 **Do not format this card**: One or more files are missing from every backup or have a corrupt copy, or a folder on the card could not be read.
 - 🔵 **Check this card again before you format it**: The card, backups or settings changed after the last verification, so its result no longer applies.
@@ -55,9 +55,11 @@ Find duplicate photos and videos across your card or backup storage. Reclaim dis
 
 ### 7. Filter Presets for Camera Workflows
 Focus on what matters without clutter from system files:
-- **Photos Only**: RAW formats and standard images.
+- **Photos Only** (default): RAW formats and standard images. Videos are not checked.
 - **Photos and Videos**: Includes high-bitrate video clips and RAW video.
 - **All Camera Media (with Sidecars)**: Includes `.xmp` develop sidecars, `.thm` thumbnails, and `.lrv` low-resolution proxy files.
+
+The banner and the reports say how many files the filter left out, and of which types. Hidden files and system folders are not counted.
 
 ### 8. Shareable Verification Reports
 Generate professional, timestamped audit reports in **HTML**, **CSV**, or **JSON**. Perfect for Digital Imaging Technicians (DITs), studio archives, or delivering proof of backup to production clients.
@@ -87,11 +89,11 @@ Choose the right balance of speed and depth for your shoot:
 
 ## Supported Camera & Media Formats
 
-ParityProof recognizes virtually all modern camera and video formats out of the box:
+ParityProof checks these formats. Files of other types are left out, and the banner says how many:
 
-- **RAW Photos**: Canon (`.cr2`, `.cr3`), Sony (`.arw`), Nikon (`.nef`), Fujifilm (`.raf`), Adobe DNG (`.dng`), Panasonic Lumix (`.rw2`), Olympus/OM System (`.orf`).
-- **Standard Images**: JPEG (`.jpg`, `.jpeg`), HEIC/HEIF (`.heic`, `.heif`), TIFF (`.tif`, `.tiff`), PNG (`.png`), WebP (`.webp`).
-- **Video Media**: MP4 (`.mp4`), QuickTime (`.mov`), MXF (`.mxf`), Blackmagic RAW (`.braw`), RED RAW (`.r3d`), MTS (`.mts`), AVI (`.avi`).
+- **RAW Photos**: Canon (`.cr2`, `.cr3`, `.crw`), Sony (`.arw`, `.sr2`, `.srf`), Nikon (`.nef`, `.nrw`), Fujifilm (`.raf`), Adobe DNG (`.dng`), Panasonic Lumix (`.rw2`, `.raw`), Leica (`.rwl`), Olympus/OM System (`.orf`, `.ori`), Pentax (`.pef`), Samsung (`.srw`), GoPro (`.gpr`), Phase One (`.iiq`), Hasselblad (`.3fr`, `.fff`), Sigma (`.x3f`), Minolta (`.mrw`), Mamiya (`.mef`), Leaf (`.mos`), Epson (`.erf`), Kodak (`.dcr`, `.kdc`).
+- **Standard Images**: JPEG (`.jpg`, `.jpeg`), HEIC/HEIF (`.heic`, `.heif`, `.hif`), TIFF (`.tif`, `.tiff`), PNG (`.png`), WebP (`.webp`), 3D (`.mpo`), Insta360 (`.insp`).
+- **Video Media**: MP4 (`.mp4`, `.m4v`), QuickTime (`.mov`), MXF (`.mxf`), Blackmagic RAW (`.braw`), RED RAW (`.r3d`), Canon Cinema RAW (`.crm`, `.rmf`), Nikon N-RAW (`.nev`), ARRI RAW (`.ari`, `.arx`), AVCHD (`.mts`, `.m2ts`), MPEG (`.mpg`, `.mpeg`, `.mod`, `.tod`), 3GP (`.3gp`), AVI (`.avi`), Insta360 (`.insv`), GoPro (`.360`).
 - **Workflow Sidecars**: Lightroom/Capture One metadata sidecars (`.xmp`), camera thumbnails (`.thm`), and camera proxies (`.lrv`).
 
 ---

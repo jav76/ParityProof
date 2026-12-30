@@ -22,26 +22,6 @@ public static class FastDirectoryScanner
     private const int PROGRESS_REPORT_INTERVAL_MS = 50;
 
 
-    private static readonly HashSet<string> RawExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".cr2", ".cr3", ".nef", ".arw", ".raf", ".dng", ".rw2", ".orf", ".iiq", ".3fr"
-    };
-
-    private static readonly HashSet<string> StandardImageExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".jpg", ".jpeg", ".heic", ".heif", ".tif", ".tiff", ".png", ".webp"
-    };
-
-    private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".mov", ".mp4", ".mxf", ".braw", ".r3d", ".avi", ".mts"
-    };
-
-    private static readonly HashSet<string> SidecarExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".xmp", ".thm", ".lrv"
-    };
-
     private static readonly HashSet<string> IgnoredDirectories = new(StringComparer.OrdinalIgnoreCase)
     {
         "$recycle.bin", "system volume information", ".trashes", ".fseventsd",
@@ -100,31 +80,6 @@ public static class FastDirectoryScanner
         return IgnoredDirectories.GetAlternateLookup<ReadOnlySpan<char>>().Contains(dirName);
     }
 
-    public static MediaCategory CategorizeExtension(string extension)
-    {
-        if (RawExtensions.Contains(extension))
-        {
-            return MediaCategory.PhotoRaw;
-        }
-
-        if (StandardImageExtensions.Contains(extension))
-        {
-            return MediaCategory.PhotoStandard;
-        }
-
-        if (VideoExtensions.Contains(extension))
-        {
-            return MediaCategory.Video;
-        }
-
-        if (SidecarExtensions.Contains(extension))
-        {
-            return MediaCategory.Sidecar;
-        }
-
-        return MediaCategory.Other;
-    }
-
     [LogMethod]
     public static IReadOnlyList<MediaFile> ScanDirectory(
         string rootPath,
@@ -145,6 +100,10 @@ public static class FastDirectoryScanner
     /// Called with the relative path of each folder that could not be read completely ("." for the root), possibly
     /// from several threads at once. Files in such a folder can be absent from the result.
     /// </param>
+    /// <param name="onSkippedFile">
+    /// Called with the extension of each file that the preset leaves out (empty if it has none), possibly from several
+    /// threads at once.
+    /// </param>
     [LogMethod]
     public static async Task<IReadOnlyList<MediaFile>> ScanDirectoryAsync(
         string rootPath,
@@ -158,7 +117,8 @@ public static class FastDirectoryScanner
         string? destinationId = null,
         string? destinationName = null,
         string? excludedDirectory = null,
-        Action<string>? onUnreadableDirectory = null)
+        Action<string>? onUnreadableDirectory = null,
+        Action<string>? onSkippedFile = null)
     {
         List<MediaFile> emptyList = new();
         if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
@@ -429,15 +389,11 @@ public static class FastDirectoryScanner
 
                                     ReadOnlySpan<char> fileNameSpan = entry.FileName;
                                     int dotIndex = fileNameSpan.LastIndexOf('.');
-                                    if (dotIndex < 0)
-                                    {
-                                        return false;
-                                    }
-
-                                    ReadOnlySpan<char> extSpan = fileNameSpan[dotIndex..];
+                                    ReadOnlySpan<char> extSpan = dotIndex < 0 ? default : fileNameSpan[dotIndex..];
                                     if (!MatchesExtensionSpan(extSpan, preset.Extensions) &&
-                                        (!preset.IncludeSidecars || !MatchesExtensionSpan(extSpan, SidecarExtensions)))
+                                        (!preset.IncludeSidecars || !MatchesExtensionSpan(extSpan, MediaFileTypes.Sidecars)))
                                     {
+                                        onSkippedFile?.Invoke(extSpan.ToString());
                                         return false;
                                     }
 
@@ -445,7 +401,7 @@ public static class FastDirectoryScanner
                                     string fullPath = Path.Combine(currentDir, fileName);
                                     string relativePath = isRootDir ? fileName : $"{normalizedRelativeDir}/{fileName}";
                                     string extString = extSpan.ToString();
-                                    MediaCategory category = CategorizeExtension(extString);
+                                    MediaCategory category = MediaFileTypes.GetCategory(extString);
 
                                     MediaFile mediaFile = new(
                                         RelativePath: relativePath,

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 
@@ -10,6 +11,8 @@ namespace ParityProof.App.ViewModels;
 /// </summary>
 public sealed record SafetyVerdict
 {
+    private const int MAX_NAMED_FILE_TYPES = 3;
+
     private SafetyVerdict(SafetyVerdictKind kind, string headline, string explanation)
     {
         Kind = kind;
@@ -39,20 +42,21 @@ public sealed record SafetyVerdict
         OverallSafetyStatus.SafeToFormat => new SafetyVerdict(
             SafetyVerdictKind.Safe,
             "This card is safe to format",
-            ExplainSafe(summary)),
+            ExplainSafe(summary) + ExplainSkippedFiles(summary)),
         OverallSafetyStatus.PartiallyBackedUp => new SafetyVerdict(
             SafetyVerdictKind.Partial,
             "Some backups are missing files",
             $"Every file is on at least one backup, but {FormatFiles(summary.PartiallyVerifiedFiles, "is", "are")} " +
-            "not on all of them."),
+            "not on all of them." + ExplainSkippedFiles(summary)),
         OverallSafetyStatus.NoMediaFound => new SafetyVerdict(
             SafetyVerdictKind.NoMedia,
             "No photos or videos found",
-            "Nothing was checked, so do not format this card. Check the folder and the file filter."),
+            "Nothing was checked, so do not format this card. Check the folder and the file filter." +
+            ExplainSkippedFiles(summary)),
         _ => new SafetyVerdict(
             SafetyVerdictKind.Unsafe,
             "Do not format this card",
-            ExplainUnsafe(summary))
+            ExplainUnsafe(summary) + ExplainSkippedFiles(summary))
     };
 
     private static string ExplainSafe(VerificationSummary summary)
@@ -97,6 +101,21 @@ public sealed record SafetyVerdict
         }
 
         return string.Join(" ", sentences);
+    }
+
+    private static string ExplainSkippedFiles(VerificationSummary summary)
+    {
+        if (summary.SkippedFileTypes.Count == 0)
+        {
+            return string.Empty;
+        }
+
+        int files = summary.SkippedFileTypes.Sum(type => type.FileCount);
+        string noun = files == 1 ? "file" : "files";
+        string verb = files == 1 ? "was" : "were";
+        string types = string.Join(", ", summary.SkippedFileTypes.Take(MAX_NAMED_FILE_TYPES).Select(type => type.GetLabel()));
+        string more = summary.SkippedFileTypes.Count > MAX_NAMED_FILE_TYPES ? " and more" : string.Empty;
+        return $" The file filter left out {files} {noun} that {verb} not checked ({types}{more}).";
     }
 
     private static string FormatFolders(VerificationSummary summary)

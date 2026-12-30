@@ -85,6 +85,40 @@ public sealed class ReportGeneratorTests : IDisposable
     }
 
     [Fact]
+    public async Task Reports_ListFilesLeftOutByTheFilter()
+    {
+        VerificationSummary summary = new(
+            DateTime.UtcNow, "/card", VerificationMode.Quick, 5, 5, 5, 0, 0, 0, OverallSafetyStatus.SafeToFormat, TimeSpan.Zero)
+        {
+            SkippedFileTypes = [new(".mp4", 1200), new(".<b>", 1), new("", 1)]
+        };
+
+        foreach (IReportGenerator generator in new IReportGenerator[]
+                 {
+                     new HtmlReportGenerator(), new CsvReportGenerator(), new JsonReportGenerator()
+                 })
+        {
+            await generator.GenerateReportAsync(summary, [], Path.Combine(_testDir, "report" + generator.FileExtension));
+        }
+
+        string html = await File.ReadAllTextAsync(Path.Combine(_testDir, "report.html"));
+        Assert.Contains($"SAFE TO FORMAT - ALL CHECKED FILES VERIFIED, {1202:N0} FILES NOT CHECKED<", html);
+        Assert.Contains($"<li><code>.mp4</code>: {1200:N0}</li>", html);
+        Assert.Contains("<li><code>.&lt;b&gt;</code>: 1</li>", html);
+
+        string csv = await File.ReadAllTextAsync(Path.Combine(_testDir, "report.csv"));
+        Assert.EndsWith(
+            string.Join(
+                Environment.NewLine, "", "SkippedFileType,FileCount", "\".mp4\",1200", "\".<b>\",1", "\"no extension\",1", ""),
+            csv);
+
+        using JsonDocument json = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(_testDir, "report.json")));
+        JsonElement firstType = json.RootElement.GetProperty("summary").GetProperty("skippedFileTypes")[0];
+        Assert.Equal(".mp4", firstType.GetProperty("extension").GetString());
+        Assert.Equal(1200, firstType.GetProperty("fileCount").GetInt32());
+    }
+
+    [Fact]
     public async Task HtmlReport_WithOneUnreadableFolder_UsesTheSingular()
     {
         VerificationSummary summary = new(

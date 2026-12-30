@@ -107,6 +107,17 @@ public sealed class CsvReportGenerator : IReportGenerator
             }
         }
 
+        if (summary.SkippedFileTypes.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("SkippedFileType,FileCount");
+            foreach (SkippedFileType type in summary.SkippedFileTypes)
+            {
+                string fileCount = type.FileCount.ToString(CultureInfo.InvariantCulture);
+                sb.AppendLine($"{FormatCsvField(type.GetLabel())},{fileCount}");
+            }
+        }
+
         await File.WriteAllTextAsync(outputPath, sb.ToString(), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
     }
 
