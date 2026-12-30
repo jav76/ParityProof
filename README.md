@@ -30,7 +30,7 @@ When you run a scan, ParityProof gives you a prominent, color-coded status banne
 ## Features Designed for Photographers
 
 ### 1. Smart Matching (Renamed & Reorganized Files)
-Many photographers rename files during import or use Lightroom / Capture One to sort photos into `YYYY/MM/DD` folder structures. ParityProof uses content-based signatures rather than rigid folder paths. Even if your photos were renamed or moved into nested subfolders on your backup drives, ParityProof locates and verifies them automatically.
+Many photographers rename files during import or use Lightroom / Capture One to sort photos into `YYYY/MM/DD` folder structures. ParityProof uses content-based signatures rather than rigid folder paths. Even if your photos were renamed or moved into nested subfolders on your backup drives, ParityProof locates and verifies them automatically. (Super-Fast mode compares only names and sizes, so it reports renamed copies as missing.)
 
 ### 2. Multi-Destination Backup Verification
 Professional workflows follow the 3-2-1 backup rule. ParityProof allows you to check your memory card against multiple destinations simultaneously (e.g., your internal editing drive, a portable field SSD, and a studio NAS).
@@ -67,7 +67,7 @@ Choose the right balance of speed and depth for your shoot:
 
 | Mode | How It Works | Best For | Typical Speed |
 | :--- | :--- | :--- | :--- |
-| **Super-Fast** | Checks file existence and exact byte count. | Quick sanity checks when you are in a rush. | Sub-second for thousands of files |
+| **Super-Fast** | Checks that each backup has a file with the same name and exact byte count. Does not read the files. | Quick sanity checks when you are in a rush. Run Quick or deeper before formatting. | Sub-second for thousands of files |
 | **Quick (Recommended)** | Checks file size plus 64 KB header and trailer signatures. Detects incomplete file copies or truncated files. | Everyday post-shoot checks for cards and drives. | ~3 seconds for a 128 GB card |
 | **Deep Probe** | Samples multiple slices across the file (header, interior sections, and trailer). | High-resolution RAW bursts and large video files where interior integrity matters. | Seconds to tens of seconds |
 | **Full** | Reads every single byte sequentially to guarantee bit-for-bit parity. | Archival workflows, mission-critical commercial projects, or suspect memory cards. | Limited only by card reader read speed |
@@ -78,7 +78,7 @@ Choose the right balance of speed and depth for your shoot:
 
 1. **Select Source**: Choose your camera card or card reader drive. (ParityProof auto-detects newly inserted cards).
 2. **Add Backup Destination(s)**: Select the folder(s) or external drive(s) where you transferred your photos.
-3. **Run Verification**: Click **Run Verification** and check your status banner. If green, you are safe to format!
+3. **Run Verification**: Click **Run Verification** and check your status banner. If a Quick or deeper check is green, you are safe to format!
 
 ---
 

@@ -82,6 +82,67 @@ public sealed class MainViewModelVerdictStateTests
         });
     }
 
+    [Theory]
+    [InlineData(VerificationMode.SuperFast)]
+    [InlineData(VerificationMode.Quick)]
+    [InlineData(VerificationMode.Deep)]
+    [InlineData(VerificationMode.Full)]
+    public void OnlyAnUnrelatedPhotoOfTheSameSizeOnTheBackup_IsUnsafeInEveryMode(VerificationMode mode)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = harness.ViewModel;
+            harness.WritePhoto(harness.CardDir, "IMG_0001.JPG");
+            harness.WritePhoto(harness.CardDir, "IMG_0002.JPG");
+            harness.WritePhoto(harness.BackupDir, "OLD_7777.JPG");
+            vm.SourcePath = harness.CardDir;
+            vm.AddDestination(harness.BackupDir);
+            vm.SelectedMode = mode;
+
+            await vm.VerifyCommand.ExecuteAsync(null);
+
+            Assert.Equal(OverallSafetyStatus.UnsafeToFormat, vm.LastVerificationSummary?.SafetyStatus);
+        });
+    }
+
+    // Two photos share a name and size, and the backup holds one of them outside its folder. Copying only a guess of the
+    // missing one could leave the other with no backup under a safe verdict.
+    [Theory]
+    [InlineData("100CANON")]
+    [InlineData("101CANON")]
+    public void CopyAfterASuperFastCheck_BacksUpEveryPhotoWithARepeatedName(string backedUpFolder)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = harness.ViewModel;
+            foreach (string folder in new[] { "100CANON", "101CANON" })
+            {
+                byte[] content = new byte[4096];
+                Random.Shared.NextBytes(content);
+                Directory.CreateDirectory(Path.Combine(harness.CardDir, folder));
+                File.WriteAllBytes(Path.Combine(harness.CardDir, folder, "IMG_0001.JPG"), content);
+            }
+
+            File.Copy(
+                Path.Combine(harness.CardDir, backedUpFolder, "IMG_0001.JPG"),
+                Path.Combine(harness.BackupDir, "IMG_0001.JPG"));
+            vm.SourcePath = harness.CardDir;
+            vm.AddDestination(harness.BackupDir);
+            vm.SelectedMode = VerificationMode.SuperFast;
+            await vm.VerifyCommand.ExecuteAsync(null);
+            Assert.Equal(OverallSafetyStatus.UnsafeToFormat, vm.LastVerificationSummary?.SafetyStatus);
+
+            await vm.CopyMissingCommand.ExecuteAsync(null);
+            Assert.Equal(OverallSafetyStatus.SafeToFormat, vm.LastVerificationSummary?.SafetyStatus);
+
+            vm.SelectedMode = VerificationMode.Full;
+            await vm.VerifyCommand.ExecuteAsync(null);
+            Assert.Equal(OverallSafetyStatus.SafeToFormat, vm.LastVerificationSummary?.SafetyStatus);
+        });
+    }
+
     [Fact]
     public void CardSwapAtSameMountPath_AfterSafeVerdict_ClearsVerdict()
     {
