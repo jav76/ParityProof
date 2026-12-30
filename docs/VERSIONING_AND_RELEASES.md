@@ -36,19 +36,13 @@ $$\text{v}\mathbf{MAJOR}.\mathbf{MINOR}.\mathbf{PATCH}[-\mathbf{PRERELEASE}]$$
 ## 2. GitHub Actions Workflows
 
 ### Continuous Integration (`ci.yml`)
-- **Trigger**: Automatic on GitHub-hosted runners for every push to `main`, called by `release.yml` before each release, or started manually via `workflow_dispatch`. `ci-self-hosted-linux.yml` also calls it for every push to a branch of this repository, on the maintainer's self-hosted Linux runners. Pull requests from forks do not start it.
+- **Trigger**: Every pull request, every push to `main`, before each release (called by `release.yml`), or manually via `workflow_dispatch`.
 - **Jobs**:
-  - `test`: Executes the unit test suite on Linux (`ubuntu-latest`) and collects code coverage.
+  - `test`: Executes the unit test suite on Linux and Windows. The Linux run reports code coverage.
   - `check-format`: Validates C# code style via `dotnet format --verify-no-changes`.
 
-### Self-Hosted CI (`ci-self-hosted.yml`)
-- **Trigger**: Every push to a branch of this repository, or manually via `workflow_dispatch`. It uses the maintainer's own PC, so the repository's Actions policy blocks runs started from forks.
-- **Jobs**: Unit tests and the formatting check on Windows.
-
-Releases are always built on GitHub-hosted runners, never on the self-hosted one.
-
 ### Cross-Platform Build Check (`build-check.yml`)
-- **Trigger**: Automatic on every push to `main`, or started manually via `workflow_dispatch`. Releases do not call it, because they build every platform themselves.
+- **Trigger**: Every pull request, every push to `main`, or manually via `workflow_dispatch`. Releases do not call it, because they build every platform themselves.
 - **Jobs**: Compiles the project across Ubuntu, Windows, and macOS runners.
 
 ### Release Automation (`release.yml`)
@@ -107,7 +101,7 @@ Get-AuthenticodeSignature .\ParityProof-v1.0.0-win-x64.msi
 ## 4. How to Cut a Release
 
 ### Step 1: Ensure Main Branch is Healthy
-Make sure the latest `main` runs of [ci.yml](../.github/workflows/ci.yml), [build-check.yml](../.github/workflows/build-check.yml) and [ci-self-hosted.yml](../.github/workflows/ci-self-hosted.yml) passed before tagging:
+Make sure the latest `main` runs of [ci.yml](../.github/workflows/ci.yml) and [build-check.yml](../.github/workflows/build-check.yml) passed before tagging:
 ```bash
 gh run list --branch main --limit 5
 ```

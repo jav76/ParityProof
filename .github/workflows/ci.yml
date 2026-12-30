@@ -1,25 +1,37 @@
 name: CI
 
 on:
-  # GitHub-hosted runners check main and releases. Pull requests do not start this workflow.
-  # ci-self-hosted-linux.yml also calls it for every branch push, on the maintainer's own runners.
+  # No base-branch filter, so pull requests that target another feature branch are checked too.
+  pull_request:
   push:
     branches: [ main ]
   workflow_dispatch:
   workflow_call:
-    inputs:
-      runner:
-        description: 'Runner label or list of labels, as JSON'
-        type: string
-        default: '"ubuntu-latest"'
 
 permissions:
   contents: read
 
+# A new push to a pull request replaces its older run. Every other run finishes.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    name: Run Unit Tests & Coverage
-    runs-on: ${{ fromJSON(inputs.runner || '"ubuntu-latest"') }}
+    name: Tests (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+          - name: Windows
+            os: windows-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -47,7 +59,7 @@ jobs:
             --logger "GitHubActions"
 
       - name: Generate Code Coverage Report
-        if: always()
+        if: always() && matrix.name == 'Linux'
         uses: danielpalme/ReportGenerator-GitHub-Action@88efc4cb9f41da9b7607cac7859e842453cf97ff # v5.6.5
         with:
           reports: './TestResults/**/coverage.cobertura.xml'
@@ -55,7 +67,7 @@ jobs:
           reporttypes: 'MarkdownSummaryGithub;HtmlInline'
 
       - name: Publish Code Coverage to Job Summary
-        if: always()
+        if: always() && matrix.name == 'Linux'
         run: |
           if [ -f "./coverage-report/SummaryGithub.md" ]; then
             echo "" >> $GITHUB_STEP_SUMMARY
@@ -67,7 +79,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: test-and-coverage-results
+          name: test-and-coverage-results-${{ matrix.name }}
           path: |
             ./TestResults/**/*.trx
             ./tests/ParityProof.App.Tests/bin/Release/net10.0/failed-windows/*.png
@@ -78,7 +90,7 @@ jobs:
 
   check-format:
     name: Verify Code Formatting
-    runs-on: ${{ fromJSON(inputs.runner || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
