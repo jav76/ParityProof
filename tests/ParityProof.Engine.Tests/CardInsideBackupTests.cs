@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 using ParityProof.Engine.Matching;
+using ParityProof.Engine.Transfer;
 
 namespace ParityProof.Engine.Tests;
 
@@ -117,6 +118,54 @@ public sealed class CardInsideBackupTests : IDisposable
 
         Assert.Empty(scan.Analysis.Groups);
         Assert.Empty(summary.DuplicateAnalysis!.Groups);
+    }
+
+    // Copying to "library/DCIM" would write into the card here, because the card is that folder.
+    [Fact]
+    public async Task CopyThatWouldLandOnTheCard_IsRefused()
+    {
+        string card = Path.Combine(_libraryDir, "DCIM");
+        WritePhoto(card, "DCIM", "IMG_0001.JPG");
+        string otherPhoto = WritePhoto(card, "MISC", "IMG_0002.JPG");
+        (_, IReadOnlyList<VerificationResultItem> results) =
+            await RunVerifierAsync(card, _libraryDir, VerificationMode.Quick);
+
+        CopyBatchResult copy = await new MediaCopier().CopyMissingFilesAsync(
+            results.Select(item => item.SourceFile).ToList(),
+            _libraryDir);
+
+        CopyFailure failure = Assert.Single(copy.Failures);
+        Assert.Equal("DCIM/IMG_0001.JPG", failure.RelativePath);
+        Assert.Contains("on the card itself", failure.ErrorMessage);
+        Assert.Equal(1, copy.CopiedCount);
+        Assert.False(File.Exists(Path.Combine(card, "IMG_0001.JPG")));
+        Assert.Equal(File.ReadAllBytes(otherPhoto), File.ReadAllBytes(Path.Combine(_libraryDir, "MISC", "IMG_0002.JPG")));
+    }
+
+    // The part before ".." is a link here, so ".." leads up from the place that link points to.
+    [Fact]
+    public async Task LinkThatGoesUpFromAnotherLink_LeadsToTheCard()
+    {
+        WritePhoto(_cardDir, "IMG_0001.JPG");
+        string deepFolder = Directory.CreateDirectory(Path.Combine(_libraryDir, "deep")).FullName;
+        Directory.CreateSymbolicLink(Path.Combine(_rootDir, "hop"), deepFolder);
+        string link = Path.Combine(_rootDir, "card-link");
+        Directory.CreateSymbolicLink(link, Path.Combine("hop", "..", "import", "card"));
+
+        Assert.Equal(OverallSafetyStatus.UnsafeToFormat, await VerifyAsync(link, _libraryDir, VerificationMode.Quick));
+    }
+
+    [LinuxFact]
+    public async Task BackupLinkThatOnlyLooksLikeItLeadsIntoTheCard_StillCounts()
+    {
+        string photo = WritePhoto(_cardDir, "IMG_0001.JPG");
+        Directory.CreateDirectory(Path.Combine(_rootDir, "real", "a"));
+        CopyTo(photo, Path.Combine(_rootDir, "real"), "backup", "IMG_0001.JPG");
+        Directory.CreateSymbolicLink(Path.Combine(_cardDir, "hop"), Path.Combine(_rootDir, "real", "a"));
+        string backup = Path.Combine(_rootDir, "backup-link");
+        Directory.CreateSymbolicLink(backup, Path.Combine(_cardDir, "hop", "..", "backup"));
+
+        Assert.Equal(OverallSafetyStatus.SafeToFormat, await VerifyAsync(_cardDir, backup, VerificationMode.Quick));
     }
 
     public void Dispose() => Directory.Delete(_rootDir, recursive: true);

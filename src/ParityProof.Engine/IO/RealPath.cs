@@ -18,10 +18,24 @@ internal static class RealPath
     public static string Resolve(string path)
     {
         Stack<string> remainingParts = new();
-        string resolved = Split(Path.GetFullPath(path), remainingParts);
+        string fullPath = Path.GetFullPath(path);
+        string resolved = Path.GetPathRoot(fullPath)!;
+        PushParts(fullPath[resolved.Length..], remainingParts);
         int followedLinks = 0;
         while (remainingParts.TryPop(out string? part))
         {
+            if (part == ".")
+            {
+                continue;
+            }
+
+            // Goes up from where the links before it lead to, which is not the folder named before it in the text.
+            if (part == "..")
+            {
+                resolved = Path.GetDirectoryName(resolved) ?? resolved;
+                continue;
+            }
+
             string current = Path.Combine(resolved, FindNameOnDrive(resolved, part));
             string? target = followedLinks < MAX_LINKS ? ReadLinkTarget(current) : null;
             if (target is null)
@@ -31,7 +45,13 @@ internal static class RealPath
             }
 
             followedLinks++;
-            resolved = Split(Path.GetFullPath(target, resolved), remainingParts);
+            string targetRoot = Path.GetPathRoot(target)!;
+            if (targetRoot.Length > 0)
+            {
+                resolved = Path.GetFullPath(targetRoot, resolved);
+            }
+
+            PushParts(target[targetRoot.Length..], remainingParts);
         }
 
         return resolved;
@@ -48,18 +68,15 @@ internal static class RealPath
             !Path.IsPathRooted(relativePath);
     }
 
-    private static string Split(string fullPath, Stack<string> parts)
+    private static void PushParts(string path, Stack<string> parts)
     {
-        string root = Path.GetPathRoot(fullPath)!;
-        string[] names = fullPath[root.Length..].Split(
-            Path.DirectorySeparatorChar,
+        string[] names = path.Split(
+            [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar],
             StringSplitOptions.RemoveEmptyEntries);
         for (int i = names.Length - 1; i >= 0; i--)
         {
             parts.Push(names[i]);
         }
-
-        return root;
     }
 
     private static string FindNameOnDrive(string folder, string name)

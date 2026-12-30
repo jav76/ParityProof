@@ -161,7 +161,7 @@ public static class FastDirectoryScanner
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         visitedDirectories.TryAdd(normalizedRoot, 0);
 
-        if (excludedDirectory is not null)
+        if (!string.IsNullOrWhiteSpace(excludedDirectory))
         {
             string realRoot = RealPath.Resolve(rootPath);
             string realExcluded = RealPath.Resolve(excludedDirectory);
