@@ -215,7 +215,7 @@ def main():
         "",
         "### 🚀 Installation Instructions",
         "",
-        "- **Windows**: Download and run the `.msi` installer. If Windows SmartScreen displays a warning, click **More info** and then **Run anyway**.",
+        "- **Windows**: Download and run the `.msi` installer. Windows SmartScreen can warn about a new release until enough people have installed it. To continue, click **More info** and then **Run anyway**.",
         "- **macOS**: Download the `.dmg` file for your processor (Apple Silicon for M-series, Intel for older Macs). Double-click to open and drag ParityProof into your **Applications** folder.",
         "- **Linux**: For Debian or Ubuntu, install the `.deb` package via `sudo dpkg -i parityproof_*.deb` or through your desktop software center.",
         "",

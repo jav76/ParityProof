@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release Tag (e.g. v1.0.0, v1.0.0-rc.1)'
+        description: 'Release tag. Must match the tag selected under "Use workflow from"'
         required: true
         type: string
 
@@ -30,6 +30,16 @@ jobs:
       is_prerelease: ${{ steps.version_meta.outputs.is_prerelease }}
       commit_sha: ${{ steps.version_meta.outputs.commit_sha }}
     steps:
+      # The signing environment accepts only v* tags, so a run from a branch could not sign.
+      - name: Require a Release Tag
+        env:
+          RELEASE_TAG: ${{ inputs.tag_name || github.ref_name }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/tags/v* || "$GITHUB_REF" != "refs/tags/$RELEASE_TAG" ]]; then
+            echo "::error::Run releases from the v* tag being released. Ref: $GITHUB_REF, requested tag: $RELEASE_TAG."
+            exit 1
+          fi
+
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
@@ -65,6 +75,16 @@ jobs:
     name: Build Native AOT (${{ matrix.target }})
     needs: [ verify, prepare-release ]
     runs-on: ${{ matrix.os }}
+    # Azure trusts only this environment's OIDC subject, and the environment accepts only v* tags.
+    # deployment: false keeps the job out of the deployment history.
+    environment:
+      name: signing
+      deployment: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SIGN_WINDOWS: ${{ matrix.platform_family == 'windows' && vars.ARTIFACT_SIGNING_ACCOUNT != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -162,6 +182,29 @@ jobs:
             -p:SourceRevisionId="${{ needs.prepare-release.outputs.commit_sha }}" `
             -o ./publish
 
+      - name: Azure Login (Artifact Signing)
+        if: env.SIGN_WINDOWS == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # Signed before packaging so the .zip and .msi both contain the signed files.
+      # e_sqlite3.dll is the only bundled native library that its vendor does not sign.
+      - name: Sign Windows Binaries
+        if: env.SIGN_WINDOWS == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          files: |
+            ${{ github.workspace }}\publish\ParityProof.App.exe
+            ${{ github.workspace }}\publish\e_sqlite3.dll
+          # Workflow caches are not a trust boundary, so do not load signing tools from one.
+          cache-dependencies: false
+
       - name: Package Linux Artifacts (.tar.gz & .deb)
         if: matrix.platform_family == 'linux'
         run: |
@@ -199,6 +242,45 @@ jobs:
             -Version "${{ needs.prepare-release.outputs.version }}" `
             -Arch "${{ matrix.arch }}" `
             -OutputDir ./dist
+
+      - name: Sign Windows Installer
+        if: env.SIGN_WINDOWS == 'true'
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.ARTIFACT_SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.ARTIFACT_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.ARTIFACT_SIGNING_PROFILE }}
+          files: ${{ github.workspace }}\dist\ParityProof-v${{ needs.prepare-release.outputs.version }}-${{ matrix.target }}.msi
+          # Without a description, the Windows admin prompt shows a random file name for an .msi.
+          description: ParityProof
+          cache-dependencies: false
+
+      - name: Verify Windows Signatures
+        if: env.SIGN_WINDOWS == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $files = @(Get-ChildItem ./publish -Recurse -File | Where-Object Extension -in '.exe', '.dll') +
+            @(Get-ChildItem ./dist -Filter '*.msi' -File)
+          $failed = $false
+          foreach ($file in $files) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
+            Write-Host "$($file.Name): $($signature.Status) ($($signature.SignerCertificate.Subject))"
+            if ($signature.Status -ne 'Valid') {
+              Write-Host "::error::$($file.Name) signature is $($signature.Status)."
+              $failed = $true
+            } elseif (-not $signature.TimeStamperCertificate) {
+              # Artifact Signing certificates last three days. The timestamp keeps the signature valid after that.
+              Write-Host "::error::$($file.Name) signature has no timestamp."
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Warn About Unsigned Windows Build
+        if: matrix.platform_family == 'windows' && env.SIGN_WINDOWS != 'true'
+        shell: bash
+        run: echo "::warning::ARTIFACT_SIGNING_ACCOUNT is not set on the 'signing' environment, so the ${{ matrix.target }} packages are unsigned."
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
