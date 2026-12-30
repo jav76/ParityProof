@@ -46,7 +46,7 @@ public sealed class SuperFastMatchingTests : IDisposable
         Assert.Equal(3, summary.MissingFiles);
         Assert.All(results, item => Assert.Null(StatusOn(item).MatchedFilePath));
         Assert.All(results, item => Assert.Equal(
-            "The backup has files of this size, but none with this name.",
+            "The backup has files of this size, but none with this name. Quick mode can find renamed copies.",
             StatusOn(item).FailureReason));
     }
 

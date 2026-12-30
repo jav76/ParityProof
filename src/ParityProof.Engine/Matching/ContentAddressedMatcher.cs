@@ -226,7 +226,7 @@ public sealed class ContentAddressedMatcher
 
             return unclaimed.ContainsKey(NameAndSizeOf(sourceFile))
                 ? "The backup has fewer files with this name and size than the card."
-                : "The backup has files of this size, but none with this name.";
+                : "The backup has files of this size, but none with this name. Quick mode can find renamed copies.";
         }
     }
 
