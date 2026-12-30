@@ -36,7 +36,7 @@ $$\text{v}\mathbf{MAJOR}.\mathbf{MINOR}.\mathbf{PATCH}[-\mathbf{PRERELEASE}]$$
 ## 2. GitHub Actions Workflows
 
 ### Continuous Integration (`ci.yml`)
-- **Trigger**: Called by `release.yml` before each release, or started manually via `workflow_dispatch`. It does not run on pull requests or pushes, to save GitHub-hosted runner usage.
+- **Trigger**: Called by `release.yml` before each release, or started manually via `workflow_dispatch`. `ci-self-hosted-linux.yml` also calls it for every push to a branch of this repository, on the maintainer's self-hosted Linux runners. Pull requests from forks do not start it.
 - **Jobs**:
   - `test`: Executes the unit test suite on Linux (`ubuntu-latest`) and collects code coverage.
   - `check-format`: Validates C# code style via `dotnet format --verify-no-changes`.
