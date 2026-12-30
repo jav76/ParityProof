@@ -353,6 +353,12 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
             driveDisplayNames[dest.Id] = string.IsNullOrWhiteSpace(dest.Name) ? dest.Id : dest.Name;
         }
 
+        Dictionary<string, IReadOnlyList<FileMatchStatus>>? nameAndSizeMatches = mode == VerificationMode.SuperFast
+            ? activeDestinations.ToDictionary(
+                dest => dest.Id,
+                dest => ContentAddressedMatcher.MatchByNameAndSize(sourceFiles, dest, destinationIndexes[dest.Id]))
+            : null;
+
         VerificationResultItem[] resultArray = new VerificationResultItem[totalFiles];
         long processedFilesCount = 0;
         long processedBytesCount = 0;
@@ -683,7 +689,14 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                         Dictionary<string, FileMatchStatus> statuses = new();
                         MediaFile finalSourceFile = sourceFile;
 
-                        if (!hasAnyCandidate)
+                        if (nameAndSizeMatches is not null)
+                        {
+                            foreach (BackupDestination dest in activeDestinations)
+                            {
+                                statuses[dest.Id] = nameAndSizeMatches[dest.Id][index];
+                            }
+                        }
+                        else if (!hasAnyCandidate)
                         {
                             // Fast-path: Missing on all destinations without performing any disk I/O on source card
                             foreach (BackupDestination dest in activeDestinations)
@@ -692,30 +705,27 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                                     DestinationId: dest.Id,
                                     DestinationRootPath: dest.RootPath,
                                     Status: MediaStatus.Missing,
-                                    FailureReason: "No file found with matching byte size.");
+                                    FailureReason: ContentAddressedMatcher.NO_MATCHING_SIZE_REASON);
                             }
                         }
                         else
                         {
                             // Ensure source file is hashed once under source media throttler
-                            MediaFile hydratedSource = sourceFile;
-                            if (mode != VerificationMode.SuperFast)
+                            MediaFile hydratedSource;
+                            await sourceThrottler.WaitAsync(ct).ConfigureAwait(false);
+                            try
                             {
-                                await sourceThrottler.WaitAsync(ct).ConfigureAwait(false);
-                                try
-                                {
-                                    hydratedSource = await _matcher.EnsureHashesAsync(
-                                        sourceFile,
-                                        mode,
-                                        inMemoryCache,
-                                        persistenceChannel.Writer,
-                                        onBytesRead: bytes => driveBytesRead.AddOrUpdate("SRC", bytes, (_, cur) => cur + bytes),
-                                        cancellationToken: ct).ConfigureAwait(false);
-                                }
-                                finally
-                                {
-                                    sourceThrottler.Release();
-                                }
+                                hydratedSource = await _matcher.EnsureHashesAsync(
+                                    sourceFile,
+                                    mode,
+                                    inMemoryCache,
+                                    persistenceChannel.Writer,
+                                    onBytesRead: bytes => driveBytesRead.AddOrUpdate("SRC", bytes, (_, cur) => cur + bytes),
+                                    cancellationToken: ct).ConfigureAwait(false);
+                            }
+                            finally
+                            {
+                                sourceThrottler.Release();
                             }
 
                             finalSourceFile = hydratedSource;

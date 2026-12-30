@@ -16,6 +16,8 @@ namespace ParityProof.Engine.Matching;
 
 public sealed class ContentAddressedMatcher
 {
+    internal const string NO_MATCHING_SIZE_REASON = "No file found with matching byte size.";
+
     private readonly IIndexCache? _cache;
 
     public ContentAddressedMatcher(IIndexCache? cache = null)
@@ -171,6 +173,63 @@ public sealed class ContentAddressedMatcher
         return updated;
     }
 
+    /// <summary>
+    /// Matches the whole card by file name and size, without reading any file. The results follow the order of
+    /// <paramref name="sourceFiles"/>. Each backup file counts for at most one card file, because two photos can share a
+    /// name and size (a restarted camera counter, uncompressed RAW) and one backup file cannot hold both.
+    /// </summary>
+    public static IReadOnlyList<FileMatchStatus> MatchByNameAndSize(
+        IReadOnlyList<MediaFile> sourceFiles,
+        BackupDestination destination,
+        IReadOnlyDictionary<long, List<MediaFile>> destinationIndexByLength)
+    {
+        Dictionary<(long Length, string Name), List<MediaFile>> unclaimed = destinationIndexByLength.Values
+            .SelectMany(files => files)
+            .GroupBy(NameAndSizeOf)
+            .ToDictionary(group => group.Key, group => group.ToList());
+        MediaFile?[] matches = new MediaFile?[sourceFiles.Count];
+
+        for (int i = 0; i < sourceFiles.Count; i++)
+        {
+            MediaFile sourceFile = sourceFiles[i];
+            matches[i] = Claim(unclaimed, sourceFile, candidate => string.Equals(
+                candidate.RelativePath,
+                sourceFile.RelativePath,
+                StringComparison.OrdinalIgnoreCase));
+        }
+
+        for (int i = 0; i < sourceFiles.Count; i++)
+        {
+            matches[i] ??= Claim(unclaimed, sourceFiles[i], _ => true);
+        }
+
+        FileMatchStatus[] statuses = new FileMatchStatus[sourceFiles.Count];
+        for (int i = 0; i < sourceFiles.Count; i++)
+        {
+            MediaFile? match = matches[i];
+            statuses[i] = new FileMatchStatus(
+                DestinationId: destination.Id,
+                DestinationRootPath: destination.RootPath,
+                Status: match is not null ? MediaStatus.Verified : MediaStatus.Missing,
+                MatchedFilePath: match?.FullPath,
+                FailureReason: match is not null ? null : DescribeMissing(sourceFiles[i]));
+        }
+
+        return statuses;
+
+        string DescribeMissing(MediaFile sourceFile)
+        {
+            if (!destinationIndexByLength.ContainsKey(sourceFile.FileLength))
+            {
+                return NO_MATCHING_SIZE_REASON;
+            }
+
+            return unclaimed.ContainsKey(NameAndSizeOf(sourceFile))
+                ? "The backup has fewer files with this name and size than the card."
+                : "The backup has files of this size, but none with this name.";
+        }
+    }
+
     public async Task<FileMatchStatus> MatchFileAsync(
         MediaFile sourceFile,
         BackupDestination destination,
@@ -182,6 +241,13 @@ public sealed class ContentAddressedMatcher
         Action<long>? onDestBytesRead = null,
         CancellationToken cancellationToken = default)
     {
+        if (mode == VerificationMode.SuperFast)
+        {
+            throw new ArgumentException(
+                $"Super-Fast matches the whole card at once. Use {nameof(MatchByNameAndSize)}.",
+                nameof(mode));
+        }
+
         inMemoryCache ??= new ConcurrentDictionary<string, MediaFile>(StringComparer.OrdinalIgnoreCase);
 
         if (!destinationIndexByLength.TryGetValue(sourceFile.FileLength, out List<MediaFile>? candidates) ||
@@ -191,52 +257,10 @@ public sealed class ContentAddressedMatcher
                 DestinationId: destination.Id,
                 DestinationRootPath: destination.RootPath,
                 Status: MediaStatus.Missing,
-                FailureReason: "No file found with matching byte size.");
+                FailureReason: NO_MATCHING_SIZE_REASON);
         }
 
         string sourceFileName = Path.GetFileName(sourceFile.FullPath);
-
-        if (mode == VerificationMode.SuperFast)
-        {
-            MediaFile? exactPathMatch = candidates.FirstOrDefault(c =>
-                string.Equals(c.RelativePath, sourceFile.RelativePath, StringComparison.OrdinalIgnoreCase));
-
-            if (exactPathMatch is not null)
-            {
-                return new FileMatchStatus(
-                    DestinationId: destination.Id,
-                    DestinationRootPath: destination.RootPath,
-                    Status: MediaStatus.Verified,
-                    MatchedFilePath: exactPathMatch.FullPath);
-            }
-
-            MediaFile? nameMatch = candidates.FirstOrDefault(c =>
-                string.Equals(Path.GetFileName(c.FullPath), sourceFileName, StringComparison.OrdinalIgnoreCase));
-
-            if (nameMatch is not null)
-            {
-                return new FileMatchStatus(
-                    DestinationId: destination.Id,
-                    DestinationRootPath: destination.RootPath,
-                    Status: MediaStatus.Verified,
-                    MatchedFilePath: nameMatch.FullPath);
-            }
-
-            if (candidates.Count == 1)
-            {
-                return new FileMatchStatus(
-                    DestinationId: destination.Id,
-                    DestinationRootPath: destination.RootPath,
-                    Status: MediaStatus.Verified,
-                    MatchedFilePath: candidates[0].FullPath);
-            }
-
-            return new FileMatchStatus(
-                DestinationId: destination.Id,
-                DestinationRootPath: destination.RootPath,
-                Status: MediaStatus.Missing,
-                FailureReason: "Multiple candidates with identical size but differing filenames.");
-        }
 
         if (mode == VerificationMode.Quick)
         {
@@ -539,6 +563,30 @@ public sealed class ContentAddressedMatcher
             DestinationId: destination.Id,
             DestinationRootPath: destination.RootPath,
             Status: MediaStatus.Missing);
+    }
+
+    private static (long Length, string Name) NameAndSizeOf(MediaFile file) =>
+        (file.FileLength, Path.GetFileName(file.FullPath).ToUpperInvariant());
+
+    private static MediaFile? Claim(
+        Dictionary<(long Length, string Name), List<MediaFile>> unclaimed,
+        MediaFile sourceFile,
+        Predicate<MediaFile> isAcceptable)
+    {
+        if (!unclaimed.TryGetValue(NameAndSizeOf(sourceFile), out List<MediaFile>? candidates))
+        {
+            return null;
+        }
+
+        int index = candidates.FindIndex(isAcceptable);
+        if (index < 0)
+        {
+            return null;
+        }
+
+        MediaFile match = candidates[index];
+        candidates.RemoveAt(index);
+        return match;
     }
 
     // Prefer the backup at the same relative path, then the same file name, so identical-size candidates are

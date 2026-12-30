@@ -82,6 +82,30 @@ public sealed class MainViewModelVerdictStateTests
         });
     }
 
+    [Theory]
+    [InlineData(VerificationMode.SuperFast)]
+    [InlineData(VerificationMode.Quick)]
+    [InlineData(VerificationMode.Deep)]
+    [InlineData(VerificationMode.Full)]
+    public void OnlyAnUnrelatedPhotoOfTheSameSizeOnTheBackup_IsUnsafeInEveryMode(VerificationMode mode)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = harness.ViewModel;
+            harness.WritePhoto(harness.CardDir, "IMG_0001.JPG");
+            harness.WritePhoto(harness.CardDir, "IMG_0002.JPG");
+            harness.WritePhoto(harness.BackupDir, "OLD_7777.JPG");
+            vm.SourcePath = harness.CardDir;
+            vm.AddDestination(harness.BackupDir);
+            vm.SelectedMode = mode;
+
+            await vm.VerifyCommand.ExecuteAsync(null);
+
+            Assert.StartsWith(VerdictTestHarness.UNSAFE_BADGE_PREFIX, vm.SafetyBadgeText);
+        });
+    }
+
     [Fact]
     public void CardSwapAtSameMountPath_AfterSafeVerdict_ClearsVerdict()
     {

@@ -506,7 +506,7 @@
                                     <ToolTip.Tip>
                                         <StackPanel MaxWidth="340" Spacing="4">
                                             <TextBlock Text="Super-Fast Mode" FontWeight="Bold" FontSize="12" Foreground="#38BDF8"/>
-                                            <TextBlock Text="Instant metadata verification. Compares relative file path, exact file size in bytes, and last-modified timestamps without reading file contents from disk. Ideal for rapid sanity checks when storage I/O speed is severely limited."
+                                            <TextBlock Text="Checks only that each backup has a file with the same name and exact size. It does not read the files, so it cannot find damage, or an older photo that happens to have the same name and size. Use it as a quick sanity check, and run Quick or a deeper mode before you format a card."
                                                        TextWrapping="Wrap" FontSize="11" Foreground="#CBD5E1"/>
                                         </StackPanel>
                                     </ToolTip.Tip>

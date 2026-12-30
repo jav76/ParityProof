@@ -67,7 +67,7 @@ Choose the right balance of speed and depth for your shoot:
 
 | Mode | How It Works | Best For | Typical Speed |
 | :--- | :--- | :--- | :--- |
-| **Super-Fast** | Checks file existence and exact byte count. | Quick sanity checks when you are in a rush. | Sub-second for thousands of files |
+| **Super-Fast** | Checks that each backup has a file with the same name and exact byte count. Does not read the files. | Quick sanity checks when you are in a rush. Run Quick or deeper before formatting. | Sub-second for thousands of files |
 | **Quick (Recommended)** | Checks file size plus 64 KB header and trailer signatures. Detects incomplete file copies or truncated files. | Everyday post-shoot checks for cards and drives. | ~3 seconds for a 128 GB card |
 | **Deep Probe** | Samples multiple slices across the file (header, interior sections, and trailer). | High-resolution RAW bursts and large video files where interior integrity matters. | Seconds to tens of seconds |
 | **Full** | Reads every single byte sequentially to guarantee bit-for-bit parity. | Archival workflows, mission-critical commercial projects, or suspect memory cards. | Limited only by card reader read speed |

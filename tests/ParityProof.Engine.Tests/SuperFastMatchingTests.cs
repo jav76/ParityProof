@@ -1,0 +1,175 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using ParityProof.Core.Enums;
+using ParityProof.Core.Models;
+using ParityProof.Engine.Matching;
+using Xunit;
+
+namespace ParityProof.Engine.Tests;
+
+/// <summary>
+/// Super-Fast mode never reads file contents, so a match rests on the name and size alone. Every photo here has the
+/// same size, as uncompressed RAW files do, and different contents.
+/// </summary>
+public sealed class SuperFastMatchingTests : IDisposable
+{
+    private const int PHOTO_SIZE_BYTES = 4 * 1024;
+
+    private readonly string _rootDir;
+    private readonly string _cardDir;
+    private readonly string _backupDir;
+    private readonly MultiDestinationVerifier _verifier = new();
+
+    public SuperFastMatchingTests()
+    {
+        _rootDir = Path.Combine(Path.GetTempPath(), "ParityProof_SuperFast_" + Guid.NewGuid().ToString("N"));
+        _cardDir = Path.Combine(_rootDir, "card");
+        _backupDir = Path.Combine(_rootDir, "backup");
+        Directory.CreateDirectory(_cardDir);
+        Directory.CreateDirectory(_backupDir);
+    }
+
+    [Fact]
+    public async Task OnlyFileOfTheSameSizeHasAnotherName_IsMissing()
+    {
+        WritePhoto(_cardDir, "IMG_0001.JPG");
+        WritePhoto(_cardDir, "IMG_0002.JPG");
+        WritePhoto(_cardDir, "IMG_0003.JPG");
+        WritePhoto(_backupDir, "OLD_7777.JPG");
+
+        (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync();
+
+        Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
+        Assert.Equal(3, summary.MissingFiles);
+        Assert.All(results, item => Assert.Null(StatusOn(item).MatchedFilePath));
+        Assert.All(results, item => Assert.Equal(
+            "The backup has files of this size, but none with this name.",
+            StatusOn(item).FailureReason));
+    }
+
+    [Fact]
+    public async Task OneBackupFile_CountsForOnlyOneOfTheCardFilesWithItsName()
+    {
+        WritePhoto(_cardDir, "DCIM", "100CANON", "IMG_0001.JPG");
+        WritePhoto(_cardDir, "DCIM", "101CANON", "IMG_0001.JPG");
+        WritePhoto(_backupDir, "IMG_0001.JPG");
+
+        (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync();
+
+        Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
+        Assert.Equal(1, summary.FullyVerifiedFiles);
+        Assert.Equal(1, summary.MissingFiles);
+        VerificationResultItem missing = Assert.Single(results, item => StatusOn(item).Status == MediaStatus.Missing);
+        Assert.Equal(
+            "The backup has fewer files with this name and size than the card.",
+            StatusOn(missing).FailureReason);
+    }
+
+    [Theory]
+    [InlineData("100CANON", "101CANON")]
+    [InlineData("101CANON", "100CANON")]
+    public async Task BackupInTheSameFolder_CountsForTheCardFileInThatFolder(string backedUpFolder, string otherFolder)
+    {
+        WritePhoto(_cardDir, "DCIM", "100CANON", "IMG_0001.JPG");
+        WritePhoto(_cardDir, "DCIM", "101CANON", "IMG_0001.JPG");
+        WritePhoto(_backupDir, "DCIM", backedUpFolder, "IMG_0001.JPG");
+
+        (_, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync();
+
+        Assert.Equal(MediaStatus.Verified, StatusOn(ItemIn(results, backedUpFolder)).Status);
+        Assert.Equal(MediaStatus.Missing, StatusOn(ItemIn(results, otherFolder)).Status);
+    }
+
+    [Fact]
+    public async Task SecondCopyInAnotherFolder_CountsForTheOtherCardFile()
+    {
+        WritePhoto(_cardDir, "DCIM", "100CANON", "IMG_0001.JPG");
+        WritePhoto(_cardDir, "DCIM", "101CANON", "IMG_0001.JPG");
+        string samePath = WritePhoto(_backupDir, "DCIM", "101CANON", "IMG_0001.JPG");
+        string movedCopy = WritePhoto(_backupDir, "Sorted", "IMG_0001.JPG");
+
+        (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync();
+
+        Assert.Equal(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
+        Assert.Equal(samePath, StatusOn(ItemIn(results, "101CANON")).MatchedFilePath);
+        Assert.Equal(movedCopy, StatusOn(ItemIn(results, "100CANON")).MatchedFilePath);
+    }
+
+    [Fact]
+    public async Task ReorganizedBackupWithOriginalNames_IsVerified()
+    {
+        WritePhoto(_cardDir, "DCIM", "100CANON", "IMG_0001.JPG");
+        WritePhoto(_cardDir, "DCIM", "100CANON", "IMG_0002.JPG");
+        WritePhoto(_backupDir, "2026", "12", "img_0001.jpg");
+        WritePhoto(_backupDir, "2026", "12", "IMG_0002.JPG");
+
+        (VerificationSummary summary, _) = await VerifyAsync();
+
+        Assert.Equal(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
+        Assert.Equal(2, summary.FullyVerifiedFiles);
+    }
+
+    [Fact]
+    public async Task SameNameWithAnotherSize_IsMissing()
+    {
+        WritePhoto(_cardDir, "IMG_0001.JPG");
+        File.WriteAllBytes(Path.Combine(_backupDir, "IMG_0001.JPG"), new byte[PHOTO_SIZE_BYTES - 1]);
+
+        (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) = await VerifyAsync();
+
+        Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
+        Assert.Equal(
+            "No file found with matching byte size.",
+            StatusOn(Assert.Single(results)).FailureReason);
+    }
+
+    [Fact]
+    public async Task EachBackup_IsMatchedOnItsOwn()
+    {
+        string secondBackup = Path.Combine(_rootDir, "nas");
+        WritePhoto(_cardDir, "IMG_0001.JPG");
+        WritePhoto(_cardDir, "IMG_0002.JPG");
+        WritePhoto(_backupDir, "IMG_0001.JPG");
+        WritePhoto(_backupDir, "IMG_0002.JPG");
+        WritePhoto(secondBackup, "IMG_0001.JPG");
+
+        (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results) =
+            await VerifyAsync(new BackupDestination("nas", "NAS", secondBackup));
+
+        Assert.Equal(OverallSafetyStatus.PartiallyBackedUp, summary.SafetyStatus);
+        VerificationResultItem second = results.Single(item => item.SourceFile.RelativePath == "IMG_0002.JPG");
+        Assert.Equal(MediaStatus.Verified, StatusOn(second).Status);
+        Assert.Equal(MediaStatus.Missing, second.DestinationStatuses["nas"].Status);
+        Assert.Equal("nas", second.DestinationStatuses["nas"].DestinationId);
+    }
+
+    public void Dispose()
+    {
+        Directory.Delete(_rootDir, recursive: true);
+    }
+
+    private static string WritePhoto(string root, params string[] relativePath)
+    {
+        string path = Path.Combine([root, .. relativePath]);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        byte[] content = new byte[PHOTO_SIZE_BYTES];
+        Random.Shared.NextBytes(content);
+        File.WriteAllBytes(path, content);
+        return path;
+    }
+
+    private static FileMatchStatus StatusOn(VerificationResultItem item) => item.DestinationStatuses["ssd"];
+
+    private static VerificationResultItem ItemIn(IReadOnlyList<VerificationResultItem> results, string folder) =>
+        results.Single(item => item.SourceFile.RelativePath.Contains(folder, StringComparison.Ordinal));
+
+    private Task<(VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results)> VerifyAsync(
+        params BackupDestination[] otherBackups)
+    {
+        List<BackupDestination> destinations = [new BackupDestination("ssd", "SSD", _backupDir), .. otherBackups];
+        return _verifier.VerifyAsync(_cardDir, destinations, VerificationMode.SuperFast, FilterPreset.PhotosOnly);
+    }
+}
