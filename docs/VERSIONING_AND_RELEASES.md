@@ -36,13 +36,13 @@ $$\text{v}\mathbf{MAJOR}.\mathbf{MINOR}.\mathbf{PATCH}[-\mathbf{PRERELEASE}]$$
 ## 2. GitHub Actions Workflows
 
 ### Continuous Integration (`ci.yml`)
-- **Trigger**: Called by `release.yml` before each release, or started manually via `workflow_dispatch`. `ci-self-hosted-linux.yml` also calls it for every push to a branch of this repository, on the maintainer's self-hosted Linux runners. Pull requests from forks do not start it.
+- **Trigger**: Automatic on GitHub-hosted runners for every push to `main`, called by `release.yml` before each release, or started manually via `workflow_dispatch`. `ci-self-hosted-linux.yml` also calls it for every push to a branch of this repository, on the maintainer's self-hosted Linux runners. Pull requests from forks do not start it.
 - **Jobs**:
   - `test`: Executes the unit test suite on Linux (`ubuntu-latest`) and collects code coverage.
   - `check-format`: Validates C# code style via `dotnet format --verify-no-changes`.
 
 ### Cross-Platform Build Check (`build-check.yml`)
-- **Trigger**: Manual only, via `workflow_dispatch`, because a release builds every platform itself.
+- **Trigger**: Automatic on every push to `main`, or started manually via `workflow_dispatch`. Releases do not call it, because they build every platform themselves.
 - **Jobs**: Compiles the project across Ubuntu, Windows, and macOS runners.
 
 ### Release Automation (`release.yml`)
@@ -74,15 +74,9 @@ Every release job aggregates all archives and installers, computing a unified `c
 ## 4. How to Cut a Release
 
 ### Step 1: Ensure Main Branch is Healthy
-Pull requests are not checked automatically, so run the checks locally on `main` before tagging:
+Make sure the latest `main` runs of [ci.yml](../.github/workflows/ci.yml) and [build-check.yml](../.github/workflows/build-check.yml) passed before tagging:
 ```bash
-dotnet test ParityProof.slnx -c Release
-dotnet format ParityProof.slnx --verify-no-changes --severity warn
-```
-
-To also check the Windows and macOS builds, start [build-check.yml](../.github/workflows/build-check.yml) manually:
-```bash
-gh workflow run build-check.yml --ref main
+gh run list --branch main --limit 5
 ```
 
 ### Step 2: Create and Push Git Tag

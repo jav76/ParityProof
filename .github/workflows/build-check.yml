@@ -1,7 +1,9 @@
 name: Build Check
 
 on:
-  # Manual only: a release already builds every platform itself.
+  # Not part of ci.yml, because a release calls that and already builds every platform itself.
+  push:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
