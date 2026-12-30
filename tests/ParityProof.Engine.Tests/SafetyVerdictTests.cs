@@ -78,6 +78,7 @@ public sealed class SafetyVerdictTests
         SafetyVerdict verdict = SafetyVerdict.From(Summary(OverallSafetyStatus.NoMediaFound));
 
         Assert.Equal(SafetyVerdictKind.NoMedia, verdict.Kind);
+        Assert.Equal("No photos or videos found", verdict.Headline);
         Assert.Contains("do not format this card", verdict.Explanation);
     }
 
@@ -97,9 +98,19 @@ public sealed class SafetyVerdictTests
     [Fact]
     public void ChangedInputs_SayWhatChanged()
     {
+        SafetyVerdict verdict = SafetyVerdict.InputsChanged("Source path changed");
+
+        Assert.Equal("Check this card again before you format it", verdict.Headline);
+        Assert.Equal("Source path changed, so the last result no longer applies.", verdict.Explanation);
+    }
+
+    [Fact]
+    public void UncheckedCard_AsksForAVerification()
+    {
+        Assert.Equal("Not checked yet", SafetyVerdict.NotChecked.Headline);
         Assert.Equal(
-            "Source path changed, so the last result no longer applies.",
-            SafetyVerdict.InputsChanged("Source path changed").Explanation);
+            "Choose the card and its backups, then run a verification before you format the card.",
+            SafetyVerdict.NotChecked.Explanation);
     }
 
     private static VerificationSummary Summary(

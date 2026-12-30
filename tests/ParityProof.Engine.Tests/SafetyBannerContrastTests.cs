@@ -27,6 +27,13 @@ public sealed class SafetyBannerContrastTests
                 .Select(state => $"{state.Key}: {state.Value} is {ContrastWithWhite(state.Value):F2}:1")
                 .ToArray();
             Assert.Empty(unreadable);
+
+            Assert.Equal("Safe", Assert.Single(colorByState, state => state.Value == VerdictTestHarness.COLOR_SAFE).Key);
+            Assert.Equal(
+                "Unsafe",
+                Assert.Single(colorByState, state => state.Value == VerdictTestHarness.COLOR_UNSAFE).Key);
+            Assert.Equal(VerdictTestHarness.COLOR_ATTENTION, colorByState["Partial"]);
+            Assert.NotEqual(colorByState["NotChecked"], colorByState["NoMedia"]);
         });
     }
 

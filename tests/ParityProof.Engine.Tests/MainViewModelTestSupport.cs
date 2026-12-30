@@ -377,6 +377,9 @@ internal sealed class GatedMediaCopier : IMediaCopier
 internal sealed class VerdictTestHarness : IDisposable
 {
     public const string COLOR_SAFE = "#047857";
+    public const string COLOR_UNSAFE = "#BE123C";
+    public const string COLOR_ATTENTION = "#B45309";
+    public const string COLOR_CANCELLING = "#7F1D1D";
 
     private const int PHOTO_SIZE_BYTES = 64 * 1024;
 

@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
+using Avalonia.Media;
 using Avalonia.VisualTree;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -15,6 +16,7 @@ public sealed class BannerTests : MainWindowTest
 {
     private const double ROW_HEIGHT = 32;
     private const int MINIMUM_VISIBLE_ROWS = 5;
+    private const string SAFE_COLOR = "#047857";
     private const string SAFE_HEADLINE = "This card is safe to format";
 
     [AvaloniaFact]
@@ -25,16 +27,20 @@ public sealed class BannerTests : MainWindowTest
         await app.VerifyAsync();
         Assert.True(IsTextShown(app, SAFE_HEADLINE));
 
+        AssertBanner(app, isOperation: false);
+
         await app.StartScanningDuplicatesAsync();
 
+        AssertBanner(app, isOperation: true);
         Assert.False(IsTextShown(app, SAFE_HEADLINE));
+        Assert.True(IsTextShown(app, app.ViewModel.OperationStatusText));
         Assert.True(IsTextShown(app, "Duplicate scan in progress"));
 
         app.ViewModel.ConfirmCancelCommand.Execute(null);
         await app.WaitUntilOperationEndsAsync();
 
         Assert.True(IsTextShown(app, SAFE_HEADLINE));
-        Assert.False(IsTextShown(app, "Duplicate scan in progress"));
+        AssertBanner(app, isOperation: false);
         Assert.True(IsTextShown(app, "Duplicate scan cancelled by user."));
     }
 
@@ -78,7 +84,29 @@ public sealed class BannerTests : MainWindowTest
         Assert.Equal(severity == NoticeSeverity.Warning, panel.Classes.Contains("warning"));
         Assert.Equal(severity == NoticeSeverity.Error, panel.Classes.Contains("error"));
         Assert.True(IsTextShown(app, label));
-        Assert.DoesNotContain(app.Window.GetVisualDescendants().OfType<Button>(), IsOpenReportShown);
+        Assert.False(FindNamed(app, "NoticeActionButton").IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task LongNotice_IsCutToTwoLinesAndLeavesTheControlsInView()
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 5);
+        await app.StartVerifyingAsync();
+        app.ViewModel.Notice = new Notice(NoticeSeverity.Error, "Not copied.");
+        app.Settle();
+        double oneLineHeight = FindText(app, "Not copied.").Bounds.Height;
+
+        string message = string.Join(" ", Enumerable.Repeat("The drive did not answer.", 40));
+        app.ViewModel.Notice = new Notice(NoticeSeverity.Error, message);
+        app.Settle();
+
+        TextBlock text = FindText(app, message);
+        app.AssertFullyVisible(text);
+        Assert.InRange(text.Bounds.Height, oneLineHeight * 1.5, oneLineHeight * 2.1);
+        Assert.Equal(message, ToolTip.GetTip(text));
+        app.AssertFullyVisible(app.Find<Button>("Dismiss notice"));
+        app.AssertFullyVisible(app.Find<Button>("Pause or Resume"));
+        app.AssertFullyVisible(app.Find<Button>("Cancel Active Operation"));
     }
 
     [AvaloniaFact]
@@ -99,8 +127,17 @@ public sealed class BannerTests : MainWindowTest
 
     private static bool IsNotice(Border border) => border.Name == "NoticePanel";
 
-    private static bool IsOpenReportShown(Button button) =>
-        button.IsEffectivelyVisible && button.Command is not null && button.Content as string == "Open report";
+    private static Control FindNamed(MainWindowHarness app, string name) =>
+        app.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == name);
+
+    private static void AssertBanner(MainWindowHarness app, bool isOperation)
+    {
+        Assert.Equal(!isOperation, FindNamed(app, "VerdictPanel").IsEffectivelyVisible);
+        Assert.Equal(isOperation, FindNamed(app, "OperationPanel").IsEffectivelyVisible);
+        IBrush? background = ((Border)FindNamed(app, "Banner")).Background;
+        Assert.Equal(Color.Parse(app.ViewModel.BannerColor), Assert.IsAssignableFrom<ISolidColorBrush>(background).Color);
+        Assert.Equal(!isOperation, app.ViewModel.BannerColor == SAFE_COLOR);
+    }
 
     private static void RemoveAnotherDrive(MainWindowHarness app)
     {

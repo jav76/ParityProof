@@ -13,7 +13,6 @@ namespace ParityProof.Engine.Tests;
 
 public sealed class MainViewModelCopyStateTests
 {
-
     private static readonly string[] _missingPhotos = { "IMG_0001.JPG", "IMG_0002.JPG", "IMG_0003.JPG" };
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(10);
 

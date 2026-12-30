@@ -12,6 +12,11 @@ public sealed record Notice(
     string? ActionText = null,
     ICommand? Action = null)
 {
+    /// <summary>
+    /// Asks the user to correct the card, the backups or the settings, so it no longer applies once one of them changes.
+    /// </summary>
+    public bool IsInputProblem { get; init; }
+
     public string SeverityText => Severity switch
     {
         NoticeSeverity.Error => "ERROR",

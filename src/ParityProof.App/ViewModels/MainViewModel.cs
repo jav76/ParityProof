@@ -918,6 +918,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private void ShowInputProblem(string message) =>
+        Notice = new Notice(NoticeSeverity.Warning, message) { IsInputProblem = true };
+
     // The user did not ask for this one, so it must not take away a problem they may not have read yet.
     private void ShowDriveNotice(string message)
     {
@@ -929,6 +932,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private void InvalidateVerificationResults(string reason)
     {
+        _verificationInputsVersion++;
+        if (Notice is { IsInputProblem: true })
+        {
+            Notice = null;
+        }
+
         bool hadResults = ClearVerificationResults(reason);
         if (hadResults || IsOperationActive)
         {
@@ -952,8 +961,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private bool ClearVerificationResults(string reason)
     {
-        _verificationInputsVersion++;
-
         bool hadResults = LastVerificationSummary is not null || AllItems.Count > 0 ||
             _duplicateOutcome != DuplicateState.NotScanned;
 
@@ -1234,7 +1241,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string trimmed = path.Trim();
         if (!TryValidateSourceAndDestinationPaths(SourcePath, trimmed, out string validationError))
         {
-            Notice = new Notice(NoticeSeverity.Warning, validationError);
+            ShowInputProblem(validationError);
             return;
         }
 
@@ -1246,7 +1253,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         catch (Exception ex)
         {
             _logger.Warning(ex, "Failed to resolve full path for destination {Path}", trimmed);
-            Notice = new Notice(NoticeSeverity.Warning, $"Invalid path: {ex.Message}");
+            ShowInputProblem($"Invalid path: {ex.Message}");
             return;
         }
 
@@ -1256,7 +1263,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (isDuplicate)
         {
-            Notice = new Notice(NoticeSeverity.Warning, "Destination path has already been added.");
+            ShowInputProblem("Destination path has already been added.");
             return;
         }
 
@@ -1446,20 +1453,20 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string trimmedSource = SourcePath?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(trimmedSource))
         {
-            Notice = new Notice(NoticeSeverity.Warning, "Please select a valid source directory.");
+            ShowInputProblem("Please select a valid source directory.");
             return;
         }
 
         if (!Directory.Exists(trimmedSource))
         {
             InvalidateVerificationResults("Source directory not found");
-            Notice = new Notice(NoticeSeverity.Warning, $"Source directory not found: {trimmedSource}");
+            ShowInputProblem($"Source directory not found: {trimmedSource}");
             return;
         }
 
         if (Destinations.Count == 0)
         {
-            Notice = new Notice(NoticeSeverity.Warning, "Please add at least one backup destination.");
+            ShowInputProblem("Please add at least one backup destination.");
             return;
         }
 
@@ -1467,7 +1474,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             if (!TryValidateSourceAndDestinationPaths(trimmedSource, dest.RootPath, out string validationError))
             {
-                Notice = new Notice(NoticeSeverity.Warning, $"Destination '{dest.Name}' conflict: {validationError}");
+                ShowInputProblem($"Destination '{dest.Name}' conflict: {validationError}");
                 return;
             }
         }
@@ -1481,6 +1488,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         VerificationMode mode = SelectedMode;
         FilterPreset preset = SelectedPreset;
         bool scanDuplicates = ScanDuplicatesDuringVerification;
+        _operationInputsVersion = _verificationInputsVersion;
 
         _logger.Information(
             "Starting verification for source {SourcePath} with {DestCount} destinations in {Mode} mode",
@@ -1489,9 +1497,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             mode);
 
         // Retire the previous verdict before the first await so a cancelled or failed run cannot leave it behind.
-        ClearVerificationResults("New verification started");
         InputsChangedReason = null;
-        _operationInputsVersion = _verificationInputsVersion;
+        ClearVerificationResults("New verification started");
         DisplayedScanMode = FormatScanMode(mode);
 
         (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results, int connectedBackupCount) =
@@ -1866,20 +1873,20 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string trimmedSource = SourcePath?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(trimmedSource))
         {
-            Notice = new Notice(NoticeSeverity.Warning, "Please select a valid source directory to scan for duplicates.");
+            ShowInputProblem("Please select a valid source directory to scan for duplicates.");
             return;
         }
 
         if (!Directory.Exists(trimmedSource))
         {
             InvalidateVerificationResults("Source directory not found");
-            Notice = new Notice(NoticeSeverity.Warning, $"Source directory not found: {trimmedSource}");
+            ShowInputProblem($"Source directory not found: {trimmedSource}");
             return;
         }
 
         if (Destinations.Count == 0)
         {
-            Notice = new Notice(NoticeSeverity.Warning, "Please add at least one backup destination to scan for duplicates.");
+            ShowInputProblem("Please add at least one backup destination to scan for duplicates.");
             return;
         }
 
@@ -1890,7 +1897,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (destinationModels.Count == 0)
         {
-            Notice = new Notice(NoticeSeverity.Warning, "Please enable at least one backup destination.");
+            ShowInputProblem("Please enable at least one backup destination.");
             return;
         }
 
@@ -1995,7 +2002,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         List<BackupDestinationViewModel> activeDestinations = Destinations.Where(d => d.IsEnabled).ToList();
         if (activeDestinations.Count == 0)
         {
-            Notice = new Notice(NoticeSeverity.Warning, "No active backup destinations enabled to copy to.");
+            ShowInputProblem("No active backup destinations enabled to copy to.");
             return;
         }
 
@@ -2003,7 +2010,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             if (!TryValidateSourceAndDestinationPaths(SourcePath, dest.RootPath, out string validationError))
             {
-                Notice = new Notice(NoticeSeverity.Warning, $"Cannot copy to '{dest.Name}': {validationError}");
+                ShowInputProblem($"Cannot copy to '{dest.Name}': {validationError}");
                 return;
             }
         }
@@ -2186,16 +2193,31 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        await SaveReportAsync(generator, summary, results, outputPath);
+    }
+
+    internal async Task SaveReportAsync(
+        IReportGenerator generator,
+        VerificationSummary summary,
+        IReadOnlyList<VerificationResultItem> results,
+        string outputPath)
+    {
+        Notice? previousNotice = Notice;
         try
         {
             await generator.GenerateReportAsync(summary, results, outputPath);
             LastExportedReportPath = outputPath;
-            Notice = new Notice(
-                NoticeSeverity.Info,
-                $"Audit report exported to: {outputPath}",
-                "Open report",
-                OpenLastReportCommand);
             _logger.Information("Audit report exported successfully to {OutputPath}", outputPath);
+
+            // An operation can start and fail while the report is written. That matters more than this message.
+            if (Notice is null or { Severity: NoticeSeverity.Info } || ReferenceEquals(Notice, previousNotice))
+            {
+                Notice = new Notice(
+                    NoticeSeverity.Info,
+                    $"Audit report exported to: {outputPath}",
+                    "Open report",
+                    OpenLastReportCommand);
+            }
         }
         catch (Exception ex)
         {
