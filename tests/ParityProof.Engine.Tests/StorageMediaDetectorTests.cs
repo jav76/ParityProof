@@ -36,7 +36,7 @@ public sealed class StorageMediaDetectorTests
         Assert.Equal(expected, actual);
     }
 
-    [Fact]
+    [LinuxFact]
     public void GetRecommendedWorkerCount_RemovableMedia_ClampsBetweenTwoAndThree()
     {
         int count = StorageMediaDetector.GetRecommendedWorkerCount("/media/jaret/SD_CARD");

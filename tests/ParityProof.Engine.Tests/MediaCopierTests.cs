@@ -742,7 +742,7 @@ public sealed class MediaCopierTests : IDisposable
 
         Assert.Equal(readablePayload, File.ReadAllBytes(Path.Combine(dstDir, readableFile.RelativePath)));
         Assert.Equal(
-            Path.Combine(dstDir, readableFile.RelativePath),
+            Path.GetFullPath(Path.Combine(dstDir, readableFile.RelativePath)),
             Assert.Single(Directory.GetFiles(dstDir, "*", SearchOption.AllDirectories)));
     }
 
