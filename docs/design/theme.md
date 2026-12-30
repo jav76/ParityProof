@@ -80,6 +80,16 @@ color in a view model.
 - `Label` replaces the wording where the status word does not fit, such as "Match" for a checksum.
 - `Size` sets the height of the mark. The default is 16.
 
+## HTML report
+
+The HTML report must work as a single file, so it has its own copy of the theme in `src/ParityProof.Engine/Reporting`:
+
+- `ReportStyles.cs`: the color tokens as CSS variables with the same names, and white paper colors for printing.
+- `ReportMark.cs`: shape and wording of every status. On paper, each mark has a dark edge, because the status colors are
+  too light for white.
+
+`HtmlReportThemeTests` fails when a color, shape or word differs from the app. Change both places together.
+
 ## Type
 
 | Token | Font | Use |
