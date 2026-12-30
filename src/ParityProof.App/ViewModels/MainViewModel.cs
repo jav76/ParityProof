@@ -2121,7 +2121,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private bool CanExportReport() => LastVerificationSummary is not null && _lastResults.Count > 0 && !IsOperationActive;
+    private bool HasReportContent =>
+        LastVerificationSummary is { } summary && (_lastResults.Count > 0 || summary.UnreadableFolders.Count > 0);
+
+    private bool CanExportReport() => HasReportContent && !IsOperationActive;
 
     [RelayCommand(CanExecute = nameof(CanExportReport))]
     private async Task ExportReportAsync(string format)
@@ -2134,7 +2137,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (summary is null || results.Count == 0)
+        if (summary is null || !HasReportContent)
         {
             Notice = new Notice(NoticeSeverity.Warning, "No verification results available to export.");
             return;

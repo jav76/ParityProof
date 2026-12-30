@@ -94,6 +94,8 @@ public sealed class UnreadableFolderTests : IDisposable
     [FolderPermissionTheory]
     [InlineData("backup/private")]
     [InlineData("card/lost+found")]
+    [InlineData("card/disk/lost+found")]
+    [InlineData("card/WindowsImageBackup")]
     [InlineData("card/.Trashes")]
     [InlineData("card/System Volume Information")]
     public async Task UnreadableFolderThatHoldsNoCardPhotos_DoesNotMatter(string folder)
@@ -121,7 +123,7 @@ public sealed class UnreadableFolderTests : IDisposable
 
         VerificationSummary summary = await VerifyAsync(mode, new CallbackProgress(report =>
         {
-            if (!isGone && report.ProcessedFiles > 0)
+            if (!isGone && report.ProcessedFiles > 0 && report.Phase.StartsWith("Scanning Source", StringComparison.Ordinal))
             {
                 isGone = true;
                 Directory.Move(folder, Path.Combine(_rootDir, "gone"));
@@ -132,7 +134,37 @@ public sealed class UnreadableFolderTests : IDisposable
         Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
     }
 
-    [FolderPermissionTheory]
+    // Such a path is longer than the system allows, which .NET reports with an error that is not an I/O error.
+    [LinuxFact]
+    public async Task FolderThatIsTooDeep_IsUnsafeInsteadOfHanging()
+    {
+        WritePhotoOnCardAndBackup("IMG_0001.JPG");
+        string name = new('d', 200);
+        string top = Path.Combine(_cardDir, name);
+        Directory.CreateDirectory(top);
+        for (int depth = 0; depth < 25; depth++)
+        {
+            string outer = Directory.CreateDirectory(Path.Combine(_rootDir, "outer")).FullName;
+            Directory.Move(top, Path.Combine(outer, name));
+            Directory.Move(outer, top);
+        }
+
+        VerificationSummary summary = await VerifyAsync(VerificationMode.Quick).WaitAsync(TimeSpan.FromSeconds(30));
+
+        // The clean-up cannot delete a path this long either, so the folders are taken apart from the top.
+        for (string inner = Path.Combine(top, name); Directory.Exists(inner);)
+        {
+            string rest = Path.Combine(_rootDir, "rest");
+            Directory.Move(inner, rest);
+            Directory.Delete(top);
+            Directory.Move(rest, top);
+        }
+
+        Assert.Equal(OverallSafetyStatus.UnsafeToFormat, summary.SafetyStatus);
+        Assert.Single(summary.UnreadableFolders);
+    }
+
+    [Theory]
     [InlineData(VerificationMode.SuperFast)]
     [InlineData(VerificationMode.Quick)]
     public async Task EmptyFiles_AreStillChecked(VerificationMode mode)

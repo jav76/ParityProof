@@ -42,7 +42,8 @@ public sealed class HtmlReportGenerator : IReportGenerator
         };
         if (summary.UnreadableFolders.Count > 0)
         {
-            badgeText += $", {summary.UnreadableFolders.Count:N0} UNREADABLE FOLDERS";
+            string noun = summary.UnreadableFolders.Count == 1 ? "FOLDER" : "FOLDERS";
+            badgeText += $", {summary.UnreadableFolders.Count:N0} UNREADABLE {noun}";
         }
 
         sb.AppendLine("<!DOCTYPE html>");
@@ -210,7 +211,7 @@ public sealed class HtmlReportGenerator : IReportGenerator
         sb.AppendLine("    <ul>");
         foreach (string folder in summary.UnreadableFolders)
         {
-            sb.AppendLine($"      <li><code>{WebUtility.HtmlEncode(folder)}</code></li>");
+            sb.AppendLine($"      <li><code>{WebUtility.HtmlEncode(summary.GetFolderLabel(folder))}</code></li>");
         }
         sb.AppendLine("    </ul>");
     }

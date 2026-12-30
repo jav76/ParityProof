@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.Versioning;
 using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -17,6 +18,30 @@ public sealed class MainViewModelExportStateTests
         using VerdictTestHarness harness = new();
 
         Assert.False(harness.ViewModel.ExportReportCommand.CanExecute("html"));
+    }
+
+    [FolderPermissionTheory]
+    [InlineData("html")]
+    [InlineData("csv")]
+    [InlineData("json")]
+    [UnsupportedOSPlatform("windows")]
+    public void ExportReport_WhenNothingOnTheCardCouldBeRead_IsOffered(string format)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            await harness.VerifySafeCardAsync();
+            MainViewModel vm = harness.ViewModel;
+            UnixFileMode access = File.GetUnixFileMode(harness.CardDir);
+            File.SetUnixFileMode(harness.CardDir, UnixFileMode.None);
+
+            await vm.VerifyCommand.ExecuteAsync(null);
+            File.SetUnixFileMode(harness.CardDir, access);
+
+            Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
+            Assert.Empty(vm.AllItems);
+            Assert.True(vm.ExportReportCommand.CanExecute(format));
+        });
     }
 
     [Fact]

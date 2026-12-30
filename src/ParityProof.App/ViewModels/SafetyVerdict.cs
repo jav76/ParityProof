@@ -101,9 +101,7 @@ public sealed record SafetyVerdict
 
     private static string FormatFolders(VerificationSummary summary)
     {
-        string firstFolder = summary.UnreadableFolders[0] == "."
-            ? summary.SourcePath
-            : summary.UnreadableFolders[0];
+        string firstFolder = summary.GetFolderLabel(summary.UnreadableFolders[0]);
         return summary.UnreadableFolders.Count switch
         {
             1 => $"The folder {firstFolder}",

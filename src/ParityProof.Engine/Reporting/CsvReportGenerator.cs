@@ -103,7 +103,7 @@ public sealed class CsvReportGenerator : IReportGenerator
             sb.AppendLine("UnreadableFolder");
             foreach (string folder in summary.UnreadableFolders)
             {
-                sb.AppendLine(FormatCsvField(folder));
+                sb.AppendLine(FormatCsvField(summary.GetFolderLabel(folder)));
             }
         }
 

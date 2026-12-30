@@ -23,4 +23,6 @@ public sealed record VerificationSummary(
     /// itself). Files in them may not have been checked, so the card is never safe while there are any.
     /// </summary>
     public IReadOnlyList<string> UnreadableFolders { get; init; } = [];
+
+    public string GetFolderLabel(string folder) => folder == "." ? SourcePath : folder;
 }

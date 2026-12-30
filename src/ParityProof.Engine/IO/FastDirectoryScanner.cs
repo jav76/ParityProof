@@ -21,8 +21,6 @@ public static class FastDirectoryScanner
 {
     private const int PROGRESS_REPORT_INTERVAL_MS = 50;
 
-    // Every ext4 drive has this folder at its root, and only the administrator can read it.
-    private const string LINUX_REPAIR_FOLDER = "lost+found";
 
     private static readonly HashSet<string> RawExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -51,6 +49,13 @@ public static class FastDirectoryScanner
         "#recycle", "@eadir", "appdata", ".thumbnails", ".trash", "__pycache__",
         ".zfs", "#snapshot", ".snapshots", ".recycle", "@recycle",
         ".temporaryitems", ".documentrevisions-v100"
+    };
+
+    // Folders of the operating system or NAS that normal users may not open, and that cameras never create.
+    private static readonly HashSet<string> ProtectedSystemDirectories = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "lost+found", "WindowsImageBackup", "WindowsApps", "WpSystem", "WUDownloadCache", "@Recently-Snapshot",
+        "Backups.backupdb"
     };
 
     private static readonly string[] IgnoredDirectorySuffixes =
@@ -156,9 +161,7 @@ public static class FastDirectoryScanner
             return emptyList;
         }
 
-        string normalizedRoot = Path.GetFullPath(rootPath).TrimEnd(
-            Path.DirectorySeparatorChar,
-            Path.AltDirectorySeparatorChar);
+        string normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(rootPath));
 
         ConcurrentDictionary<string, byte> visitedDirectories = new(
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
@@ -384,6 +387,25 @@ public static class FastDirectoryScanner
                                         return false;
                                     }
 
+                                    long fileLength = entry.Length;
+                                    DateTime lastWriteTimeUtc = entry.LastWriteTimeUtc.UtcDateTime;
+                                    if (fileLength == 0)
+                                    {
+                                        // Linux and macOS list a file or folder that cannot be looked up as an empty
+                                        // file instead of raising an error, so empty files are looked up again.
+                                        try
+                                        {
+                                            FileInfo file = new(entry.ToFullPath());
+                                            fileLength = file.Length;
+                                            lastWriteTimeUtc = file.LastWriteTimeUtc;
+                                        }
+                                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                                        {
+                                            readError = ex;
+                                            return false;
+                                        }
+                                    }
+
                                     ReadOnlySpan<char> fileNameSpan = entry.FileName;
                                     int dotIndex = fileNameSpan.LastIndexOf('.');
                                     if (dotIndex < 0)
@@ -401,14 +423,6 @@ public static class FastDirectoryScanner
                                     string fileName = entry.FileName.ToString();
                                     string fullPath = Path.Combine(currentDir, fileName);
                                     string relativePath = isRootDir ? fileName : $"{normalizedRelativeDir}/{fileName}";
-                                    long fileLength = entry.Length;
-                                    if (fileLength == 0 && FindLookupError(fullPath) is { } lookupError)
-                                    {
-                                        readError = lookupError;
-                                        return false;
-                                    }
-
-                                    DateTime lastWriteTimeUtc = entry.LastWriteTimeUtc.UtcDateTime;
                                     string extString = extSpan.ToString();
                                     MediaCategory category = CategorizeExtension(extString);
 
@@ -484,14 +498,26 @@ public static class FastDirectoryScanner
                                 }
                             }
                         }
-                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
                         {
                             readError = ex;
                         }
 
-                        if (readError is not null && relativeDir != LINUX_REPAIR_FOLDER)
+                        // Linux ends the listing without an error if the folder disappears while it is read.
+                        if (readError is null && !Directory.Exists(currentDir))
+                        {
+                            readError = new DirectoryNotFoundException($"The folder '{currentDir}' disappeared.");
+                        }
+
+                        if (readError is not null)
                         {
                             AppLogger.Logger.Warning(readError, "Could not read all of folder {FolderPath}", currentDir);
+                        }
+
+                        bool isProtectedSystemFolder = readError is UnauthorizedAccessException && !isRootDir &&
+                            ProtectedSystemDirectories.Contains(Path.GetFileName(currentDir));
+                        if (readError is not null && !isProtectedSystemFolder)
+                        {
                             onUnreadableDirectory?.Invoke(isRootDir ? "." : normalizedRelativeDir);
                         }
 
@@ -552,20 +578,6 @@ public static class FastDirectoryScanner
             Stages: CreateScanStages(finalResults.Count, totalDiscoveredBytes, finalRate, isCompleted: true)));
 
         return finalResults;
-    }
-
-    // Linux reports a file that it cannot look up as an empty file instead of raising an error.
-    private static Exception? FindLookupError(string filePath)
-    {
-        try
-        {
-            _ = new FileInfo(filePath).Length;
-            return null;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return ex;
-        }
     }
 
     private static IReadOnlyList<StageProgressInfo> CreateScanStages(
