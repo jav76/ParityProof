@@ -16,7 +16,6 @@ public sealed class SqliteIndexCache : IIndexCache
 {
     private readonly string _connectionString;
     private readonly SemaphoreSlim _semaphore = new(1, 1);
-    private const double TIMESTAMP_TOLERANCE_SECONDS = 2.0;
     private bool _initialized;
 
     public SqliteIndexCache(string? dbPath = null)
@@ -122,9 +121,7 @@ public sealed class SqliteIndexCache : IIndexCache
         await using SqliteDataReader reader = await command.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
         {
-            long cachedTicks = reader.GetInt64(6);
-            TimeSpan delta = lastWriteTimeUtc - new DateTime(cachedTicks, DateTimeKind.Utc);
-            if (Math.Abs(delta.TotalSeconds) <= TIMESTAMP_TOLERANCE_SECONDS)
+            if (reader.GetInt64(6) == lastWriteTimeUtc.Ticks)
             {
                 string relativePath = reader.GetString(0);
                 MediaCategory category = (MediaCategory)reader.GetInt32(1);
@@ -202,8 +199,7 @@ public sealed class SqliteIndexCache : IIndexCache
                     long length = reader.GetInt64(2);
                     long lastWriteTicks = reader.GetInt64(3);
 
-                    TimeSpan delta = candidate.LastWriteTimeUtc - new DateTime(lastWriteTicks, DateTimeKind.Utc);
-                    if (candidate.FileLength == length && Math.Abs(delta.TotalSeconds) <= TIMESTAMP_TOLERANCE_SECONDS)
+                    if (candidate.FileLength == length && candidate.LastWriteTimeUtc.Ticks == lastWriteTicks)
                     {
                         string relativePath = reader.GetString(1);
                         MediaCategory category = (MediaCategory)reader.GetInt32(4);
