@@ -22,7 +22,7 @@ public sealed class DuplicateScanWindowTests : MainWindowTest
         await app.WaitUntilOperationEndsAsync();
 
         Assert.True(_isClosed);
-        Assert.Equal("Duplicate scan cancelled by user.", app.ViewModel.StatusMessage);
+        Assert.Equal("Duplicate scan cancelled by user.", app.ViewModel.Notice?.Message);
     }
 
     [AvaloniaFact]
@@ -61,7 +61,7 @@ public sealed class DuplicateScanWindowTests : MainWindowTest
         await Dispatcher.UIThread.InvokeAsync(() => vm.ScanDuplicatesCommand.ExecuteAsync(null), priority);
         app.Settle();
 
-        Assert.StartsWith("SAFE TO FORMAT", vm.SafetyBadgeText);
+        Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
         Assert.False(wasActiveInTheNextJob);
     }
 

@@ -92,7 +92,7 @@ internal static class OperationPauser
     /// </remarks>
     public static async Task<Task> StartAndPauseAsync(
         MainViewModel vm,
-        string pausedBadgeText,
+        string pausedHeadline,
         Func<Task> prepareAsync,
         Func<Task> startAsync)
     {
@@ -115,7 +115,7 @@ internal static class OperationPauser
             await Task.WhenAny(paused.Task, run).WaitAsync(_timeout);
             vm.PropertyChanged -= OnPropertyChanged;
 
-            if (vm.IsPaused && vm.SafetyBadgeText == pausedBadgeText)
+            if (vm.IsPaused && vm.OperationHeadline == pausedHeadline)
             {
                 return run;
             }
@@ -127,7 +127,7 @@ internal static class OperationPauser
             }
         }
 
-        throw new InvalidOperationException($"'{pausedBadgeText}' was not reached in {MAX_ATTEMPTS} attempts.");
+        throw new InvalidOperationException($"'{pausedHeadline}' was not reached in {MAX_ATTEMPTS} attempts.");
     }
 }
 
@@ -376,10 +376,10 @@ internal sealed class GatedMediaCopier : IMediaCopier
 /// </summary>
 internal sealed class VerdictTestHarness : IDisposable
 {
-    public const string SAFE_BADGE_PREFIX = "SAFE TO FORMAT";
-    public const string UNSAFE_BADGE_PREFIX = "UNSAFE TO FORMAT";
-    public const string INPUTS_CHANGED_BADGE = "INPUTS CHANGED - RE-VERIFY BEFORE FORMATTING";
     public const string COLOR_SAFE = "#047857";
+    public const string COLOR_UNSAFE = "#BE123C";
+    public const string COLOR_ATTENTION = "#B45309";
+    public const string COLOR_CANCELLING = "#7F1D1D";
 
     private const int PHOTO_SIZE_BYTES = 64 * 1024;
 
@@ -445,8 +445,8 @@ internal sealed class VerdictTestHarness : IDisposable
 
         await ViewModel.VerifyCommand.ExecuteAsync(null);
 
-        Assert.StartsWith(SAFE_BADGE_PREFIX, ViewModel.SafetyBadgeText);
-        Assert.Equal(COLOR_SAFE, ViewModel.SafetyBadgeColor);
+        Assert.Equal(SafetyVerdictKind.Safe, ViewModel.Verdict.Kind);
+        Assert.Equal(COLOR_SAFE, ViewModel.BannerColor);
         Assert.True(ViewModel.HasResults);
         Assert.True(ViewModel.ExportReportCommand.CanExecute("html"));
     }
@@ -460,14 +460,21 @@ internal sealed class VerdictTestHarness : IDisposable
         await ViewModel.VerifyCommand.ExecuteAsync(null);
     }
 
+    public static void AssertNotice(MainViewModel vm, NoticeSeverity severity, string messageStart)
+    {
+        Assert.NotNull(vm.Notice);
+        Assert.Equal(severity, vm.Notice.Severity);
+        Assert.StartsWith(messageStart, vm.Notice.Message);
+    }
+
     public void AssertVerdictCleared()
     {
         MainViewModel vm = ViewModel;
         Assert.False(vm.HasResults);
         Assert.False(vm.HasUnprotectedFiles);
         Assert.False(vm.CanStartCopy);
-        Assert.DoesNotContain(SAFE_BADGE_PREFIX, vm.SafetyBadgeText);
-        Assert.NotEqual(COLOR_SAFE, vm.SafetyBadgeColor);
+        Assert.NotEqual(SafetyVerdictKind.Safe, vm.Verdict.Kind);
+        Assert.NotEqual(COLOR_SAFE, vm.BannerColor);
         Assert.Null(vm.LastVerificationSummary);
         Assert.Empty(vm.AllItems);
         Assert.Empty(vm.FilteredItems);
