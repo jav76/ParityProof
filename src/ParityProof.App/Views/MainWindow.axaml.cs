@@ -82,6 +82,8 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnFocusLost(object? sender, EventArgs e) => MoveLostFocus(isNewQuestion: false);
+
     // A button that starts or ends an operation is hidden or disabled by that, and a question hides itself when it is
     // answered. All of them would lose the keyboard focus. A new question always gets it.
     private void MoveLostFocus(bool isNewQuestion)

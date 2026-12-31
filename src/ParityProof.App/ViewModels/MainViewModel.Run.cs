@@ -14,7 +14,7 @@ public sealed partial class MainViewModel
     public RunViewModel Run { get; } = new();
 
     /// <summary>
-    /// The lanes of the parity strip whenever it must not show the result, otherwise null. Never null while an operation
+    /// The lanes of the parity strip whenever it must not show a final result, otherwise null. Never null while an operation
     /// runs.
     /// </summary>
     public IReadOnlyList<ParityStripProgress>? StripProgress => (IsOperationActive, _shownOperation.Kind, CurrentMap) switch
@@ -24,12 +24,12 @@ public sealed partial class MainViewModel
         // The scan leaves the result as it is, so "not checked" would be wrong. Shown under another operation, the result
         // would be too.
         (true, OperationKind.DuplicateScan, { } map) => map.Rows
-            .Select(row => new ParityStripProgress(row.Destination.Name, CheckedCount: 0, FileCount: 0) { IsResultHidden = true })
+            .Select(row => new ParityStripProgress(row.Destination.Name) { IsResultHidden = true })
             .ToList(),
         (true, OperationKind.Verification, _) when Run.StripProgress is { } lanes => lanes,
         _ => Setup.Inputs.Backups
             .Where(backup => backup.IsEnabled)
-            .Select(backup => new ParityStripProgress(backup.Name, CheckedCount: 0, FileCount: 0))
+            .Select(backup => new ParityStripProgress(backup.Name))
             .ToList()
     };
 
@@ -43,6 +43,7 @@ public sealed partial class MainViewModel
         {
             OnPropertyChanged(nameof(StripProgress));
             OnPropertyChanged(nameof(IsStripShown));
+            _ = ListNewProblemsAsync();
         }
     }
 }

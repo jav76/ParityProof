@@ -327,7 +327,7 @@ public sealed class MainViewModelOperationStateTests
         });
     }
 
-    // A short check ends before its last report is shown, so the strips would stay empty while duplicates are compared.
+    // A short check ends before its last report is shown, so the strips would look unfinished while duplicates are compared.
     [Fact]
     public void WhileACheckLooksForDuplicates_EveryFileCountsAsChecked()
     {
@@ -352,7 +352,11 @@ public sealed class MainViewModelOperationStateTests
             await vm.VerifyCommand.ExecuteAsync(null).WaitAsync(_completionTimeout);
 
             Assert.NotEmpty(lanes);
-            Assert.All(lanes, lane => Assert.Equal(new ParityStripProgress("ssd", 2, 2), lane));
+            Assert.All(lanes, lane =>
+            {
+                Assert.Equal("ssd", lane.BackupName);
+                Assert.Equal([MediaStatus.Verified, MediaStatus.Verified], lane.Cells!.Select(cell => cell.Status));
+            });
         });
     }
 

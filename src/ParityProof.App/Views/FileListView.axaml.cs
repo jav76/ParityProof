@@ -24,6 +24,11 @@ public partial class FileListView : UserControl
         InitializeComponent();
     }
 
+    /// <summary>
+    /// The keyboard focus may be lost, because the files it was in are gone.
+    /// </summary>
+    public event EventHandler? FocusLost;
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
@@ -62,6 +67,12 @@ public partial class FileListView : UserControl
 
     private void OnFilteredItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (_viewModel?.FilteredItems.Count > 0 && NoMatchingFiles.IsKeyboardFocusWithin)
+        {
+            // The message is hidden now, and the focus would be lost with its button.
+            FileList.Focus();
+        }
+
         if (e.Action != NotifyCollectionChangedAction.Reset || _viewModel is null)
         {
             return;
@@ -71,6 +82,11 @@ public partial class FileListView : UserControl
         {
             // The next card starts with its problems at the top, not with a sort order chosen for this one.
             FileList.CollectionView?.SortDescriptions.Clear();
+            if (_viewModel.IsOperationActive)
+            {
+                Dispatcher.UIThread.Post(() => FocusLost?.Invoke(this, EventArgs.Empty), DispatcherPriority.Loaded);
+            }
+
             return;
         }
 

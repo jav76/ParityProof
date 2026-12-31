@@ -21,6 +21,7 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
 
     private readonly TaskCompletionSource _finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Action? _reportPause;
+    private Action<int[]>? _reportFinishedFiles;
 
     public bool KeepRunning { get; set; }
 
@@ -58,6 +59,11 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
     /// </summary>
     public void ReportPause() => _reportPause?.Invoke();
 
+    /// <summary>
+    /// Reports these files of <see cref="Files"/> as finished while the check keeps running. The first one is number 0.
+    /// </summary>
+    public void ReportFinishedFiles(params int[] fileIndexes) => _reportFinishedFiles?.Invoke(fileIndexes);
+
     public async Task<(VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results)> VerifyAsync(
         string sourcePath,
         IReadOnlyList<BackupDestination> destinations,
@@ -68,17 +74,25 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
         PauseToken pauseToken = default,
         bool scanDuplicates = false)
     {
+        List<VerificationResultItem>? results = null;
         if (KeepRunning)
         {
             VerificationProgress report = CreateRunningReport(sourcePath, destinations);
             _reportPause = () => progress?.Report(report with { IsPaused = true });
+            _reportFinishedFiles = fileIndexes =>
+            {
+                results ??= CreateResults(sourcePath, destinations);
+                progress?.Report(report with
+                {
+                    Files = results.Select(result => result.SourceFile).ToList(),
+                    FinishedFiles = fileIndexes.Select(index => new FinishedFile(index, results[index])).ToList()
+                });
+            };
             progress?.Report(report);
             await _finish.Task.WaitAsync(cancellationToken);
         }
 
-        List<VerificationResultItem> results = Files
-            .Select((status, index) => CreateResult(sourcePath, destinations, status, index))
-            .ToList();
+        results ??= CreateResults(sourcePath, destinations);
         int verified = results.Count(item => item.OverallStatus == FileOverallStatus.Verified);
         int missing = results.Count(item => item.OverallStatus == FileOverallStatus.Missing);
         int corrupt = results.Count(item => item.OverallStatus == FileOverallStatus.Corrupt);
@@ -102,6 +116,9 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
         };
         return (summary, results);
     }
+
+    private List<VerificationResultItem> CreateResults(string sourcePath, IReadOnlyList<BackupDestination> destinations) =>
+        Files.Select((status, index) => CreateResult(sourcePath, destinations, status, index)).ToList();
 
     private VerificationResultItem CreateResult(
         string sourcePath,

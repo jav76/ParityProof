@@ -77,7 +77,7 @@
                              AutomationProperties.Name="{views:WithKeys 'Filter Duplicate Media Files ([ShowDuplicates])'}" GroupName="FileTabs" Classes="tab">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <TextBlock Text="Duplicates"/>
-                        <TextBlock Text="{Binding DuplicateFilesCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasDuplicates}"/>
+                        <TextBlock Text="{Binding DuplicateFilesCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding IsDuplicateCountShown}"/>
                     </StackPanel>
                 </RadioButton>
             </WrapPanel>

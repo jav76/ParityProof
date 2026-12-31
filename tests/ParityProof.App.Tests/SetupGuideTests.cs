@@ -128,7 +128,7 @@ public sealed class SetupGuideTests : MainWindowTest
         AssertShown(app, "There are no files to list.");
 
         await app.StartVerifyingAsync();
-        AssertShown(app, "Your files are listed here after the check.");
+        AssertShown(app, "Problems are listed here as soon as they are found. All files are listed after the check.");
     }
 
     // Like coming back from the file manager.

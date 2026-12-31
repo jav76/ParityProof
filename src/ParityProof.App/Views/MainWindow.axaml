@@ -89,7 +89,7 @@
             <Grid RowDefinitions="Auto,Auto,*">
                 <views:VerdictView x:Name="VerdictArea" Grid.Row="0"/>
                 <views:FileToolbarView Grid.Row="1"/>
-                <views:FileListView Grid.Row="2" IsVisible="{Binding !IsDuplicatesTabActive}"/>
+                <views:FileListView Grid.Row="2" IsVisible="{Binding !IsDuplicatesTabActive}" FocusLost="OnFocusLost"/>
                 <views:DuplicatesView x:Name="DuplicatesView" Grid.Row="2" IsVisible="{Binding IsDuplicatesTabActive}"/>
             </Grid>
             </Border>

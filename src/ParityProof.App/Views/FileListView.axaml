@@ -21,10 +21,13 @@
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,*">
-        <!-- What the listed files are: from an old check, or only a range selected in the parity strip -->
+        <!-- What the listed files are: from an old check, only the problems so far, or only a range selected in the parity
+             strip -->
         <StackPanel>
             <TextBlock Text="This list is from the last check, before the copy." Classes="supporting" TextWrapping="Wrap"
                        Margin="24,10,24,4" IsVisible="{Binding IsFileListOutdated}"/>
+            <TextBlock Text="{Binding LiveFileListText}" Classes="supporting" TextWrapping="Wrap"
+                       Margin="24,10,24,4" IsVisible="{Binding IsFileListLive}"/>
             <WrapPanel x:Name="RangeBar" ItemSpacing="12" LineSpacing="4" Margin="24,10,24,6"
                        IsVisible="{Binding IsRangeShown}">
                 <TextBlock Text="{Binding RangeText}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>

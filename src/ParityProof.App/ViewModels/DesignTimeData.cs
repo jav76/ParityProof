@@ -65,7 +65,7 @@ internal static class DesignTimeData
     public static MainViewModel Copying => CreateRunning(CreateCopy());
 
     /// <summary>
-    /// A check of 1,169 files that is at file 412.
+    /// A check of 1,169 files that is at file 412 and has found 20 missing files and a corrupt one on the travel drive.
     /// </summary>
     internal static OperationSnapshot CreateCheck(OperationState state) => new(
         state,
@@ -79,7 +79,10 @@ internal static class DesignTimeData
             BytesTotal: 61_203_283_968,
             MegabytesPerSecond: 412.6,
             TimeLeft: TimeSpan.FromSeconds(130),
-            IsPaused: state == OperationState.Paused),
+            IsPaused: state == OperationState.Paused)
+        {
+            LiveResults = CreateLiveResults()
+        },
         [
             new DriveReading(DriveReading.CARD_ID, "Card", "COMPLETE", 1169, "HASHING", 206.3),
             new DriveReading("ssd", "Studio SSD", "COMPLETE", 1204, "VERIFYING", 181.7),
@@ -124,6 +127,32 @@ internal static class DesignTimeData
         ],
         TimeSpan.FromSeconds(6),
         Error: null);
+
+    private static LiveResults CreateLiveResults()
+    {
+        BackupDestination[] backups = [new("ssd", "Studio SSD", _backupPaths[0]), new("travel", "Travel drive", _backupPaths[1])];
+        List<MediaFile> files = Enumerable.Range(1, 1169)
+            .Select(number => CreateFile($"IMG_{number:0000}.CR3", MediaCategory.PhotoRaw, 47_185_920))
+            .ToList();
+        LiveResults results = new(backups, MainViewModel.CARD_MAP_CELL_COUNT);
+        results.Add(new VerificationProgress(string.Empty, 412, files.Count, 0, 0, string.Empty)
+        {
+            Files = files,
+            FinishedFiles = Enumerable.Range(0, 412)
+                .Select(index => new FinishedFile(index, new VerificationResultItem(files[index], new()
+                {
+                    ["ssd"] = new FileMatchStatus("ssd", _backupPaths[0], MediaStatus.Verified),
+                    ["travel"] = new FileMatchStatus("travel", _backupPaths[1], index switch
+                    {
+                        >= 120 and < 140 => MediaStatus.Missing,
+                        300 => MediaStatus.Corrupt,
+                        _ => MediaStatus.Verified
+                    })
+                })))
+                .ToList()
+        });
+        return results;
+    }
 
     private static MainViewModel CreateRunning(OperationSnapshot snapshot)
     {
@@ -182,18 +211,22 @@ internal static class DesignTimeData
         IReadOnlyList<MediaStatus> statuses,
         IReadOnlyList<BackupDestinationViewModel> backups)
     {
+        return new VerificationResultItem(
+            CreateFile(name, category, length),
+            backups
+                .Select((backup, index) => new FileMatchStatus(backup.Id, backup.RootPath, statuses[index]))
+                .ToDictionary(status => status.DestinationId));
+    }
+
+    private static MediaFile CreateFile(string name, MediaCategory category, long length)
+    {
         string relativePath = $"DCIM/100EOSR5/{name}";
-        MediaFile file = new(
+        return new MediaFile(
             relativePath,
             Path.Combine(CARD_PATH, relativePath),
             length,
             new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc),
             category);
-        return new VerificationResultItem(
-            file,
-            backups
-                .Select((backup, index) => new FileMatchStatus(backup.Id, backup.RootPath, statuses[index]))
-                .ToDictionary(status => status.DestinationId));
     }
 
     /// <summary>

@@ -81,7 +81,13 @@ public sealed class OperationSession
             // Work that throws before its first step is still a failure the user has to see.
             OperationSnapshot last = run.HasStarted ? Current : OperationSnapshot.Idle;
             LogEnd(outcome, last.Kind, elapsed, error);
-            Publish(last with { State = GetEndState(outcome), Elapsed = elapsed, Error = error });
+            Publish(last with
+            {
+                State = GetEndState(outcome),
+                Progress = last.Progress with { LiveResults = null },
+                Elapsed = elapsed,
+                Error = error
+            });
         }
 
         return outcome;

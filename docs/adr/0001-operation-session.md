@@ -107,6 +107,7 @@ Completed, Cancelled and Failed are the finished states. A new step keeps the Ru
 - **State**, and the **kind** of the current step.
 - **Progress**: phase, current file, files and bytes done and total, bytes of the current file, speed, smoothed time left.
 - **Drives**: one reading per drive, merged by ID across reports. A conversion returns `null` to keep the current rows and an empty list to remove them.
+- **Live results** of a check, since #57. This is the one part that goes on changing, because results must not get lost when a snapshot is skipped. They never decide anything, and the last snapshot of a run has none.
 - **Elapsed** time of the current step, without paused time.
 - **Error**, when the run failed.
 

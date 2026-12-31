@@ -157,7 +157,7 @@ public sealed partial class ParityStripTests : IDisposable
         Assert.Equal(new ParityMapRange(0, 3), _strip.Selection);
         Assert.Equal("Studio NAS, frames 00000 to 00002: 2 verified, 1 missing", GetTip());
 
-        _strip.Progress = [new ParityStripProgress("Studio NAS", 0, 4)];
+        _strip.Progress = [new ParityStripProgress("Studio NAS")];
         Dispatcher.UIThread.RunJobs();
         _window.MouseMove(first);
 
@@ -264,10 +264,12 @@ public sealed partial class ParityStripTests : IDisposable
         Press(Key.End);
         Press(Key.Enter);
 
-        _strip.Progress = [new ParityStripProgress("Studio NAS", 3, 8), new ParityStripProgress("Field SSD", 0, 0)];
+        _strip.Progress = [CreateLive("Studio NAS", OK, OK, GONE, OPEN), new ParityStripProgress("Field SSD")];
         Dispatcher.UIThread.RunJobs();
         Assert.True(_strip.IsFocused);
-        Assert.Equal("Studio NAS: 3 of 8 files checked, results not known yet", GetTip());
+        Assert.Equal("Studio NAS, check not finished: 2 verified, 1 missing, 1 not checked", GetTip());
+        _strip.Progress = [CreateLive("Studio NAS", OK, OK, GONE, BAD), new ParityStripProgress("Field SSD")];
+        Assert.Equal("Studio NAS, check not finished: 2 verified, 1 missing, 1 corrupt", GetTip());
         Press(Key.Down);
         Assert.Equal("Field SSD: not checked yet", GetTip());
         Press(Key.Up);
@@ -574,9 +576,9 @@ public sealed partial class ParityStripTests : IDisposable
         _strip.Map = CreateMap([[GONE]]);
         Assert.Equal(["Studio NAS: 1 missing"], GetLaneNames(peer));
 
-        _strip.Progress = [new ParityStripProgress("Vault", 3, 8), new ParityStripProgress("Laptop", 0, 0)];
+        _strip.Progress = [CreateLive("Vault", OK, OK, OPEN), new ParityStripProgress("Laptop")];
         Assert.Equal(
-            ["Vault: 3 of 8 files checked, results not known yet", "Laptop: not checked yet"],
+            ["Vault, check not finished: 2 verified, 1 not checked", "Laptop: not checked yet"],
             GetLaneNames(peer));
     }
 
@@ -626,14 +628,14 @@ public sealed partial class ParityStripTests : IDisposable
 
         _strip.Map = CreateMap([[OK], [OPEN]]);
         _strip.Map = CreateMap([[OK], [GONE]]);
-        _strip.Progress = [new ParityStripProgress("Studio NAS", 1, 9)];
-        _strip.Progress = [new ParityStripProgress("Studio NAS", 2, 9)];
+        _strip.Progress = [CreateLive("Studio NAS", OK, OPEN)];
+        _strip.Progress = [CreateLive("Studio NAS", OK, OK)];
         _strip.Progress = null;
 
         Assert.Equal(
             [
                 "Studio NAS, IMG_00001.CR3: 1 missing",
-                "Studio NAS: 1 of 9 files checked, results not known yet",
+                "Studio NAS, check not finished: 1 verified, 1 not checked",
                 "Studio NAS: 1 verified, 1 missing"
             ],
             announced);
@@ -641,8 +643,8 @@ public sealed partial class ParityStripTests : IDisposable
             [
                 "Studio NAS: 1 verified, 1 not checked",
                 "Studio NAS: 1 verified, 1 missing",
-                "Studio NAS: 1 of 9 files checked, results not known yet",
-                "Studio NAS: 2 of 9 files checked, results not known yet",
+                "Studio NAS, check not finished: 1 verified, 1 not checked",
+                "Studio NAS, check not finished: 2 verified",
                 "Studio NAS: 1 verified, 1 missing"
             ],
             laneNames);
@@ -691,8 +693,6 @@ public sealed partial class ParityStripTests : IDisposable
         MediaStatus[] statuses = [OK, GONE, BAD, OPEN];
         Show(Enumerable.Range(0, fileCount).Select(_ => statuses).ToArray());
         int[][] profiles = Enumerable.Range(0, 4).Select(GetFilledRows).ToArray();
-        _strip.Progress = [new ParityStripProgress("Studio NAS", 100, 100)];
-        profiles = [.. profiles, GetFilledRows(0)];
 
         for (int first = 0; first < profiles.Length; first++)
         {
@@ -718,28 +718,36 @@ public sealed partial class ParityStripTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void Progress_NeverLooksVerified()
+    public void LiveResults_AreDrawnWithTheirStatusAndCannotBeSelected()
     {
         Show([[OK], [OK]]);
-        _strip.Progress = [new ParityStripProgress("Studio NAS", 2, 2), new ParityStripProgress("Field SSD", 1, 1000)];
+        _strip.Progress =
+        [
+            CreateLive("Studio NAS", OK),
+            CreateLive("Field SSD", OPEN),
+            CreateLive("Vault", GONE),
+            CreateLive("Laptop", BAD),
+            new ParityStripProgress("Office")
+        ];
         Dispatcher.UIThread.RunJobs();
 
-        Assert.DoesNotContain(FindColor("StatusVerified"), GetColors(0).Concat(GetColors(1)));
-        Press(Key.Tab);
-        Assert.Equal("Studio NAS: 2 of 2 files checked, results not known yet", GetTip());
+        Color verified = FindColor("StatusVerified");
+        Assert.Contains(verified, GetColors(0));
+        Assert.DoesNotContain(verified, GetColors(1));
+        Assert.Contains(FindColor("StatusNotChecked"), GetColors(1));
+        Assert.Contains(FindColor("StatusMissing"), GetColors(2));
+        Assert.Contains(FindColor("StatusCorrupt"), GetColors(3));
+        Assert.DoesNotContain(verified, GetColors(4));
+
         for (int x = 0; x < 600; x += 5)
         {
             _window.MouseMove(new Point(x, FIRST_LANE_Y));
             _window.MouseDown(new Point(x, FIRST_LANE_Y), MouseButton.Left);
             _window.MouseUp(new Point(x, FIRST_LANE_Y), MouseButton.Left);
-            Assert.True(GetTip() is null or "Studio NAS: 2 of 2 files checked, results not known yet");
+            Assert.True(GetTip() is null or "Studio NAS, check not finished: 1 verified");
         }
 
         Assert.Null(_strip.Selection);
-
-        // The second lane has fewer counted files than one cell holds.
-        int[] countedRows = GetFilledRows(0);
-        Assert.NotEqual(countedRows, GetFilledRows(1));
     }
 
     [AvaloniaTheory]
@@ -783,8 +791,20 @@ public sealed partial class ParityStripTests : IDisposable
         _strip.Map = CreateMap([[OK], [OPEN]]);
         Assert.Equal(["Verified", "Missing", "Corrupt", "Not checked"], GetLegend());
 
-        _strip.Progress = [new ParityStripProgress("Studio NAS", 1, 2)];
-        Assert.Equal(["Checked, result not known yet", "Not checked"], GetLegend());
+        _strip.Progress = [new ParityStripProgress("Studio NAS")];
+        Assert.Equal(["Not checked"], GetLegend());
+
+        // Also once every file is checked, because the verdict is still open.
+        foreach (MediaStatus last in new[] { OPEN, OK })
+        {
+            _strip.Progress = [CreateLive("Studio NAS", OK, last), new ParityStripProgress("Field SSD")];
+            Assert.Equal(
+                ["Check not finished, results so far:", "Verified", "Missing", "Corrupt", "Not checked"],
+                GetLegend());
+        }
+
+        _strip.Progress = null;
+        Assert.Equal(["Verified", "Missing", "Corrupt", "Not checked"], GetLegend());
     }
 
     [AvaloniaFact]
@@ -829,6 +849,14 @@ public sealed partial class ParityStripTests : IDisposable
 
     private static ParityMap CreateMap(MediaStatus[][] files, int cellCount = 1000) =>
         CreateMap(files.Select((statuses, index) => (CreatePath(index), statuses)), cellCount);
+
+    /// <summary>
+    /// A lane of a running check with one file per cell.
+    /// </summary>
+    private static ParityStripProgress CreateLive(string backup, params MediaStatus[] statuses) => new(backup)
+    {
+        Cells = CreateMap(statuses.Select(status => new[] { status }).ToArray()).Rows[0].Cells
+    };
 
     private static string CreatePath(int index) => $"DCIM/100EOSR5/IMG_{index:00000}.CR3";
 
