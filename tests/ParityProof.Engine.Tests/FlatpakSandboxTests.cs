@@ -54,6 +54,47 @@ public sealed class FlatpakSandboxTests
         Assert.False(FlatpakSandbox.IsOnPrivateMount("/var/tmp/backup", [.. _mounts, GRANTED_TEMP_FOLDER]));
     }
 
+    [LinuxTheory]
+    [InlineData("/data/varapp/io.github.jav76.ParityProof/cache/tmp")]
+    [InlineData("/io.github.jav76.ParityProof/cache/tmp")]
+    [InlineData("/@varapp/io.github.jav76.ParityProof/cache/tmp")]
+    public void IsOnPrivateMount_RecognizesAppDataOnAnotherDisk(string mountRoot)
+    {
+        string appTempFolder = $"4551 4478 8:18 {mountRoot} /var/tmp rw master:1 - ext4 /dev/sdb2 rw";
+
+        Assert.True(FlatpakSandbox.IsOnPrivateMount("/var/tmp/backup", [_mounts[0], appTempFolder]));
+    }
+
+    [LinuxTheory]
+    [InlineData("/mnt /mnt rw,relatime - ext4", true)]
+    [InlineData("/mnt /mnt rw,relatime master:1 - ext4", false)]
+    [InlineData("/mnt /mnt rw,relatime shared:7 master:1 - ext4", false)]
+    [InlineData("/media /media rw,relatime - ext4", true)]
+    [InlineData("/media /run/media rw,relatime - tmpfs", true)]
+    // A drive mounted at the folder itself is really there.
+    [InlineData("/ /mnt rw,relatime - ext4", false)]
+    public void IsOnPrivateMount_IsTrueWhereANewDriveWouldNotAppear(string mount, bool expected)
+    {
+        string mountPoint = mount.Split(' ')[1];
+
+        Assert.Equal(
+            expected,
+            FlatpakSandbox.IsOnPrivateMount($"{mountPoint}/backup", [_mounts[0], $"4559 4478 8:18 {mount} /dev/sdb2 rw"]));
+    }
+
+    [LinuxFact]
+    public void IsOnPrivateMount_AcceptsADriveThatWasConnectedBeforeTheStart()
+    {
+        string[] mounts =
+        [
+            _mounts[0],
+            "4559 4478 8:18 /mnt /mnt rw,relatime - ext4 /dev/sdb2 rw",
+            "4560 4559 8:33 / /mnt/backup rw,relatime - ext4 /dev/sdc1 rw",
+        ];
+
+        Assert.False(FlatpakSandbox.IsOnPrivateMount("/mnt/backup/photos", mounts));
+    }
+
     [Fact]
     public void KeepsToItself_IsFalseOutsideFlatpak()
     {

@@ -2002,8 +2002,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             BackupDestinationViewModel? destination = destinations.FirstOrDefault(d =>
                 string.Equals(d.RootPath, failures.Key, StringComparison.OrdinalIgnoreCase));
+            string reason = Directory.Exists(failures.Key) ? string.Empty : " (the folder is missing or cannot be reached)";
             shortfalls.Add(
-                $"{failures.Count()} of {fileCount} files not copied to '{destination?.Name ?? failures.Key}'");
+                $"{failures.Count()} of {fileCount} files not copied to '{destination?.Name ?? failures.Key}'{reason}");
         }
 
         _logger.Warning(
