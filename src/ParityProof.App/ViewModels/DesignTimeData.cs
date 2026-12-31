@@ -81,7 +81,7 @@ internal static class DesignTimeData
             results,
             scannedDuplicates: false,
             connectedBackupCount: 0,
-            backupCount: 0);
+            backups: viewModel.Destinations.Select(backup => backup.ToModel()).ToList());
         return viewModel;
     }
 

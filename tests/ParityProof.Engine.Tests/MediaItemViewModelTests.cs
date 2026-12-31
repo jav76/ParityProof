@@ -265,11 +265,10 @@ public sealed class MediaItemViewModelTests
 
         Assert.True(vm.ShowTypeColumn);
         Assert.True(vm.ShowFileColumn);
-        Assert.True(vm.ShowFormatColumn);
         Assert.True(vm.ShowSizeColumn);
         Assert.True(vm.ShowStatusColumn);
-        Assert.True(vm.ShowDestinationsColumn);
-        Assert.True(vm.ShowRelativePathColumn);
+        Assert.True(vm.ShowBackupColumns);
+        Assert.True(vm.ShowFolderColumn);
     }
 
     [Fact]
@@ -379,7 +378,6 @@ public sealed class MediaItemViewModelTests
         Assert.Single(vm.DestinationComparisons);
         Assert.Equal("dest_1", vm.DestinationComparisons[0].DestinationId);
         Assert.Equal("Samsung T7 Shield", vm.DestinationComparisons[0].DestinationName);
-        Assert.Contains("Samsung T7 Shield", vm.DestinationSummary);
     }
 
     [Fact]
@@ -403,6 +401,48 @@ public sealed class MediaItemViewModelTests
         Assert.Single(vm.DestinationComparisons);
         Assert.Equal("dest_2", vm.DestinationComparisons[0].DestinationId);
         Assert.Equal("dest_2", vm.DestinationComparisons[0].DestinationName);
-        Assert.Contains("dest_2", vm.DestinationSummary);
+    }
+
+    [Theory]
+    [InlineData("DCIM/100CANON/IMG_0001.CR3", "DCIM/100CANON")]
+    [InlineData("IMG_0001.CR3", "Top folder")]
+    public void Folder_LeavesOutTheFileName(string relativePath, string expected)
+    {
+        MediaItemViewModel vm = CreateItem(relativePath, new());
+
+        Assert.Equal(expected, vm.Folder);
+    }
+
+    [Theory]
+    [InlineData(MediaStatus.Verified, StatusKind.Verified)]
+    [InlineData(MediaStatus.Missing, StatusKind.Missing)]
+    [InlineData(MediaStatus.Corrupt, StatusKind.Corrupt)]
+    [InlineData(MediaStatus.Pending, StatusKind.NotChecked)]
+    public void GetBackupStatus_IsTheResultOnThatBackup(MediaStatus status, StatusKind expected)
+    {
+        MediaItemViewModel vm = CreateItem("IMG_0001.CR3", new()
+        {
+            ["dest_1"] = new("dest_1", "/backup1", MediaStatus.Verified),
+            ["dest_2"] = new("dest_2", "/backup2", status)
+        });
+
+        Assert.Equal(expected, vm.GetBackupStatus("dest_2"));
+    }
+
+    [Fact]
+    public void GetBackupStatus_IsNotCheckedWithoutAResult()
+    {
+        MediaItemViewModel vm = CreateItem("IMG_0001.CR3", new()
+        {
+            ["dest_1"] = new("dest_1", "/backup1", MediaStatus.Verified)
+        });
+
+        Assert.Equal(StatusKind.NotChecked, vm.GetBackupStatus("dest_2"));
+    }
+
+    private static MediaItemViewModel CreateItem(string relativePath, Dictionary<string, FileMatchStatus> statuses)
+    {
+        MediaFile file = new(relativePath, "/card/" + relativePath, 1024, DateTime.UtcNow, MediaCategory.PhotoRaw);
+        return new MediaItemViewModel(new VerificationResultItem(file, statuses));
     }
 }

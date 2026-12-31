@@ -151,7 +151,12 @@ public sealed partial class MediaItemViewModel : ViewModelBase
 
     public string RelativePath => Item.SourceFile.RelativePath;
     public string FileName => Path.GetFileName(Item.SourceFile.FullPath);
-    public string Extension => Path.GetExtension(Item.SourceFile.FullPath).ToUpperInvariant();
+
+    /// <summary>
+    /// The folder on the card, without the file name.
+    /// </summary>
+    public string Folder => RelativePath.LastIndexOf('/') is int end and > 0 ? RelativePath[..end] : "Top folder";
+
     public string Category => Item.SourceFile.Category.ToString();
     public string CategoryGlyph => Item.SourceFile.Category switch
     {
@@ -192,19 +197,6 @@ public sealed partial class MediaItemViewModel : ViewModelBase
         _ => "Missing"
     };
 
-    public string DestinationSummary
-    {
-        get
-        {
-            List<string> parts = new();
-            foreach (DestinationComparisonViewModel comp in _destinationComparisons)
-            {
-                parts.Add($"{comp.DestinationName}: {comp.Status}");
-            }
-            return string.Join(" | ", parts);
-        }
-    }
-
     public FileOverallStatus OverallStatus => Item.OverallStatus;
     public StatusKind StatusKind => Item.OverallStatus.ToStatusKind();
     public string FullPath => Item.SourceFile.FullPath;
@@ -221,13 +213,7 @@ public sealed partial class MediaItemViewModel : ViewModelBase
     /// The result on every backup. Backups with a problem come first.
     /// </summary>
     public IReadOnlyList<DestinationComparisonViewModel> DestinationComparisons =>
-        _destinationComparisons.OrderBy(comparison => comparison.Status switch
-        {
-            MediaStatus.Corrupt => 0,
-            MediaStatus.Missing => 1,
-            MediaStatus.Verified => 3,
-            _ => 2
-        }).ToList();
+        _destinationComparisons.OrderBy(comparison => comparison.StatusKind.GetProblemRank()).ToList();
 
     public bool HasDestinations => _destinationComparisons.Count > 0;
 
@@ -243,4 +229,12 @@ public sealed partial class MediaItemViewModel : ViewModelBase
             _destinationComparisons.Add(new DestinationComparisonViewModel(kvp.Value, item.SourceFile, destName));
         }
     }
+
+    /// <summary>
+    /// A backup without a result for this file counts as not checked.
+    /// </summary>
+    public StatusKind GetBackupStatus(string backupId) =>
+        Item.DestinationStatuses.TryGetValue(backupId, out FileMatchStatus? match)
+            ? match.Status.ToStatusKind()
+            : StatusKind.NotChecked;
 }

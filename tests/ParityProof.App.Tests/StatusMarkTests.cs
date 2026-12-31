@@ -129,7 +129,9 @@ public sealed class StatusMarkTests : MainWindowTest
 
     private static void AssertMarksMatchTheirFiles(DataGrid list)
     {
-        StatusMark[] marks = list.GetVisualDescendants().OfType<StatusMark>().Where(mark => mark.IsEffectivelyVisible).ToArray();
+        StatusMark[] marks = list.GetVisualDescendants().OfType<StatusMark>()
+            .Where(mark => mark.IsEffectivelyVisible && mark.Parent is not BackupStatusCell)
+            .ToArray();
         Assert.True(marks.Length > 3);
         Assert.All(marks, mark =>
         {

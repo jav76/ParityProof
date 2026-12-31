@@ -294,6 +294,12 @@
             <Setter Property="Background" Value="{DynamicResource SurfacePanel}"/>
             <Setter Property="SeparatorBrush" Value="{DynamicResource Line}"/>
         </Style>
+        <!-- The arrow for the sort order goes into the empty space before the name, because a backup column has no other. -->
+        <Style Selector="^ DataGridColumnHeader:sortascending /template/ Path#SortIcon, ^ DataGridColumnHeader:sortdescending /template/ Path#SortIcon">
+            <Setter Property="Grid.Column" Value="0"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+            <Setter Property="Margin" Value="-12,0,0,0"/>
+        </Style>
         <Style Selector="^ DataGridCell">
             <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
             <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
