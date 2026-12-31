@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.jav76.ParityProof</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>ParityProof</name>
+  <summary>Check that a memory card is backed up before you format it</summary>
+  <developer id="io.github.jav76">
+    <name>ParityProof Contributors</name>
+  </developer>
+  <description>
+    <p>
+      ParityProof compares the photos, videos and recordings on a memory card with one or more backups, and tells you
+      whether the card is safe to format.
+    </p>
+    <ul>
+      <li>Finds backed-up files even if they were renamed or moved to other folders</li>
+      <li>Checks several backups at once</li>
+      <li>Copies missing files to your backups</li>
+      <li>Saves HTML, CSV and JSON reports</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">io.github.jav76.ParityProof.desktop</launchable>
+  <url type="homepage">https://github.com/jav76/ParityProof</url>
+  <url type="bugtracker">https://github.com/jav76/ParityProof/issues</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <!-- build-flatpak.sh fills in the release being packaged. -->
+    <release version="@VERSION@" date="@DATE@" type="@TYPE@"/>
+  </releases>
+</component>

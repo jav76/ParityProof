@@ -19,6 +19,7 @@ using ParityProof.Core.Interfaces;
 using ParityProof.Core.Logging;
 using ParityProof.Core.Models;
 using ParityProof.Core.Utils;
+using ParityProof.Engine.IO;
 using ParityProof.Engine.Matching;
 using ParityProof.Engine.Reporting;
 using ParityProof.Platform.Common;
@@ -993,7 +994,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string? destinationPath,
         out string validationError)
     {
-        validationError = string.Empty;
+        if (IsInDocumentPortal(sourcePath, out validationError) || IsInDocumentPortal(destinationPath, out validationError))
+        {
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(sourcePath) || string.IsNullOrWhiteSpace(destinationPath))
         {
             return true;
@@ -1027,6 +1032,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         return true;
+    }
+
+    private static bool IsInDocumentPortal(string? path, out string problem)
+    {
+        bool isInPortal = DocumentPortal.Contains(path);
+        problem = isInPortal
+            ? $"Flatpak blocks direct access to '{Path.GetFileName(path!.Trim().TrimEnd('/'))}'. " +
+                "If it is on a newly inserted card, restart ParityProof. Otherwise allow the folder and restart: " +
+                "flatpak override --user --filesystem=<folder> io.github.jav76.ParityProof"
+            : string.Empty;
+        return isInPortal;
     }
 
     [RelayCommand]
@@ -1240,6 +1256,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (string.IsNullOrWhiteSpace(trimmedSource))
         {
             ShowInputProblem("Please select a valid source directory.");
+            return;
+        }
+
+        if (IsInDocumentPortal(trimmedSource, out string sourceProblem))
+        {
+            ShowInputProblem(sourceProblem);
             return;
         }
 
@@ -1646,6 +1668,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        if (IsInDocumentPortal(trimmedSource, out string sourceProblem))
+        {
+            ShowInputProblem(sourceProblem);
+            return;
+        }
+
         if (!Directory.Exists(trimmedSource))
         {
             InvalidateVerificationResults("Source directory not found");
@@ -1668,6 +1696,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             ShowInputProblem("Please enable at least one backup destination.");
             return;
+        }
+
+        foreach (BackupDestination destination in destinationModels)
+        {
+            if (IsInDocumentPortal(destination.RootPath, out string destinationProblem))
+            {
+                ShowInputProblem(destinationProblem);
+                return;
+            }
         }
 
         VerificationMode mode = SelectedMode;

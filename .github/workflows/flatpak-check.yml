@@ -1,0 +1,79 @@
+name: Flatpak Check
+
+on:
+  pull_request:
+    paths:
+      - 'packaging/linux/**'
+      - 'src/ParityProof.App/ParityProof.App.csproj'
+      - '.github/scripts/*flatpak*'
+      - '.github/workflows/flatpak-check.yml'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its older run. Every other run finishes.
+concurrency:
+  group: flatpak-check-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  flatpak:
+    name: Flatpak (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+            arch: x64
+          - os: ubuntu-24.04-arm
+            rid: linux-arm64
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    env:
+      APP_ID: io.github.jav76.ParityProof
+      VERSION: 0.0.0-check
+      RID: ${{ matrix.rid }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install Build and Test Dependencies
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*chrome* || true
+          sudo apt-get update -o Acquire::Retries=3 || true
+          sudo apt-get install -y --no-install-recommends clang zlib1g-dev appstream xvfb xauth x11-utils
+
+      - name: Compile & Publish Native AOT
+        run: |
+          dotnet publish src/ParityProof.App/ParityProof.App.csproj \
+            --configuration Release \
+            -r "$RID" \
+            -p:PublishAot=true \
+            -p:Version="$VERSION" \
+            -p:SourceRevisionId="$GITHUB_SHA" \
+            -o ./publish
+
+      - name: Set Up Flatpak
+        run: ./.github/scripts/setup-flatpak.sh
+
+      - name: Package Linux Flatpak (.flatpak)
+        run: ./packaging/linux/build-flatpak.sh ./publish "$VERSION" "$ARCH" ./dist
+
+      - name: Install the Flatpak
+        run: |
+          flatpak install --user --noninteractive -y "./dist/ParityProof-v$VERSION-linux-$ARCH.flatpak"
+          APP_DIR=$(flatpak info --user --show-location "$APP_ID//beta")
+          appstreamcli validate --no-net "$APP_DIR/files/share/metainfo/$APP_ID.metainfo.xml"
+
+      - name: Check That the App Starts
+        run: xvfb-run --auto-servernum ./.github/scripts/check-flatpak-starts.sh "$APP_ID//beta"

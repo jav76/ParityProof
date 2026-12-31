@@ -216,6 +216,17 @@ jobs:
           chmod +x packaging/linux/build-deb.sh
           ./packaging/linux/build-deb.sh ./publish "${{ needs.prepare-release.outputs.version }}" "${{ matrix.arch }}" ./dist
 
+      - name: Set Up Flatpak
+        if: matrix.platform_family == 'linux'
+        run: ./.github/scripts/setup-flatpak.sh
+
+      - name: Package Linux Flatpak (.flatpak)
+        if: matrix.platform_family == 'linux'
+        env:
+          VERSION: ${{ needs.prepare-release.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: ./packaging/linux/build-flatpak.sh ./publish "$VERSION" "$ARCH" ./dist
+
       - name: Package macOS Artifacts (.tar.gz & .dmg)
         if: matrix.platform_family == 'macos'
         run: |

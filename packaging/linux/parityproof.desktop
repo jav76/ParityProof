@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ParityProof
+Comment=Pro Media Ingest & Backup Verification
+Exec=/usr/bin/parityproof
+Terminal=false
+Categories=Utility;Graphics;AudioVideo;
+StartupWMClass=ParityProof.App
