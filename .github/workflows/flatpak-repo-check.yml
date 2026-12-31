@@ -1,0 +1,40 @@
+name: Flatpak Repository Check
+
+# Separate from flatpak-repo.yml, so pull request code never runs in a workflow that can sign or deploy.
+on:
+  pull_request:
+    paths:
+      - '.github/scripts/*flatpak*'
+      - '.github/workflows/flatpak-repo*.yml'
+      - 'packaging/linux/*flatpak-repo.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flatpak-repo-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test Flatpak Repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install Flatpak
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*chrome* || true
+          sudo apt-get update -o Acquire::Retries=3 || true
+          sudo apt-get install -y --no-install-recommends flatpak
+
+      - name: Test Release Selection
+        run: python3 -m unittest discover -s .github/scripts
+
+      # The dummy app has no icon and never runs, so this needs no runtime download and no user namespaces.
+      - name: Test Build, Install & Update
+        run: ./packaging/linux/test-flatpak-repo.sh

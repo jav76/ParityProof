@@ -96,6 +96,51 @@ To check a download on Windows, run this in PowerShell. `Status` should be `Vali
 Get-AuthenticodeSignature .\ParityProof-v1.0.0-win-x64.msi
 ```
 
+### Flatpak Repository
+[flatpak-repo.yml](../.github/workflows/flatpak-repo.yml) publishes a signed Flatpak repository to `https://jav76.github.io/ParityProof/`, so installed apps get new versions with `flatpak update`. It runs after each successful `release.yml` run that a tag push started. After a manual release run, start it by hand.
+
+Every run rebuilds the whole repository from the `.flatpak` files of the published releases:
+
+| Branch | Version |
+| :--- | :--- |
+| `stable` | The newest release that is not a prerelease |
+| `beta` | The newest release of any kind, so beta users also get a newer stable version |
+
+- "Newest" means the highest version number, not the latest date.
+- Each bundle must match its release's `checksums-sha256.txt` and have the expected app ID, architecture and branch. If not, the run fails and the published site stays as it was.
+- If a release has no bundle for one architecture, that architecture keeps its last version, with a warning.
+- If no release has a bundle, nothing is published.
+- If `FLATPAK_GPG_PRIVATE_KEY` is not set, nothing is published and the run shows a warning.
+- To withdraw a bad release, publish a newer version. Deleting the release does not move users back, because Flatpak refuses older builds.
+
+[flatpak-repo-check.yml](../.github/workflows/flatpak-repo-check.yml) tests the scripts on pull requests that change them. Run the same test locally with `./packaging/linux/test-flatpak-repo.sh`.
+
+#### One-time setup
+1. In **Settings > Pages**, set **Source** to **GitHub Actions**.
+2. In **Settings > Environments**, open `github-pages`, or create it if it is missing. Under **Deployment branches and tags**, allow only `main`. This keeps other branches away from the signing key.
+3. Create a signing key that is used for nothing else. It needs no passphrase, because CI cannot type one:
+   ```bash
+   export GNUPGHOME="$(mktemp -d)"
+   gpg --batch --passphrase '' --quick-generate-key "ParityProof Flatpak Repository" rsa4096 sign never
+   gpg --armor --export-secret-keys > "$GNUPGHOME/signing-key.asc"
+   ```
+4. Copy `signing-key.asc` to a safe place, such as a password manager. GitHub never shows a secret again.
+5. Store the key, then remove the local copy:
+   ```bash
+   gh secret set FLATPAK_GPG_PRIVATE_KEY --env github-pages < "$GNUPGHOME/signing-key.asc"
+   gpgconf --kill all && rm -rf "$GNUPGHOME" && unset GNUPGHOME
+   ```
+6. Publish the repository: `gh workflow run flatpak-repo.yml --ref main`.
+
+#### If the key is lost or changed
+Installed apps trust only the key they were installed with. After a key change they stop updating, and `flatpak update` may only say "Nothing to do". Each user has to add the repository again:
+```bash
+flatpak remote-delete --user --force parityproof
+flatpak remote-add --user parityproof https://jav76.github.io/ParityProof/parityproof.flatpakrepo
+flatpak update --user
+```
+If the key leaks, change it anyway: whoever has it can sign updates that users' computers accept.
+
 ---
 
 ## 4. How to Cut a Release
