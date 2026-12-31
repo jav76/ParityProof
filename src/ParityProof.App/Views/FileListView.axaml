@@ -1,0 +1,210 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ParityProof.App.ViewModels"
+             xmlns:controls="using:ParityProof.App.Controls"
+             xmlns:views="using:ParityProof.App.Views"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="500"
+             x:Class="ParityProof.App.Views.FileListView"
+             x:DataType="vm:MainViewModel"
+             AutomationProperties.AccessibilityView="Raw" ClipToBounds="False">
+
+    <Design.DataContext>
+        <x:Static Member="vm:DesignTimeData.MainViewModel" />
+    </Design.DataContext>
+
+    <UserControl.Styles>
+        <Style Selector="TextBlock.heading.done">
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,*">
+        <!-- What the listed files are: from an old check, only the problems so far, or only a range selected in the parity
+             strip -->
+        <StackPanel>
+            <TextBlock Text="This list is from the last check, before the copy." Classes="supporting" TextWrapping="Wrap"
+                       Margin="24,10,24,4" IsVisible="{Binding IsFileListOutdated}"/>
+            <TextBlock Text="{Binding LiveFileListText}" Classes="supporting" TextWrapping="Wrap"
+                       Margin="24,10,24,4" IsVisible="{Binding IsFileListLive}"/>
+            <WrapPanel x:Name="RangeBar" ItemSpacing="12" LineSpacing="4" Margin="24,10,24,6"
+                       IsVisible="{Binding IsRangeShown}">
+                <TextBlock Text="{Binding RangeText}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                <Button Content="Clear" Command="{Binding ClearRangeCommand}" Classes="secondary compact"
+                        Click="OnClearFilterClicked"
+                        AutomationProperties.Name="Clear Range"/>
+                <TextBlock Text="Tab counts are for the whole card." Classes="caption" VerticalAlignment="Center"
+                           IsVisible="{Binding AreCountsShown}"/>
+            </WrapPanel>
+        </StackPanel>
+
+        <!-- Files, with the details of the selected one -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+            <!-- Media Grid -->
+            <controls:FileTable x:Name="FileList" Grid.Column="0" ItemsSource="{Binding FilteredItems}" Classes="files" Margin="12,0,0,0"
+                      IsVisible="{Binding !IsFileListEmpty}"
+                      Backups="{Binding CheckedBackups}" ShowBackups="{Binding ShowBackupColumns}" FirstBackupColumn="4"
+                      SelectedItem="{Binding SelectedMediaItem, Mode=TwoWay}"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
+                      CanUserResizeColumns="True"
+                      CanUserReorderColumns="True"
+                      CanUserSortColumns="True"
+                      SelectionMode="Extended"
+                      RowHeight="32"
+                      HorizontalScrollBarVisibility="Auto"
+                      DoubleTapped="OnDataGridDoubleTapped"
+                      Sorting="OnDataGridSorting">
+                <DataGrid.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Inspect Details"
+                                  Command="{Binding InspectDetailsCommand}"
+                                  CommandParameter="{Binding SelectedMediaItem}">
+                            <MenuItem.Icon><controls:Icon Data="{StaticResource IconInspect}"/></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Open in Default App"
+                                  Command="{Binding OpenFileCommand}"
+                                  CommandParameter="{Binding SelectedMediaItem}">
+                            <MenuItem.Icon><controls:Icon Data="{StaticResource IconOpen}"/></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Reveal in File Manager"
+                                  Command="{Binding RevealInFileManagerCommand}"
+                                  CommandParameter="{Binding SelectedMediaItem}">
+                            <MenuItem.Icon><controls:Icon Data="{StaticResource IconFolder}"/></MenuItem.Icon>
+                        </MenuItem>
+                        <Separator Background="{DynamicResource Line}"/>
+                        <MenuItem Header="Copy Relative Path"
+                                  Command="{Binding CopyRelativePathCommand}"
+                                  CommandParameter="{Binding SelectedMediaItem}">
+                            <MenuItem.Icon><controls:Icon Data="{StaticResource IconCopy}"/></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Copy Full Path"
+                                  Command="{Binding CopyFullPathCommand}"
+                                  CommandParameter="{Binding SelectedMediaItem}">
+                            <MenuItem.Icon><controls:Icon Data="{StaticResource IconCopy}"/></MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Copy xxHash Checksum"
+                                  Command="{Binding CopyHashFingerprintCommand}"
+                                  CommandParameter="{Binding SelectedMediaItem}">
+                            <MenuItem.Icon><controls:Icon Data="{StaticResource IconChecksum}"/></MenuItem.Icon>
+                        </MenuItem>
+                    </ContextMenu>
+                </DataGrid.ContextMenu>
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Type" Width="44" MinWidth="44" CanUserResize="False" CanUserReorder="True" IsVisible="{Binding ShowTypeColumn}">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:MediaItemViewModel">
+                                <controls:FileTypeIcon Category="{Binding Item.SourceFile.Category}"
+                                                       ToolTip.Tip="{Binding CategoryTooltip}"
+                                                       AutomationProperties.Name="{Binding CategoryTooltip}"
+                                                       AutomationProperties.ControlTypeOverride="Image"
+                                                       AutomationProperties.AccessibilityView="Content"
+                                                       HorizontalAlignment="Center"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="File" Binding="{Binding FileName}" CustomSortComparer="{x:Static controls:FileComparer.Name}" FontFamily="{StaticResource FontData}" FontSize="{StaticResource FontSizeSmall}" Width="180" MinWidth="120" IsVisible="{Binding ShowFileColumn}"/>
+                    <DataGridTemplateColumn Header="Size" Width="95" MinWidth="65" CustomSortComparer="{x:Static controls:FileComparer.Size}" IsVisible="{Binding ShowSizeColumn}">
+                        <DataGridTemplateColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="Size" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.HeaderTemplate>
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:MediaItemViewModel">
+                                <TextBlock Text="{Binding SizeFormatted}"
+                                           Classes="figures"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           HorizontalAlignment="Right"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,8,0"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Status" Width="110" MinWidth="90" CustomSortComparer="{x:Static controls:FileComparer.Status}" IsVisible="{Binding ShowStatusColumn}">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:MediaItemViewModel">
+                                <controls:StatusMark Status="{Binding StatusKind}" Margin="12,0,0,0"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Folder" Width="*" MinWidth="94" CustomSortComparer="{x:Static controls:FileComparer.Folder}" ClipboardContentBinding="{Binding Folder, DataType=vm:MediaItemViewModel}" IsVisible="{Binding ShowFolderColumn}">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:MediaItemViewModel">
+                                <TextBlock Text="{Binding Folder}"
+                                           ToolTip.Tip="{Binding RelativePath}"
+                                           Foreground="{DynamicResource TextSecondary}"
+                                           TextTrimming="LeadingCharacterEllipsis"
+                                           VerticalAlignment="Center"
+                                           Margin="12,0,8,0"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </controls:FileTable>
+
+            <!-- Instead of the list while it has no files -->
+            <ScrollViewer x:Name="EmptyFileList" Grid.Column="0" IsVisible="{Binding IsFileListEmpty}">
+                <StackPanel Margin="24,20" Spacing="20" HorizontalAlignment="Left" MaxWidth="560">
+                    <ItemsControl ItemsSource="{Binding Setup.SetupSteps}" IsVisible="{Binding IsSetupGuideShown}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="16"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SetupStep">
+                                <Grid ColumnDefinitions="28,*">
+                                    <TextBlock Text="{Binding Number}" Classes="heading" IsVisible="{Binding !IsDone}"/>
+                                    <controls:Icon Data="{StaticResource IconDone}" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="0,3,0,0"
+                                                   IsVisible="{Binding IsDone}" Foreground="{DynamicResource TextMuted}"/>
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="{Binding Title}" Classes="heading" Classes.done="{Binding IsDone}" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding Text}" Classes="supporting" TextWrapping="Wrap"
+                                                   FontSize="{StaticResource FontSizeBody}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding EmptyFileListText}" Classes="supporting" TextWrapping="Wrap"
+                               FontSize="{StaticResource FontSizeBody}"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Over the empty list, below its column headers -->
+            <ScrollViewer x:Name="NoMatchingFiles" Grid.Column="0" Margin="24,40,24,0" VerticalAlignment="Top"
+                          IsVisible="{Binding AreAllFilesHiddenByFilter}">
+                <StackPanel Spacing="8" Margin="24">
+                    <TextBlock Text="No files match this filter." Classes="heading"
+                               TextWrapping="Wrap" TextAlignment="Center"/>
+                    <TextBlock Text="{Binding HiddenFilesDetail}" Classes="supporting"
+                               TextWrapping="Wrap" TextAlignment="Center"/>
+                    <Button Content="Clear filter" Command="{Binding ClearFileFiltersCommand}" Classes="secondary"
+                            Click="OnClearFilterClicked"
+                            HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Details of the selected file, with a handle on the left edge to resize it -->
+            <Grid x:Name="Inspector" Grid.Column="1" Background="{DynamicResource SurfacePanel}" IsVisible="{Binding IsInspectorOpen}">
+                <views:InspectorView DataContext="{Binding Inspector}" Margin="8,0,0,0"
+                                     CloseCommand="{Binding $parent[views:FileListView].((vm:MainViewModel)DataContext).CloseInspectorCommand}"/>
+            </Grid>
+            <controls:PanelSplitter Grid.Column="1" PanelColumn="1" HorizontalAlignment="Left" Width="8" Classes="handle left"
+                                    PanelWidth="{Binding InspectorWidth}" IsVisible="{Binding IsInspectorOpen}"
+                                    DefaultPanelWidth="{x:Static vm:MainViewModel.DEFAULT_INSPECTOR_WIDTH}"
+                                    MinPanelWidth="{x:Static views:PanelWidthLimits.MIN_INSPECTOR_WIDTH}"
+                                    AutomationProperties.Name="Width of the inspector"
+                                    ToolTip.Tip="Drag or use the arrow keys to resize. Double-click to reset.">
+                <controls:PanelSplitter.MaxPanelWidth>
+                    <MultiBinding Converter="{x:Static views:PanelWidthLimits.LargestInspector}">
+                        <Binding Path="$parent[Window].Bounds.Width"/>
+                        <Binding Path="SidebarWidth"/>
+                    </MultiBinding>
+                </controls:PanelSplitter.MaxPanelWidth>
+            </controls:PanelSplitter>
+        </Grid>
+    </Grid>
+</UserControl>

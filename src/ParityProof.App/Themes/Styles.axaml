@@ -56,19 +56,24 @@
         <Setter Property="BorderThickness" Value="0,1"/>
     </Style>
 
-    <!-- The edge of a side panel, which can be dragged. The line is on its outer side. -->
-    <Style Selector="Border.handle">
+    <!-- The edge of a side panel, which can be moved. The line is on its outer side. -->
+    <Style Selector="GridSplitter.handle">
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
-        <Setter Property="Cursor" Value="SizeWestEast"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"/>
+            </ControlTemplate>
+        </Setter>
     </Style>
-    <Style Selector="Border.handle.left">
+    <Style Selector="GridSplitter.handle.left">
         <Setter Property="BorderThickness" Value="1,0,0,0"/>
     </Style>
-    <Style Selector="Border.handle.right">
+    <Style Selector="GridSplitter.handle.right">
         <Setter Property="BorderThickness" Value="0,0,1,0"/>
     </Style>
-    <Style Selector="Border.handle:pointerover">
+    <Style Selector="GridSplitter.handle:pointerover">
         <Setter Property="BorderBrush" Value="{DynamicResource TextMuted}"/>
     </Style>
 
