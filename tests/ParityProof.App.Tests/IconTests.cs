@@ -93,6 +93,24 @@ public sealed class IconTests : MainWindowTest
         Assert.Equal(("IconPause", "Pause"), GetIconAndText(button));
     }
 
+    [AvaloniaFact]
+    public async Task ButtonsWithAnIconAndALabel_AreReadOnce()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 1);
+        await app.VerifyAsync();
+        Assert.Equal(
+            [
+                "About ParityProof and Build Information", "Add Backup Destination Folder", "Toggle Column Visibility",
+                "Toggle Media Inspector Panel (Esc)"
+            ],
+            AssertLabelsAreHiddenFromScreenReaders(app));
+
+        await app.StartVerifyingAsync();
+        string[] running = AssertLabelsAreHiddenFromScreenReaders(app);
+        Assert.Contains("Pause or Resume Current Operation (Ctrl+P)", running);
+        Assert.Contains("Cancel Active Operation", running);
+    }
+
     [AvaloniaTheory]
     [InlineData("primary", "ActionPrimaryText")]
     [InlineData("secondary", "TextPrimary")]
@@ -243,6 +261,30 @@ public sealed class IconTests : MainWindowTest
             Assert.True(button is CheckBox || HasWords(ToolTip.GetTip(button) as string), $"\"{name}\" has no tooltip");
             return name!;
         }).ToArray();
+    }
+
+    /// <summary>
+    /// Checks every visible button with an icon and a label. Its accessible name already says what the label says.
+    /// </summary>
+    /// <param name="app">The open window.</param>
+    /// <returns>The accessible names of the checked buttons, sorted.</returns>
+    private static string[] AssertLabelsAreHiddenFromScreenReaders(MainWindowHarness app)
+    {
+        List<string> names = [];
+        foreach (Button button in app.Window.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible))
+        {
+            TextBlock[] labels = button.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible).ToArray();
+            if (labels.Length == 0 || !button.GetVisualDescendants().OfType<Icon>().Any())
+            {
+                continue;
+            }
+
+            names.Add(ControlAutomationPeer.CreatePeerForElement(button).GetName());
+            Assert.All(labels, label => Assert.False(
+                ControlAutomationPeer.CreatePeerForElement(label).IsControlElement(), $"\"{label.Text}\" is read a second time"));
+        }
+
+        return [.. names.Order(StringComparer.Ordinal)];
     }
 
     // One letter is an icon too, such as an X to close something.

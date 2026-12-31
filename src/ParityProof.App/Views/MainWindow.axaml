@@ -154,7 +154,7 @@
                 <Button AutomationProperties.Name="About ParityProof and Build Information" Classes="secondary">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <controls:Icon Data="{StaticResource IconInfo}"/>
-                        <TextBlock Text="About" VerticalAlignment="Center"/>
+                        <TextBlock Text="About" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                     </StackPanel>
                     <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedRight">
@@ -278,7 +278,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <controls:Icon Data="{StaticResource IconPause}" IsVisible="{Binding !IsPaused}"/>
                                     <controls:Icon Data="{StaticResource IconResume}" IsVisible="{Binding IsPaused}"/>
-                                    <TextBlock Text="{Binding PauseResumeButtonText}"/>
+                                    <TextBlock Text="{Binding PauseResumeButtonText}" AutomationProperties.AccessibilityView="Raw"/>
                                 </StackPanel>
                             </Button>
                             <Button Command="{Binding RequestCancelCommand}"
@@ -287,7 +287,7 @@
                                     Classes="secondary compact">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <controls:Icon Data="{StaticResource IconStop}"/>
-                                    <TextBlock Text="Cancel"/>
+                                    <TextBlock Text="Cancel" AutomationProperties.AccessibilityView="Raw"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
@@ -389,7 +389,7 @@
                                         Classes="secondary compact">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <controls:Icon Data="{StaticResource IconPlus}"/>
-                                        <TextBlock Text="Add Dest"/>
+                                        <TextBlock Text="Add Dest" AutomationProperties.AccessibilityView="Raw"/>
                                     </StackPanel>
                                 </Button>
                             </Grid>
@@ -590,13 +590,13 @@
                                           ToolTip.Tip="Toggle Media Inspector Panel (Esc)">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <controls:Icon Data="{StaticResource IconSidePanel}"/>
-                                    <TextBlock Text="Inspector"/>
+                                    <TextBlock Text="Inspector" AutomationProperties.AccessibilityView="Raw"/>
                                 </StackPanel>
                             </ToggleButton>
                             <Button AutomationProperties.Name="Toggle Column Visibility"
                                     Classes="secondary compact">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <TextBlock Text="Columns"/>
+                                    <TextBlock Text="Columns" AutomationProperties.AccessibilityView="Raw"/>
                                     <controls:Icon Data="{StaticResource IconExpand}"/>
                                 </StackPanel>
                                 <Button.Flyout>

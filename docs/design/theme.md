@@ -94,6 +94,8 @@ Show an icon with the `Icon` control: `<controls:Icon Data="{StaticResource Icon
 - **Color:** an icon has the color of the text around it, and fades with it in a disabled button or menu item.
 - **Size:** 16 px. Set `Width` and `Height` together for another size.
 - **Next to text:** put both in a horizontal `StackPanel` with a spacing of 6. In a menu, use `MenuItem.Icon`.
+  Give the button an `AutomationProperties.Name`, and the label `AutomationProperties.AccessibilityView="Raw"`, so that
+  screen readers read the button once.
 - **Without text:** give the button an `AutomationProperties.Name` and a `ToolTip.Tip`. Screen readers skip the icon.
 - **File types:** `<controls:FileTypeIcon Category="..."/>`. They are gray, because color is only for a status.
 - **New icons:** draw only lines, in a box of 16 by 16, at least 1 away from its edges. The control adds round line ends
