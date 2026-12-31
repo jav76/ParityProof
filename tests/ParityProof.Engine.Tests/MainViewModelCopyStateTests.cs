@@ -75,6 +75,28 @@ public sealed class MainViewModelCopyStateTests
             await vm.CopyMissingCommand.ExecuteAsync(null);
 
             Assert.False(Directory.Exists(harness.BackupDir));
+            Assert.False(harness.Copier.Entered.IsCompleted);
+            Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
+            Assert.Equal("Nothing was copied. ssd is not connected.", vm.BackupQuestion?.Message);
+        });
+    }
+
+    [Fact]
+    public void CopyToABackupFolderThatGoesAway_CreatesNothingAndIsNeverSafe()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = await VerifyCardWithMissingPhotosAsync();
+            MainViewModel vm = harness.ViewModel;
+            harness.Copier.Gate.Close();
+            Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
+            await harness.Copier.Entered.WaitAsync(_timeout);
+            Directory.Delete(harness.BackupDir, recursive: true);
+
+            harness.Copier.Gate.Open();
+            await copy.WaitAsync(_timeout);
+
+            Assert.False(Directory.Exists(harness.BackupDir));
             Assert.NotEqual(SafetyVerdictKind.Safe, vm.Verdict.Kind);
             Assert.Contains("files not copied to 'ssd'", vm.Notice?.Message);
         });

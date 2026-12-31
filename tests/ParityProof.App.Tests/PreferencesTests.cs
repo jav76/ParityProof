@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
@@ -26,6 +27,8 @@ public sealed class PreferencesTests : IDisposable
 {
     private readonly string _rootDir = Directory.CreateTempSubdirectory("ParityProof_Preferences_").FullName;
     private readonly string _preferencesPath;
+    private readonly ScriptedDriveDetector _drives = new();
+    private readonly ScriptedVolumeIdentifier _volumes = new();
 
     public PreferencesTests()
     {
@@ -386,7 +389,7 @@ public sealed class PreferencesTests : IDisposable
             Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
             Assert.False(vm.HasResults);
             Assert.Equal(string.Empty, vm.SourcePath);
-            Assert.Empty(vm.Destinations);
+            Assert.Equal(["backup"], vm.Destinations.Select(backup => backup.Name));
         });
     }
 
@@ -448,6 +451,149 @@ public sealed class PreferencesTests : IDisposable
         });
     }
 
+    [Fact]
+    public async Task Backups_ReturnWithTheirNamesAndWhetherTheyAreUsed()
+    {
+        string archive = CreateFolder("archive");
+        _volumes.Ids["archive"] = "8202-B53A";
+        await RunAppAsync(async (_, vm) =>
+        {
+            vm.AddDestination(archive + Path.DirectorySeparatorChar);
+            vm.AddDestination(CreateFolder("travel"));
+            vm.AddDestination(CreateFolder("old"));
+            Rename(vm.Destinations[0], "Studio NAS");
+            vm.Destinations[1].IsEnabled = false;
+            vm.RemoveDestinationCommand.Execute(vm.Destinations[2]);
+            await WaitForBackupsAsync(vm);
+        });
+
+        await RunAppAsync(async (_, vm) =>
+        {
+            Assert.Equal(
+                [("Studio NAS", true), ("travel", false)],
+                vm.Destinations.Select(backup => (backup.Name, backup.IsEnabled)));
+            Assert.Equal(archive, Path.TrimEndingDirectorySeparator(vm.Destinations[0].RootPath));
+            Assert.Equal("8202-B53A", vm.Destinations[0].VolumeId);
+            Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
+            Assert.False(vm.HasNotice);
+            await WaitForBackupsAsync(vm);
+            Assert.All(vm.Destinations, backup => Assert.Equal(BackupAvailability.Connected, backup.Availability));
+        });
+    }
+
+    [Fact]
+    public async Task ABackupThatIsGoneAfterARestart_IsShownAndStopsTheCheck()
+    {
+        await RunAppAsync((_, vm) =>
+        {
+            vm.AddDestination(CreateFolder("backup"));
+            vm.AddDestination(CreateFolder("nas"));
+        });
+        Directory.Delete(Path.Combine(_rootDir, "nas"));
+
+        await RunAppAsync(async (_, vm) =>
+        {
+            await WaitForBackupsAsync(vm);
+            Assert.Equal([null, "Not connected"], vm.Destinations.Select(backup => backup.UnavailableText));
+
+            await VerifyAsync(vm, "IMG_0001.JPG");
+
+            Assert.Equal("nas is not connected.", vm.BackupQuestion?.Message);
+            Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
+            Assert.False(vm.HasResults);
+        });
+    }
+
+    [Fact]
+    public async Task ADifferentDriveAfterARestart_IsNotUsedWithoutAsking()
+    {
+        _volumes.Ids["backup"] = "8202-B53A";
+        await RunAppAsync(async (_, vm) =>
+        {
+            vm.AddDestination(CreateFolder("backup"));
+            await WaitForBackupsAsync(vm);
+        });
+        _volumes.Ids["backup"] = "A6F4-C517";
+
+        await RunAppAsync(async (_, vm) =>
+        {
+            await VerifyAsync(vm, "IMG_0001.JPG");
+            Assert.False(vm.HasResults);
+            Assert.True(vm.BackupQuestion?.IsAboutADifferentDrive);
+            Assert.Equal("8202-B53A", vm.Destinations[0].VolumeId);
+        });
+
+        await RunAppAsync(async (_, vm) =>
+        {
+            await VerifyAsync(vm, "IMG_0001.JPG");
+            await vm.UseDifferentDriveCommand.ExecuteAsync(null);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
+        });
+        await RunAppAsync((_, vm) => Assert.Equal("A6F4-C517", vm.Destinations[0].VolumeId));
+    }
+
+    [Fact]
+    public async Task SavedBackupsTheAppCannotUse_AreLeftOut()
+    {
+        string path = CreateFolder("backup");
+        string folder = Encode(path);
+        WritePreferences($$"""
+            {
+              "backups": {
+                "{{folder}}": { "name": " \n", "isEnabled": "yes", "volumeId": 5, "color": "red" },
+                "{{Encode(path + Path.DirectorySeparatorChar)}}": { "name": "Again" },
+                "{{Encode(path.ToUpperInvariant())}}": { "name": "Upper case" },
+                "backup": { "name": "Relative" },
+                "": { "name": "Empty" },
+                "{{folder}}2": 5
+              }
+            }
+            """);
+
+        await RunAppAsync((_, vm) =>
+        {
+            BackupDestinationViewModel backup = Assert.Single(vm.Destinations);
+            Assert.Equal(("backup", true, null), (backup.Name, backup.IsEnabled, backup.VolumeId));
+            backup.IsEnabled = false;
+        });
+
+        Assert.Contains("\"color\": \"red\"", File.ReadAllText(_preferencesPath));
+        await RunAppAsync((_, vm) => Assert.False(Assert.Single(vm.Destinations).IsEnabled));
+    }
+
+    [Fact]
+    public async Task Backups_OfTwoRunningWindowsAreBothKept()
+    {
+        string first = CreateFolder("first");
+        string removed = CreateFolder("removed");
+        await RunAppAsync((_, vm) => vm.AddDestination(removed));
+
+        await RunAppAsync((_, vm) =>
+        {
+            string saved = File.ReadAllText(_preferencesPath);
+            string other = Encode(CreateFolder("other"));
+            WritePreferences(saved.Replace("\"backups\": {", $"\"backups\": {{ \"{other}\": {{ \"name\": \"Other\" }},"));
+            vm.AddDestination(first);
+            vm.RemoveDestinationCommand.Execute(vm.Destinations[0]);
+        });
+
+        await RunAppAsync((_, vm) => Assert.Equal(["first", "Other"], vm.Destinations.Select(backup => backup.Name).Order()));
+    }
+
+    [Fact]
+    public async Task Reset_KeepsTheBackups()
+    {
+        await RunAppAsync((window, vm) =>
+        {
+            vm.AddDestination(CreateFolder("backup"));
+            vm.Destinations[0].IsEnabled = false;
+            ClickReset(window);
+            Assert.Single(vm.Destinations);
+        });
+
+        await RunAppAsync((_, vm) => Assert.False(Assert.Single(vm.Destinations).IsEnabled));
+    }
+
     public void Dispose()
     {
         // Windows cannot delete a database file that a pooled connection still has open.
@@ -467,6 +613,25 @@ public sealed class PreferencesTests : IDisposable
         reset.Focus();
         reset.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
         Dispatcher.UIThread.RunJobs();
+    }
+
+    private string CreateFolder(string name) => Directory.CreateDirectory(Path.Combine(_rootDir, name)).FullName;
+
+    private static string Encode(string text) => JsonEncodedText.Encode(text).ToString();
+
+    private static void Rename(BackupDestinationViewModel backup, string name)
+    {
+        backup.StartRenamingCommand.Execute(null);
+        backup.NewName = name;
+        backup.ApplyNewNameCommand.Execute(null);
+    }
+
+    private static async Task WaitForBackupsAsync(MainViewModel vm)
+    {
+        while (vm.Destinations.Any(backup => backup.IsBeingRead))
+        {
+            await Task.Delay(5);
+        }
     }
 
     private async Task VerifyAsync(MainViewModel vm, params string[] fileNames)
@@ -502,7 +667,7 @@ public sealed class PreferencesTests : IDisposable
             () =>
             {
                 SqliteIndexCache cache = new(Path.Combine(_rootDir, "cache.db"));
-                AppRunner.Run(cache, new ScriptedDriveDetector(), _preferencesPath, async (window, vm, _) =>
+                AppRunner.Run(cache, _drives, _volumes, _preferencesPath, async (window, vm, _) =>
                 {
                     await script(window, vm);
 

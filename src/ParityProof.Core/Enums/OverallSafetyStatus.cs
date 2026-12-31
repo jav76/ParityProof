@@ -8,7 +8,8 @@ public enum OverallSafetyStatus
     NoMediaFound,
 
     /// <summary>
-    /// Every checked file is on every backup, but the file filter left out photos, videos or recordings.
+    /// Every checked file is on every checked backup, but the file filter left out photos, videos or recordings, or a
+    /// backup was not connected.
     /// </summary>
     NotFullyChecked
 }

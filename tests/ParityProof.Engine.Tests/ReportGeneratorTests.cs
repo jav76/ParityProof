@@ -723,6 +723,59 @@ public sealed class ReportGeneratorTests : IDisposable
         Assert.Equal("'" + FORMULA_NAME, rows[2][0]);
     }
 
+    [Fact]
+    public async Task Reports_NameEveryBackupAndSayWhichWereNotChecked()
+    {
+        BackupDestination ssd = new("dest_1", "=SSD <b>\"1\"</b>", "/media/ssd");
+        VerificationResultItem[] results = [CreateItem("DCIM/IMG_0001.CR3", (ssd.RootPath, MediaStatus.Verified))];
+        VerificationSummary summary = CreateSummary(1, 1, 0, 0, 0, OverallSafetyStatus.SafeToFormat).WithBackups(new BackupCoverage(
+            [ssd],
+            [new BackupDestination("dest_2", "Studio NAS", "/mnt/nas")],
+            [new BackupDestination("dest_3", "@Travel", "/media/travel", IsEnabled: false)]));
+
+        string html = await GenerateAsync(new HtmlReportGenerator(), summary, results, "backups.html");
+        const string HTML_NAME = "=SSD &lt;b&gt;&quot;1&quot;&lt;/b&gt;";
+        AssertVerdict(
+            html,
+            "partial",
+            "Not every backup was checked",
+            $"The only file has a good copy on every checked backup. Checked 1 of 3 backups: {HTML_NAME}. " +
+            "Studio NAS was not connected. @Travel was turned off. " +
+            "Connect it and verify again before you format the card.");
+        Assert.Contains($"<h3>{HTML_NAME}</h3>", html);
+        Assert.Contains($"<code class=\"dest-label\">{HTML_NAME}</code>: Verified", html);
+        Assert.Contains($"<li>{HTML_NAME}: Checked, <code>/media/ssd</code></li>", html);
+        Assert.Contains("<li>Studio NAS: Not connected, <code>/mnt/nas</code></li>", html);
+        Assert.Contains("<li>@Travel: Turned off, <code>/media/travel</code></li>", html);
+        Assert.DoesNotContain("<b>", html);
+
+        string csvPath = Path.Combine(_testDir, "backups.csv");
+        await new CsvReportGenerator().GenerateReportAsync(summary, results, csvPath);
+        List<string[]> rows = ParseCsv(csvPath);
+        const string CSV_NAME = "'=SSD <b>\"1\"</b>";
+        Assert.Equal(CSV_NAME, rows[0][CSV_FIRST_DESTINATION_COLUMN]);
+        Assert.Equal($"{CSV_NAME}:Verified", rows[1][CSV_DESTINATION_STATUSES_COLUMN]);
+        Assert.Equal(["Verdict", "Explanation"], rows[2]);
+        Assert.Equal("Not every backup was checked", rows[3][0]);
+        Assert.Contains("Studio NAS was not connected.", rows[3][1]);
+        Assert.Equal(["Backup", "RootPath", "Coverage"], rows[4]);
+        Assert.Equal([CSV_NAME, "/media/ssd", "Checked"], rows[5]);
+        Assert.Equal(["Studio NAS", "/mnt/nas", "Not connected"], rows[6]);
+        Assert.Equal(["'@Travel", "/media/travel", "Turned off"], rows[7]);
+
+        using JsonDocument json = JsonDocument.Parse(
+            await GenerateAsync(new JsonReportGenerator(), summary, results, "backups.json"));
+        JsonElement verdict = json.RootElement.GetProperty("verdict");
+        Assert.Equal("NotFullyChecked", verdict.GetProperty("kind").GetString());
+        Assert.Equal("Not every backup was checked", verdict.GetProperty("headline").GetString());
+        JsonElement summaryElement = json.RootElement.GetProperty("summary");
+        Assert.Equal("NotFullyChecked", summaryElement.GetProperty("safetyStatus").GetString());
+        JsonElement backups = summaryElement.GetProperty("backups");
+        Assert.Equal(ssd.Name, backups.GetProperty("checked")[0].GetProperty("name").GetString());
+        Assert.Equal("Studio NAS", backups.GetProperty("notConnected")[0].GetProperty("name").GetString());
+        Assert.Equal("@Travel", backups.GetProperty("turnedOff")[0].GetProperty("name").GetString());
+    }
+
     private static VerificationResultItem CreateItem(
         string relativePath,
         params (string RootPath, MediaStatus Status)[] destinations)

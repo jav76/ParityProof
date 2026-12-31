@@ -1,0 +1,69 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ParityProof.App.ViewModels"
+             xmlns:controls="using:ParityProof.App.Controls"
+             xmlns:conv="using:ParityProof.App.Converters"
+             x:Class="ParityProof.App.Views.BackupCard"
+             x:DataType="vm:BackupDestinationViewModel"
+             AutomationProperties.AccessibilityView="Raw" ClipToBounds="False">
+    <Border Classes="panel" Padding="10,8">
+        <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" Margin="0,0,8,0" VerticalAlignment="Center"
+                          AutomationProperties.Name="{Binding Name, StringFormat='Use {0}'}"/>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeSmall}"
+                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" IsVisible="{Binding !IsRenaming}"/>
+                    <TextBox x:Name="NameBox" Text="{Binding NewName}" IsVisible="{Binding IsRenaming}" MaxLength="60"
+                             FontSize="{StaticResource FontSizeSmall}" PlaceholderText="Folder name"
+                             AutomationProperties.Name="{Binding Name, StringFormat='New name for {0}'}"
+                             AutomationProperties.HelpText="Leave it empty to use the name of the folder.">
+                        <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding ApplyNewNameCommand}"/>
+                            <KeyBinding Gesture="Escape" Command="{Binding CancelRenamingCommand}"/>
+                        </TextBox.KeyBindings>
+                    </TextBox>
+                    <TextBlock Text="{Binding RootPath}" Classes="caption" TextTrimming="CharacterEllipsis"
+                               ToolTip.Tip="{Binding PathDescription}" AutomationProperties.HelpText="{Binding PathDescription}"/>
+                </StackPanel>
+                <Button x:Name="RenameButton" Grid.Column="2" Command="{Binding StartRenamingCommand}" Click="OnRenameClicked"
+                        IsVisible="{Binding !IsRenaming}" ToolTip.Tip="Rename" Padding="6"
+                        AutomationProperties.Name="{Binding Name, StringFormat='Rename {0}'}"
+                        Classes="quiet compact">
+                    <PathIcon Data="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"
+                              Width="13" Height="13"/>
+                </Button>
+                <Button Grid.Column="3" Content="✕"
+                        Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveDestinationCommand}"
+                        CommandParameter="{Binding}"
+                        AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}"
+                        Classes="quiet compact"/>
+            </Grid>
+
+            <TextBlock Text="Checking..." Classes="caption" IsVisible="{Binding IsChecking}"/>
+            <WrapPanel ItemSpacing="10" LineSpacing="6" IsVisible="{Binding UnavailableText, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <controls:StatusMark Status="NotChecked" Label="{Binding UnavailableText}" AutomationProperties.LiveSetting="Polite"/>
+                <Button Content="Use this drive" Command="{Binding UseThisDriveCommand}" IsVisible="{Binding IsDifferentDrive}"
+                        AutomationProperties.Name="{Binding Name, StringFormat='Use this drive for {0}'}"
+                        AutomationProperties.HelpText="The folder is on a different drive than before."
+                        ToolTip.Tip="The folder is on a different drive than before."
+                        Classes="secondary compact"/>
+            </WrapPanel>
+
+            <!-- Capacity -->
+            <StackPanel Spacing="3" IsVisible="{Binding HasSpaceInfo}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="{Binding CapacityFormatted}" Classes="caption"/>
+                    <TextBlock Grid.Column="1" Text="{Binding CapacityUsedPercentage, StringFormat='{}{0:F0}% used'}" Classes="caption"/>
+                </Grid>
+                <ProgressBar Value="{Binding CapacityUsedPercentage}" Maximum="100" Height="4" Classes="capacity"
+                             Classes.low="{Binding SpaceLevel, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Low}"
+                             Classes.critical="{Binding SpaceLevel, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Critical}"
+                             AutomationProperties.Name="Used Space"/>
+                <Border Classes="notice error" Margin="0,2,0,0" IsVisible="{Binding HasCapacityWarning}">
+                    <TextBlock Text="{Binding CapacityWarningText}" Classes="supporting" TextWrapping="Wrap"/>
+                </Border>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

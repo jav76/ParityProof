@@ -64,7 +64,7 @@ internal sealed class PreferencesStore
         try
         {
             string text = JsonSerializer.Serialize(
-                stored.With(_unsaved) with { Version = Math.Max(stored.Version ?? CURRENT_VERSION, CURRENT_VERSION) },
+                stored.With(_unsaved).WithoutRemovedBackups() with { Version = Math.Max(stored.Version ?? CURRENT_VERSION, CURRENT_VERSION) },
                 PreferencesJsonContext.Default.AppPreferences);
             Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
             using (FileStream stream = File.Create(tempPath))

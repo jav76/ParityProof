@@ -156,10 +156,33 @@ public sealed class MainViewModelDuplicateScanSessionTests
 
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
+            Assert.False(harness.DuplicateAudit.Entered.IsCompleted);
+            Assert.Equal("ssd is not connected.", vm.BackupQuestion?.Message);
+            Assert.False(vm.BackupQuestion?.CanTurnOff);
+            AssertNoDuplicateResults(vm);
+            Assert.Equal(hasVerdict ? SafetyVerdictKind.InputsChanged : SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void EveryBackupGoneDuringTheScan_SaysNothingWasChecked(bool hasVerdict)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = await SetUpAsync(harness, hasVerdict);
+            (Task scan, _) = await StartHeldScanAsync(harness);
+            Directory.Delete(harness.BackupDir, recursive: true);
+            harness.DuplicateAudit.Gate.Open();
+            await scan.WaitAsync(_timeout);
+
             Assert.Equal("Duplicates not checked", vm.BatchProgressSummaryText);
             AssertNoDuplicateResults(vm);
-            AssertVerdictIsUntouched(vm, hasVerdict);
             Assert.Equal(NoticeSeverity.Warning, vm.Notice?.Severity);
+            await BackupReadings.WaitAsync(vm);
+            Assert.Equal(hasVerdict ? SafetyVerdictKind.InputsChanged : SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
         });
     }
 

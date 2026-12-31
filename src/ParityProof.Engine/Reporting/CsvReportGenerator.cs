@@ -27,9 +27,9 @@ public sealed class CsvReportGenerator : IReportGenerator
         CancellationToken cancellationToken = default)
     {
         StringBuilder sb = new();
-        IReadOnlyList<ReportDestination> destinations = ReportFormatting.CollectDestinations(results);
+        IReadOnlyList<ReportDestination> destinations = ReportFormatting.CollectDestinations(summary, results);
 
-        // Root paths may contain ':' and ';', so each destination also gets an unambiguous status column.
+        // Names and root paths may contain ':' and ';', so each destination also gets an unambiguous status column.
         List<string> headerFields = new() { FILE_SECTION_HEADER };
         foreach (ReportDestination destination in destinations)
         {
@@ -42,7 +42,7 @@ public sealed class CsvReportGenerator : IReportGenerator
             List<string> destPairs = new();
             foreach (FileMatchStatus status in item.DestinationStatuses.Values)
             {
-                destPairs.Add($"{ReportFormatting.GetDestinationLabel(status)}:{status.Status}");
+                destPairs.Add($"{ReportFormatting.GetDestinationLabel(summary, status)}:{status.Status}");
             }
             string destsFormatted = string.Join(";", destPairs);
 
@@ -115,6 +115,21 @@ public sealed class CsvReportGenerator : IReportGenerator
             {
                 string fileCount = type.FileCount.ToString(CultureInfo.InvariantCulture);
                 sb.AppendLine($"{FormatCsvField(type.GetLabel())},{fileCount}");
+            }
+        }
+
+        if (summary.Backups is not null)
+        {
+            SafetyVerdict verdict = SafetyVerdict.From(summary);
+            sb.AppendLine();
+            sb.AppendLine("Verdict,Explanation");
+            sb.AppendLine($"{FormatCsvField(verdict.Headline)},{FormatCsvField(verdict.Explanation)}");
+
+            sb.AppendLine();
+            sb.AppendLine("Backup,RootPath,Coverage");
+            foreach ((BackupDestination backup, string coverage) in ReportFormatting.DescribeCoverage(summary.Backups))
+            {
+                sb.AppendLine($"{FormatCsvField(backup.Name)},{FormatCsvField(backup.RootPath)},{FormatCsvField(coverage)}");
             }
         }
 

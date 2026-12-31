@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -381,12 +382,34 @@ internal static class TestViewModel
         IVerificationEngine? engine = null,
         IDuplicateAnalyzer? duplicateAnalyzer = null,
         IMediaCopier? copier = null,
-        IDriveDetector? driveDetector = null) => new(
+        IDriveDetector? driveDetector = null,
+        IVolumeIdentifier? volumeIdentifier = null) => new(
         engine ?? new MultiDestinationVerifier(),
         new DuplicateScan(duplicateAnalyzer ?? new DuplicateAnalyzer()),
         copier ?? new MediaCopier(),
         driveDetector ?? new ScriptedDriveDetector(),
+        volumeIdentifier ?? new ScriptedVolumeIdentifier(),
         new MediaDetailsReader());
+}
+
+internal static class BackupReadings
+{
+    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// Waits until the last look at every backup folder is shown. A look that follows from a drive event runs on the
+    /// dispatcher, so its queue has to be emptied too.
+    /// </summary>
+    public static async Task WaitAsync(MainViewModel vm)
+    {
+        Stopwatch watch = Stopwatch.StartNew();
+        while (vm.Destinations.Any(backup => backup.IsBeingRead))
+        {
+            Assert.True(watch.Elapsed < _timeout, "A backup folder was not read in time.");
+            await Task.Delay(5);
+            Dispatcher.CurrentDispatcher.RunJobs();
+        }
+    }
 }
 
 /// <summary>
@@ -409,7 +432,7 @@ internal sealed class VerdictTestHarness : IDisposable
 
         DuplicateAudit = new GatedDuplicateAnalyzer(new DuplicateAnalyzer());
         Engine = new GatedVerificationEngine(DuplicateAudit);
-        ViewModel = TestViewModel.Create(Engine, DuplicateAudit, Copier, Drives);
+        ViewModel = TestViewModel.Create(Engine, DuplicateAudit, Copier, Drives, Volumes);
     }
 
     public string RootDir { get; }
@@ -425,6 +448,8 @@ internal sealed class VerdictTestHarness : IDisposable
     public GatedMediaCopier Copier { get; } = new();
 
     public ScriptedDriveDetector Drives { get; } = new();
+
+    public ScriptedVolumeIdentifier Volumes { get; } = new();
 
     public MainViewModel ViewModel { get; }
 

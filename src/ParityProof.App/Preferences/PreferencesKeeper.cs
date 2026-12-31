@@ -97,13 +97,16 @@ internal sealed class PreferencesKeeper : IDisposable
         _viewModel = viewModel;
         _placement = new WindowPlacementKeeper(window);
         _defaults = Capture();
-        Apply(store.Load());
+        AppPreferences saved = store.Load();
+        Apply(saved);
+        _viewModel.RestoreBackups(saved.Backups ?? []);
         _lastCaptured = Capture();
 
         _saveTimer = new DispatcherTimer { Interval = _saveDelay };
         _saveTimer.Tick += OnSaveTimerTick;
         _placement.Changed += OnPlacementChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.BackupsChanged += OnBackupsChanged;
         _viewModel.PreferencesResetRequested += OnResetRequested;
     }
 
@@ -115,6 +118,7 @@ internal sealed class PreferencesKeeper : IDisposable
         _saveTimer.Stop();
         _placement.Changed -= OnPlacementChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.BackupsChanged -= OnBackupsChanged;
         _viewModel.PreferencesResetRequested -= OnResetRequested;
         SaveInBackground();
         _lastSave.GetAwaiter().GetResult();
@@ -130,9 +134,11 @@ internal sealed class PreferencesKeeper : IDisposable
         Columns = _columns.ToDictionary(column => column.Name, column => column.Get(_viewModel)),
         PanelWidths = _panels.ToDictionary(panel => panel.Name, panel => panel.Get(_viewModel)),
         Window = _placement.Current,
+        Backups = _viewModel.SaveBackups(),
     };
 
-    // Leaves everything alone that is missing, unknown or out of range.
+    // Leaves everything alone that is missing, unknown or out of range. The backups are not here, because a reset keeps
+    // them.
     private void Apply(AppPreferences preferences)
     {
         if (preferences.TextScale is >= MainViewModel.MIN_TEXT_SCALE and <= MainViewModel.MAX_TEXT_SCALE)
@@ -193,6 +199,8 @@ internal sealed class PreferencesKeeper : IDisposable
         _lastCaptured = new AppPreferences();
         SaveSoon();
     }
+
+    private void OnBackupsChanged(object? sender, EventArgs e) => SaveSoon();
 
     private void OnPlacementChanged(object? sender, EventArgs e) => SaveSoon();
 
