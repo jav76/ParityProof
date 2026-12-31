@@ -42,7 +42,8 @@ public partial class App : Application
             new MultiDestinationVerifier(indexCache, duplicateAnalyzer),
             new DuplicateScan(duplicateAnalyzer),
             new MediaCopier(),
-            driveDetector);
+            driveDetector,
+            new MediaDetailsReader());
 
         desktop.MainWindow = new MainWindow
         {

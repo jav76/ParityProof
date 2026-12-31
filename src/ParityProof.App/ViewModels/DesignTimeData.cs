@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Media.Imaging;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Interfaces;
 using ParityProof.Core.Models;
@@ -38,10 +39,20 @@ internal static class DesignTimeData
 
     public static MainViewModel MainViewModel => CreateMainViewModel();
 
+    public static InspectorViewModel Inspector
+    {
+        get
+        {
+            MainViewModel viewModel = CreateMainViewModel();
+            viewModel.SelectedMediaItem = viewModel.AllItems.First(item => item.OverallStatus == FileOverallStatus.Corrupt);
+            return viewModel.Inspector;
+        }
+    }
+
     private static MainViewModel CreateMainViewModel()
     {
         NoServices none = new();
-        MainViewModel viewModel = new(none, new DuplicateScan(none), none, none)
+        MainViewModel viewModel = new(none, new DuplicateScan(none), none, none, none)
         {
             SourcePath = CARD_PATH
         };
@@ -98,7 +109,7 @@ internal static class DesignTimeData
     /// <summary>
     /// Nothing can be started in the previewer, and it must not watch drives or open the cache of the user.
     /// </summary>
-    private sealed class NoServices : IVerificationEngine, IDuplicateAnalyzer, IMediaCopier, IDriveDetector
+    private sealed class NoServices : IVerificationEngine, IDuplicateAnalyzer, IMediaCopier, IDriveDetector, IMediaDetailsReader
     {
         public event EventHandler<DriveNotificationEventArgs>? DriveChanged
         {
@@ -117,6 +128,22 @@ internal static class DesignTimeData
         public void Dispose()
         {
         }
+
+        public Task<ExifMetadataInfo> ReadMetadataAsync(string filePath, CancellationToken cancellationToken) =>
+            Task.FromResult(new ExifMetadataInfo(
+                CameraMake: "Canon",
+                CameraModel: "Canon EOS R5",
+                LensModel: "RF24-70mm F2.8 L IS USM",
+                DateTimeOriginal: "2026:01:01 12:00:00",
+                Dimensions: "8192 × 5464",
+                Iso: "ISO 400",
+                ExposureTime: "1/250s",
+                FNumber: "f/2.8",
+                FocalLength: "50mm",
+                HasExif: true));
+
+        public Task<Bitmap?> ReadPreviewAsync(string filePath, CancellationToken cancellationToken) =>
+            Task.FromResult<Bitmap?>(null);
 
         public Task<(VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results)> VerifyAsync(
             string sourcePath,
