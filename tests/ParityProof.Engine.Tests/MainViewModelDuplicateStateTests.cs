@@ -70,9 +70,9 @@ public sealed class MainViewModelDuplicateStateTests
     }
 
     [Theory]
-    [InlineData("scan")]
-    [InlineData("verify")]
-    public void SourceWithoutMedia_NeverReportsThatNoDuplicatesWereFound(string operation)
+    [InlineData("scan", "Duplicate scan not done.")]
+    [InlineData("verify", "Check ended.")]
+    public void SourceWithoutMedia_NeverReportsThatNoDuplicatesWereFound(string operation, string announcement)
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -85,6 +85,7 @@ public sealed class MainViewModelDuplicateStateTests
             await RunDuplicateCheckAsync(vm, operation);
 
             Assert.Equal(DuplicateState.NoSourceMedia, vm.DuplicateState);
+            Assert.Equal(announcement, vm.Run.Announcement);
             Assert.Equal(
                 "No media found on the card, so backups were not checked for duplicates.",
                 vm.DuplicateMessage);
