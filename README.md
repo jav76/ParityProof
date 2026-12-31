@@ -65,6 +65,8 @@ The banner and the reports say how many files the filter left out, and of which 
 ### 8. Shareable Verification Reports
 Generate professional, timestamped audit reports in **HTML**, **CSV**, or **JSON**. Perfect for Digital Imaging Technicians (DITs), studio archives, or delivering proof of backup to production clients.
 
+The HTML report opens with the same verdict as the app. One strip per backup shows where on the card files are missing or damaged. It is a single file that works offline and can be printed in black and white.
+
 ---
 
 ## Verification Modes: Speed vs. Thoroughness
