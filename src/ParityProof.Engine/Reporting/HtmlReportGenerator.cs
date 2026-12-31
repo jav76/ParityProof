@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Text;
 using System.Threading;
@@ -12,7 +14,10 @@ namespace ParityProof.Engine.Reporting;
 
 public sealed class HtmlReportGenerator : IReportGenerator
 {
-    private const string CHECKSUM_CODE_OPEN_TAG = "<code style=\"font-family: monospace; font-size: 0.85rem;\">";
+    // One mark per file on small cards. More marks than this cannot be told apart on a printed page.
+    private const int MAX_STRIP_MARKS = 100;
+    private const int STRIP_MARK_PITCH = 10;
+    private const int STRIP_HEIGHT = 32;
 
     public string FileExtension => ".html";
     public string DisplayName => "HTML Audit Certificate";
@@ -25,36 +30,6 @@ public sealed class HtmlReportGenerator : IReportGenerator
     {
         StringBuilder sb = new();
 
-        string badgeBg = summary.SafetyStatus switch
-        {
-            OverallSafetyStatus.SafeToFormat => "#059669",
-            OverallSafetyStatus.PartiallyBackedUp or OverallSafetyStatus.NotFullyChecked => "#d97706",
-            OverallSafetyStatus.NoMediaFound => "#64748b",
-            _ => "#dc2626"
-        };
-
-        string badgeText = summary.SafetyStatus switch
-        {
-            OverallSafetyStatus.SafeToFormat => "SAFE TO FORMAT - ALL MEDIA VERIFIED",
-            OverallSafetyStatus.NotFullyChecked => "NOT FULLY CHECKED - ATTENTION REQUIRED",
-            OverallSafetyStatus.PartiallyBackedUp => "PARTIALLY BACKED UP - ATTENTION REQUIRED",
-            OverallSafetyStatus.NoMediaFound => summary.SkippedFileTypes.Count == 0
-                ? "NO MEDIA DETECTED - DO NOT FORMAT"
-                : "NO FILES MATCH THE FILTER - DO NOT FORMAT",
-            _ => $"UNSAFE TO FORMAT - {summary.MissingFiles:N0} MISSING, {summary.CorruptFiles:N0} CORRUPT"
-        };
-        if (summary.UnreadableFolders.Count > 0)
-        {
-            string noun = summary.UnreadableFolders.Count == 1 ? "FOLDER" : "FOLDERS";
-            badgeText += $", {summary.UnreadableFolders.Count:N0} UNREADABLE {noun}";
-        }
-
-        int skippedFiles = summary.SkippedFileTypes.Sum(type => type.FileCount);
-        if (skippedFiles > 0)
-        {
-            badgeText += $", {skippedFiles:N0} {(skippedFiles == 1 ? "FILE" : "FILES")} NOT CHECKED";
-        }
-
         sb.AppendLine("<!DOCTYPE html>");
         sb.AppendLine("<html lang=\"en\">");
         sb.AppendLine("<head>");
@@ -62,48 +37,33 @@ public sealed class HtmlReportGenerator : IReportGenerator
         sb.AppendLine("  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">");
         sb.AppendLine("  <title>ParityProof Audit Certificate</title>");
         sb.AppendLine("  <style>");
-        sb.AppendLine("    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 2rem; }");
-        sb.AppendLine("    .container { max-width: 1100px; margin: 0 auto; }");
-        sb.AppendLine("    .hero-badge { padding: 1.5rem; border-radius: 8px; text-align: center; font-size: 1.5rem; font-weight: 700; letter-spacing: 0.05em; margin-bottom: 2rem; }");
-        sb.AppendLine("    .meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }");
-        sb.AppendLine("    .card { background: #1e293b; padding: 1.25rem; border-radius: 8px; border: 1px solid #334155; }");
-        sb.AppendLine("    .card .val { font-size: 1.5rem; font-weight: 700; color: #38bdf8; margin-top: 0.5rem; }");
-        sb.AppendLine("    table { width: 100%; border-collapse: collapse; background: #1e293b; border-radius: 8px; overflow: hidden; margin-top: 1rem; }");
-        sb.AppendLine("    th, td { padding: 0.75rem 1rem; text-align: left; border-bottom: 1px solid #334155; }");
-        sb.AppendLine("    th { background: #0f172a; font-weight: 600; color: #94a3b8; }");
-        sb.AppendLine("    .badge { display: inline-block; padding: 0.25rem 0.5rem; border-radius: 4px; font-size: 0.8rem; font-weight: 600; }");
-        sb.AppendLine("    .badge-ok { background: #065f46; color: #34d399; }");
-        sb.AppendLine("    .badge-warn { background: #78350f; color: #fbbf24; }");
-        sb.AppendLine("    .badge-err { background: #881337; color: #fb7185; }");
-        sb.AppendLine("    .dest-line { margin: 0.15rem 0; }");
-        sb.AppendLine("    .dest-label { font-family: monospace; font-size: 0.85rem; background: #0f172a; padding: 0.1rem 0.3rem; border-radius: 4px; word-break: break-all; }");
+        sb.AppendLine(ReportStyles.CSS);
         sb.AppendLine("  </style>");
         sb.AppendLine("</head>");
         sb.AppendLine("<body>");
         sb.AppendLine("  <div class=\"container\">");
-        sb.AppendLine($"    <div class=\"hero-badge\" style=\"background: {badgeBg}; color: #ffffff;\">{WebUtility.HtmlEncode(badgeText)}</div>");
+        AppendVerdict(sb, summary);
+        AppendBackups(sb, summary, results);
 
         sb.AppendLine("    <div class=\"meta-grid\">");
         sb.AppendLine($"      <div class=\"card\"><div>Source Path</div><div class=\"val\" style=\"font-size: 1rem; word-break: break-all;\">{WebUtility.HtmlEncode(summary.SourcePath)}</div></div>");
         sb.AppendLine($"      <div class=\"card\"><div>Total Files</div><div class=\"val\">{summary.TotalFiles:N0}</div></div>");
         sb.AppendLine($"      <div class=\"card\"><div>Total Size</div><div class=\"val\">{(summary.TotalBytes / (1024.0 * 1024.0 * 1024.0)):F2} GB</div></div>");
         sb.AppendLine($"      <div class=\"card\"><div>Verification Mode</div><div class=\"val\" style=\"font-size: 1.1rem;\">{summary.Mode}</div></div>");
-        sb.AppendLine($"      <div class=\"card\"><div>Verified</div><div class=\"val\" style=\"color: #34d399;\">{summary.FullyVerifiedFiles:N0}</div></div>");
-        sb.AppendLine($"      <div class=\"card\"><div>Partial</div><div class=\"val\" style=\"color: #fbbf24;\">{summary.PartiallyVerifiedFiles:N0}</div></div>");
-        sb.AppendLine($"      <div class=\"card\"><div>Missing</div><div class=\"val\" style=\"color: #fb7185;\">{summary.MissingFiles:N0}</div></div>");
-        sb.AppendLine($"      <div class=\"card\"><div>Corrupt</div><div class=\"val\" style=\"color: #fb7185;\">{summary.CorruptFiles:N0}</div></div>");
-        sb.AppendLine($"      <div class=\"card\"><div>Timestamp</div><div class=\"val\" style=\"font-size: 0.9rem;\">{summary.TimestampUtc:yyyy-MM-dd HH:mm:ss} UTC</div></div>");
+        sb.AppendLine($"      <div class=\"card\"><div>Verified</div><div class=\"val\">{summary.FullyVerifiedFiles:N0}</div></div>");
+        sb.AppendLine($"      <div class=\"card\"><div>Partial</div><div class=\"val\">{summary.PartiallyVerifiedFiles:N0}</div></div>");
+        sb.AppendLine($"      <div class=\"card\"><div>Missing</div><div class=\"val\">{summary.MissingFiles:N0}</div></div>");
+        sb.AppendLine($"      <div class=\"card\"><div>Corrupt</div><div class=\"val\">{summary.CorruptFiles:N0}</div></div>");
         if (summary.DuplicateAnalysis is not null)
         {
-            sb.AppendLine($"      <div class=\"card\"><div>Duplicate Copies</div><div class=\"val\" style=\"color: #f59e0b;\">{summary.DuplicateAnalysis.TotalDuplicateCopies:N0}</div></div>");
-            sb.AppendLine($"      <div class=\"card\"><div>Reclaimable Space</div><div class=\"val\" style=\"color: #f59e0b;\">{FormatBytes(summary.DuplicateAnalysis.TotalReclaimableBytes)}</div></div>");
-            sb.AppendLine($"      <div class=\"card\"><div>Multi-Drive Redundant</div><div class=\"val\" style=\"color: #38bdf8;\">{summary.DuplicateAnalysis.CrossDestinationRedundantFileCount:N0} files</div></div>");
+            sb.AppendLine($"      <div class=\"card\"><div>Duplicate Copies</div><div class=\"val\">{summary.DuplicateAnalysis.TotalDuplicateCopies:N0}</div></div>");
+            sb.AppendLine($"      <div class=\"card\"><div>Reclaimable Space</div><div class=\"val\">{FormatBytes(summary.DuplicateAnalysis.TotalReclaimableBytes)}</div></div>");
+            sb.AppendLine($"      <div class=\"card\"><div>Multi-Drive Redundant</div><div class=\"val\">{summary.DuplicateAnalysis.CrossDestinationRedundantFileCount:N0} files</div></div>");
         }
         sb.AppendLine("    </div>");
 
         AppendUnreadableFolders(sb, summary);
         AppendSkippedFileTypes(sb, summary);
-        AppendDestinationsTable(sb, results);
 
         sb.AppendLine("    <h2>Media Verification Details</h2>");
         sb.AppendLine("    <table>");
@@ -121,21 +81,13 @@ public sealed class HtmlReportGenerator : IReportGenerator
 
         foreach (VerificationResultItem item in results)
         {
-            string statusBadge = item.OverallStatus switch
-            {
-                FileOverallStatus.Verified => "<span class=\"badge badge-ok\">Verified</span>",
-                FileOverallStatus.Partial => "<span class=\"badge badge-warn\">Partial</span>",
-                FileOverallStatus.Corrupt => "<span class=\"badge badge-err\">Corrupt</span>",
-                _ => "<span class=\"badge badge-err\">Missing</span>"
-            };
-
             string checksumDisplay = item.SourceFile.FullHash.HasValue
                 ? FormatChecksumCell(item.SourceFile.FullHash.Value, string.Empty)
                 : item.SourceFile.DeepHash.HasValue
                     ? FormatChecksumCell(item.SourceFile.DeepHash.Value, " (Deep)")
                     : item.SourceFile.HeadHash.HasValue
                         ? FormatChecksumCell(item.SourceFile.HeadHash.Value, " (Head)")
-                        : "<span style=\"color: #64748b;\">-</span>";
+                        : "<span class=\"muted\">-</span>";
 
             StringBuilder destDetails = new();
             foreach (FileMatchStatus status in item.DestinationStatuses.Values)
@@ -148,7 +100,7 @@ public sealed class HtmlReportGenerator : IReportGenerator
             sb.AppendLine($"          <td>{WebUtility.HtmlEncode(item.SourceFile.RelativePath)}</td>");
             sb.AppendLine($"          <td>{(item.SourceFile.FileLength / (1024.0 * 1024.0)):F2} MB</td>");
             sb.AppendLine($"          <td>{item.SourceFile.Category}</td>");
-            sb.AppendLine($"          <td>{statusBadge}</td>");
+            sb.AppendLine($"          <td class=\"status\">{FormatMark(ReportMark.For(item.OverallStatus))}</td>");
             sb.AppendLine($"          <td>{checksumDisplay}</td>");
             sb.AppendLine($"          <td>{destText}</td>");
             sb.AppendLine("        </tr>");
@@ -159,8 +111,8 @@ public sealed class HtmlReportGenerator : IReportGenerator
 
         if (summary.DuplicateAnalysis is not null && summary.DuplicateAnalysis.Groups.Count > 0)
         {
-            sb.AppendLine("    <h2 style=\"margin-top: 2rem;\">Destination Duplicate Files &amp; Storage Analysis</h2>");
-            sb.AppendLine($"    <p style=\"color: #94a3b8;\">Potential space saved by removing redundant same-drive copies: <strong style=\"color: #f59e0b;\">{FormatBytes(summary.DuplicateAnalysis.TotalReclaimableBytes)}</strong>.</p>");
+            sb.AppendLine("    <h2>Destination Duplicate Files &amp; Storage Analysis</h2>");
+            sb.AppendLine($"    <p>Potential space saved by removing redundant same-drive copies: <strong>{FormatBytes(summary.DuplicateAnalysis.TotalReclaimableBytes)}</strong>.</p>");
             sb.AppendLine("    <table>");
             sb.AppendLine("      <thead>");
             sb.AppendLine("        <tr>");
@@ -177,10 +129,10 @@ public sealed class HtmlReportGenerator : IReportGenerator
             {
                 string firstFileName = Path.GetFileName(group.Files[0].File.FullPath);
                 string redundancyBadge = group.IsIntraDestination && group.IsCrossDestination
-                    ? "<span class=\"badge badge-warn\">Same-Drive + Multi-Drive</span>"
+                    ? "<span class=\"badge\">Same-Drive + Multi-Drive</span>"
                     : group.IsIntraDestination
-                        ? "<span class=\"badge badge-warn\">Same-Drive Waste</span>"
-                        : "<span class=\"badge badge-ok\">Multi-Drive Redundant</span>";
+                        ? "<span class=\"badge\">Same-Drive Waste</span>"
+                        : "<span class=\"badge\">Multi-Drive Redundant</span>";
 
                 List<string> locs = new();
                 foreach (DuplicateFileItem file in group.Files)
@@ -193,7 +145,7 @@ public sealed class HtmlReportGenerator : IReportGenerator
                 sb.AppendLine("        <tr>");
                 sb.AppendLine($"          <td>{WebUtility.HtmlEncode(firstFileName)}</td>");
                 sb.AppendLine($"          <td>{FormatBytes(group.FileSize)}</td>");
-                sb.AppendLine($"          <td style=\"color: #f59e0b; font-weight: 600;\">{FormatBytes(group.ReclaimableBytes)}</td>");
+                sb.AppendLine($"          <td>{FormatBytes(group.ReclaimableBytes)}</td>");
                 sb.AppendLine($"          <td>{redundancyBadge}</td>");
                 sb.AppendLine($"          <td style=\"font-size: 0.85rem;\">{locsText}</td>");
                 sb.AppendLine("        </tr>");
@@ -208,6 +160,124 @@ public sealed class HtmlReportGenerator : IReportGenerator
 
         await File.WriteAllTextAsync(outputPath, sb.ToString(), Encoding.UTF8, cancellationToken).ConfigureAwait(false);
     }
+
+    private static void AppendVerdict(StringBuilder sb, VerificationSummary summary)
+    {
+        SafetyVerdict verdict = SafetyVerdict.From(summary);
+        string kind = verdict.Kind switch
+        {
+            SafetyVerdictKind.Safe => " safe",
+            SafetyVerdictKind.Partial or SafetyVerdictKind.NotFullyChecked => " partial",
+            SafetyVerdictKind.Unsafe => " unsafe",
+            _ => string.Empty
+        };
+        string startTime = summary.TimestampUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+        sb.AppendLine($"    <div class=\"verdict{kind}\">");
+        sb.AppendLine($"      <h1>{WebUtility.HtmlEncode(verdict.Headline)}</h1>");
+        sb.AppendLine($"      <p>{WebUtility.HtmlEncode(verdict.Explanation)}</p>");
+        sb.AppendLine(
+            $"      <p class=\"supporting\">ParityProof started this check at {startTime} UTC. " +
+            "Later changes to the card or the backups are not covered.</p>");
+        sb.AppendLine("    </div>");
+    }
+
+    private static void AppendBackups(
+        StringBuilder sb,
+        VerificationSummary summary,
+        IReadOnlyList<VerificationResultItem> results)
+    {
+        BackupDestination[] destinations = ReportFormatting.CollectDestinations(results)
+            .Select(destination => new BackupDestination(destination.Id, destination.Label, destination.Label))
+            .ToArray();
+        if (destinations.Length == 0)
+        {
+            return;
+        }
+
+        ParityMap map = ParityMap.Build(results, destinations, MAX_STRIP_MARKS);
+        sb.AppendLine("    <h2>Backup Destinations</h2>");
+        foreach (ParityMapRow row in map.Rows)
+        {
+            AppendBackup(sb, map, row);
+        }
+
+        sb.AppendLine("    <div class=\"legend\">");
+        foreach (ReportMark mark in new[] { ReportMark.Verified, ReportMark.Missing, ReportMark.Corrupt, ReportMark.NotChecked })
+        {
+            sb.AppendLine($"      <span class=\"status\">{FormatMark(mark)}</span>");
+        }
+        sb.AppendLine("    </div>");
+
+        int filesPerMark = map.Rows[0].Cells.Max(cell => cell.FileCount);
+        string marks = filesPerMark == 1
+            ? "Each mark is one file, in folder and frame order."
+            : $"Each mark stands for up to {filesPerMark:N0} files, in folder and frame order. It shows the most serious result among them.";
+        string superFast = summary.Mode == VerificationMode.SuperFast
+            ? " Super-Fast compares only names and sizes, so a verified file is one with the same name and size."
+            : string.Empty;
+        sb.AppendLine($"    <p class=\"supporting\">{marks} Only these backups were checked.{superFast}</p>");
+    }
+
+    private static void AppendBackup(StringBuilder sb, ParityMap map, ParityMapRow row)
+    {
+        string encodedLabel = WebUtility.HtmlEncode(row.Destination.Name);
+        string counts = FormatCounts(
+            row.Cells.Sum(cell => cell.VerifiedCount),
+            row.Cells.Sum(cell => cell.MissingCount),
+            row.Cells.Sum(cell => cell.CorruptCount),
+            row.Cells.Sum(cell => cell.NotCheckedCount));
+        int width = row.Cells.Count * STRIP_MARK_PITCH;
+        string scale = string.Create(
+            CultureInfo.InvariantCulture,
+            $"{(STRIP_MARK_PITCH - 2) / (double)ReportMark.WIDTH} {STRIP_HEIGHT / (double)ReportMark.HEIGHT}");
+
+        sb.AppendLine("    <div class=\"backup\">");
+        sb.AppendLine($"      <h3>{encodedLabel}</h3>");
+        sb.AppendLine($"      <p>{counts}</p>");
+        sb.AppendLine(
+            $"      <svg class=\"strip\" role=\"img\" aria-label=\"{encodedLabel}: {counts}\" " +
+            $"viewBox=\"0 0 {width} {STRIP_HEIGHT}\" width=\"{width}\">");
+        for (int index = 0; index < row.Cells.Count; index++)
+        {
+            ReportMark mark = ReportMark.For(row.Cells[index].Status);
+            string title = WebUtility.HtmlEncode(FormatCellTitle(map, row.Cells[index]));
+            sb.AppendLine(
+                $"        <path class=\"{mark.CssClass}\" d=\"{mark.Shape}\" " +
+                $"transform=\"translate({(index * STRIP_MARK_PITCH) + 1} 0) scale({scale})\"><title>{title}</title></path>");
+        }
+        sb.AppendLine("      </svg>");
+        sb.AppendLine("    </div>");
+    }
+
+    private static string FormatCellTitle(ParityMap map, ParityMapCell cell)
+    {
+        string first = map.Files[cell.FirstFileIndex].SourceFile.RelativePath;
+        string last = map.Files[cell.FirstFileIndex + cell.FileCount - 1].SourceFile.RelativePath;
+        string files = cell.FileCount == 1 ? first : $"{first} to {last}";
+        return $"{files}: {FormatCounts(cell.VerifiedCount, cell.MissingCount, cell.CorruptCount, cell.NotCheckedCount)}";
+    }
+
+    private static string FormatCounts(int verified, int missing, int corrupt, int notChecked)
+    {
+        List<string> counts = new();
+        foreach ((int count, string status) in new[]
+                 {
+                     (verified, "verified"), (missing, "missing"), (corrupt, "corrupt"), (notChecked, "not checked")
+                 })
+        {
+            if (count > 0)
+            {
+                counts.Add($"{count:N0} {status}");
+            }
+        }
+
+        return string.Join(", ", counts);
+    }
+
+    private static string FormatMark(ReportMark mark) =>
+        $"<svg class=\"mark {mark.CssClass}\" viewBox=\"0 0 {ReportMark.WIDTH} {ReportMark.HEIGHT}\" aria-hidden=\"true\">" +
+        $"<path d=\"{mark.Shape}\"/></svg>{mark.Label}";
 
     private static void AppendUnreadableFolders(StringBuilder sb, VerificationSummary summary)
     {
@@ -243,57 +313,6 @@ public sealed class HtmlReportGenerator : IReportGenerator
         sb.AppendLine("    </ul>");
     }
 
-    private static void AppendDestinationsTable(StringBuilder sb, IReadOnlyList<VerificationResultItem> results)
-    {
-        IReadOnlyList<ReportDestination> destinations = ReportFormatting.CollectDestinations(results);
-        if (destinations.Count == 0)
-        {
-            return;
-        }
-
-        sb.AppendLine("    <h2>Backup Destinations</h2>");
-        sb.AppendLine("    <table>");
-        sb.AppendLine("      <thead>");
-        sb.AppendLine("        <tr>");
-        sb.AppendLine("          <th>Destination</th>");
-        sb.AppendLine("          <th>Verified</th>");
-        sb.AppendLine("          <th>Missing</th>");
-        sb.AppendLine("          <th>Corrupt</th>");
-        sb.AppendLine("        </tr>");
-        sb.AppendLine("      </thead>");
-        sb.AppendLine("      <tbody>");
-        foreach (ReportDestination destination in destinations)
-        {
-            string encodedLabel = WebUtility.HtmlEncode(destination.Label);
-            sb.AppendLine("        <tr>");
-            sb.AppendLine($"          <td style=\"word-break: break-all;\">{encodedLabel}</td>");
-            sb.AppendLine($"          <td>{CountStatus(results, destination.Id, MediaStatus.Verified):N0}</td>");
-            sb.AppendLine($"          <td>{CountStatus(results, destination.Id, MediaStatus.Missing):N0}</td>");
-            sb.AppendLine($"          <td>{CountStatus(results, destination.Id, MediaStatus.Corrupt):N0}</td>");
-            sb.AppendLine("        </tr>");
-        }
-        sb.AppendLine("      </tbody>");
-        sb.AppendLine("    </table>");
-    }
-
-    private static int CountStatus(
-        IReadOnlyList<VerificationResultItem> results,
-        string destinationId,
-        MediaStatus mediaStatus)
-    {
-        int count = 0;
-        foreach (VerificationResultItem item in results)
-        {
-            if (item.DestinationStatuses.TryGetValue(destinationId, out FileMatchStatus? status)
-                && status.Status == mediaStatus)
-            {
-                count++;
-            }
-        }
-
-        return count;
-    }
-
     // Root paths can contain ": " and ", ", so each destination gets its own line with the path set apart.
     private static string FormatDestinationLine(FileMatchStatus status)
     {
@@ -302,7 +321,7 @@ public sealed class HtmlReportGenerator : IReportGenerator
     }
 
     private static string FormatChecksumCell(ulong hash, string suffix) =>
-        $"{CHECKSUM_CODE_OPEN_TAG}{ReportFormatting.FormatHash(hash)}</code>{suffix}";
+        $"<code>{ReportFormatting.FormatHash(hash)}</code>{suffix}";
 
     private static string FormatBytes(long bytes)
     {
