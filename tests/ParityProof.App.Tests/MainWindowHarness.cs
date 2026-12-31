@@ -41,7 +41,8 @@ internal sealed class MainWindowHarness : IDisposable
             new DuplicateScan(DuplicateAnalyzer),
             new MediaCopier(),
             new SetupViewModel(Drives, Volumes, FolderPicker),
-            MediaDetails);
+            MediaDetails,
+            new ScriptedReportFilePicker());
         ViewModel.Setup.SourcePath = CardDir;
         for (int i = 1; i <= backupCount; i++)
         {
