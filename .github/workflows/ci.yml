@@ -55,6 +55,9 @@ jobs:
           fi
 
       - name: Execute unit test suite
+        env:
+          # The window tests save a picture of every state there. Empty on Windows, so nothing is saved.
+          PARITYPROOF_SCREENSHOTS: ${{ matrix.name == 'Linux' && format('{0}/window-screenshots', github.workspace) || '' }}
         run: |
           dotnet test ParityProof.slnx \
             --configuration Release \
@@ -64,6 +67,15 @@ jobs:
             --results-directory ./TestResults \
             --logger "trx;LogFilePrefix=test-results" \
             --logger "GitHubActions"
+
+      - name: Upload Window Screenshots
+        if: always() && matrix.name == 'Linux'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: window-screenshots
+          path: ./window-screenshots
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Generate Code Coverage Report
         if: always() && matrix.name == 'Linux'
