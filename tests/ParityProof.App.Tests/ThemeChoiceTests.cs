@@ -132,6 +132,9 @@ public sealed class ThemeChoiceTests : MainWindowTest
 
         Click(app, choices[2], RawInputModifiers.Control);
         AssertChosen(app, choices, ThemeChoice.Dark);
+
+        Unselect(app, choices[2]);
+        AssertChosen(app, choices, ThemeChoice.Dark);
     }
 
     [AvaloniaTheory]
@@ -180,6 +183,13 @@ public sealed class ThemeChoiceTests : MainWindowTest
         button.Flyout!.ShowAt(button);
         app.Settle();
         return app.Find<ListBox>("Theme").GetVisualDescendants().OfType<ListBoxItem>().ToArray();
+    }
+
+    // What a screen reader can do instead of a click.
+    private static void Unselect(MainWindowHarness app, ListBoxItem choice)
+    {
+        ControlAutomationPeer.CreatePeerForElement(choice).GetProvider<ISelectionItemProvider>()!.RemoveFromSelection();
+        app.Settle();
     }
 
     private static void AssertChosen(MainWindowHarness app, ListBoxItem[] choices, ThemeChoice expected)
