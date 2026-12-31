@@ -54,18 +54,15 @@ public partial class App : Application
         PreferencesStore preferencesStore)
     {
         DuplicateAnalyzer duplicateAnalyzer = new(indexCache);
+        MainWindow window = new();
+        SetupViewModel setup = new(driveDetector, volumeIdentifier, new FolderPicker(window));
         MainViewModel viewModel = new(
             new MultiDestinationVerifier(indexCache, duplicateAnalyzer),
             new DuplicateScan(duplicateAnalyzer),
             new MediaCopier(),
-            driveDetector,
-            volumeIdentifier,
+            setup,
             new MediaDetailsReader());
-
-        MainWindow window = new()
-        {
-            DataContext = viewModel,
-        };
+        window.DataContext = viewModel;
         PreferencesKeeper preferences = new(preferencesStore, viewModel, window);
         if (OperatingSystem.IsLinux() && viewModel.Theme == ThemeChoice.System)
         {

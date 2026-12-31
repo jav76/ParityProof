@@ -67,7 +67,7 @@ public sealed class WindowThemeTests : MainWindowTest
         app.Engine.Files = [MediaStatus.Verified];
         await app.VerifyAsync();
 
-        app.ViewModel.SelectedPreset = FilterPreset.PhotosAndVideos;
+        app.ViewModel.Setup.SelectedPreset = FilterPreset.PhotosAndVideos;
 
         Assert.Equal(SafetyVerdictKind.InputsChanged, app.ViewModel.Verdict.Kind);
         AssertVerdictNoticeAndTotalsAreReadable(app);
@@ -159,21 +159,33 @@ public sealed class WindowThemeTests : MainWindowTest
     public async Task BackupsThatAreNotThere_AreReadable(double width, double height)
     {
         MainWindowHarness app = Open(width, height, backupCount: 3);
-        BackupCardTests.ChangeDrive(app, app.ViewModel.Destinations[1]);
+        BackupCardTests.ChangeDrive(app, app.ViewModel.Setup.Destinations[1]);
         await app.VerifyAsync();
         Assert.True(app.ViewModel.HasBackupQuestion);
         AssertThemedAreasAreReadable(app);
 
-        app.ViewModel.Destinations[0].StartRenamingCommand.Execute(null);
-        app.ViewModel.Destinations[2].Availability = BackupAvailability.Checking;
+        app.ViewModel.Setup.Destinations[0].StartRenamingCommand.Execute(null);
+        app.ViewModel.Setup.Destinations[2].Availability = BackupAvailability.Checking;
         app.Settle();
         AssertThemedAreasAreReadable(app);
+    }
+
+    [AvaloniaFact]
+    public void ProblemsInTheSetup_AreReadable()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 2);
+        app.ViewModel.Setup.AddDestination(app.CardDir);
+        app.ViewModel.Setup.Destinations[1].Problem = "This folder is on the card.";
+        app.ViewModel.Setup.CardProblem = "This folder was not found.";
+        app.Settle();
+        AssertAreaIsReadable(app, "SetupPanel", minimumTexts: 20);
     }
 
     [AvaloniaTheory]
     [InlineData("Text and Interface Scaling")]
     [InlineData("About ParityProof")]
     [InlineData("Toggle Column Visibility")]
+    [InlineData("What each check depth does")]
     public void Flyouts_AreReadable(string buttonName)
     {
         MainWindowHarness app = Open(1280, 800, backupCount: 1);

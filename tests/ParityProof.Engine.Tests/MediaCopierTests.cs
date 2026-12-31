@@ -293,7 +293,7 @@ public sealed class MediaCopierTests : IDisposable
         string destination,
         bool expectedValid)
     {
-        bool isValid = ParityProof.App.ViewModels.MainViewModel.TryValidateSourceAndDestinationPaths(
+        bool isValid = ParityProof.App.ViewModels.FolderRules.CanUseTogether(
             source,
             destination,
             out string validationError);

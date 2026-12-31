@@ -27,7 +27,7 @@ public sealed partial class MainViewModel
             .Select(row => new ParityStripProgress(row.Destination.Name, CheckedCount: 0, FileCount: 0) { IsResultHidden = true })
             .ToList(),
         (true, OperationKind.Verification, _) when Run.StripProgress is { } lanes => lanes,
-        _ => NameBackups()
+        _ => Setup.Inputs.Backups
             .Where(backup => backup.IsEnabled)
             .Select(backup => new ParityStripProgress(backup.Name, CheckedCount: 0, FileCount: 0))
             .ToList()

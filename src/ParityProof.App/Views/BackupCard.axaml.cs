@@ -16,6 +16,14 @@ public partial class BackupCard : UserControl
         NameBox.LostFocus += OnNameBoxLostFocus;
     }
 
+    public void FocusProblem()
+    {
+        UseBox.Focus();
+
+        // The focus shows only the checkbox, and the problem is below it.
+        this.BringIntoView();
+    }
+
     private void OnRenameClicked(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(
         () =>
         {

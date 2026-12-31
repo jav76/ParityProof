@@ -151,14 +151,14 @@ public sealed class EnumToBooleanConverterTests
     public void MainViewModel_SelectedMode_WhenResultsPresent_ClearsResults()
     {
         using MainViewModel vm = TestViewModel.Create();
-        vm.SelectedMode = VerificationMode.SuperFast;
+        vm.Setup.SelectedMode = VerificationMode.SuperFast;
 
         vm.HasResults = true;
 
-        vm.SelectedMode = VerificationMode.Full;
+        vm.Setup.SelectedMode = VerificationMode.Full;
 
         Assert.False(vm.HasResults);
-        Assert.Equal(VerificationMode.Full, vm.SelectedMode);
+        Assert.Equal(VerificationMode.Full, vm.Setup.SelectedMode);
     }
 
     [Fact]
@@ -181,10 +181,10 @@ public sealed class EnumToBooleanConverterTests
                 File.WriteAllBytes(Path.Combine(destDir, "DSC_0001.JPG"), fileBytes);
 
                 using MainViewModel vm = TestViewModel.Create();
-                vm.SourcePath = sourceDir;
-                vm.AddDestinationCommand.Execute(destDir);
+                vm.Setup.SourcePath = sourceDir;
+                vm.Setup.AddDestination(destDir);
 
-                vm.SelectedMode = VerificationMode.SuperFast;
+                vm.Setup.SelectedMode = VerificationMode.SuperFast;
                 Assert.Null(vm.CheckFacts);
 
                 await vm.VerifyCommand.ExecuteAsync(null);
@@ -193,7 +193,7 @@ public sealed class EnumToBooleanConverterTests
                 Assert.Equal(1, vm.VerifiedCount);
                 Assert.StartsWith("Super-Fast check of 1 file (1 KB) in ", vm.CheckFacts);
 
-                vm.SelectedMode = VerificationMode.Full;
+                vm.Setup.SelectedMode = VerificationMode.Full;
                 Assert.False(vm.HasResults);
                 Assert.Null(vm.CheckFacts);
 
@@ -229,10 +229,10 @@ public sealed class EnumToBooleanConverterTests
             File.WriteAllBytes(Path.Combine(destDir, "PHOTO_1_COPY.JPG"), fileBytes);
 
             using MainViewModel vm = TestViewModel.Create();
-            vm.SourcePath = sourceDir;
-            vm.AddDestinationCommand.Execute(destDir);
+            vm.Setup.SourcePath = sourceDir;
+            vm.Setup.AddDestination(destDir);
 
-            vm.SelectedMode = VerificationMode.Full;
+            vm.Setup.SelectedMode = VerificationMode.Full;
 
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 

@@ -112,7 +112,7 @@ public sealed class MainViewModelCopyStateTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             string secondBackup = harness.CreateDirectory("usb-stick");
-            vm.AddDestination(secondBackup);
+            vm.Setup.AddDestination(secondBackup);
             await VerifyCardWithMissingPhotosAsync(harness);
 
             harness.Copier.UnwritableDestination = secondBackup;
@@ -204,7 +204,7 @@ public sealed class MainViewModelCopyStateTests
                     Directory.Delete(harness.CardDir, recursive: true);
                     break;
                 default:
-                    vm.Destinations.Clear();
+                    vm.Setup.Destinations.Clear();
                     break;
             }
 
@@ -251,7 +251,7 @@ public sealed class MainViewModelCopyStateTests
             harness.Copier.FinishGate.Close();
             Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
             await harness.Copier.Finishing.WaitAsync(_timeout);
-            vm.AddDestination(harness.CreateDirectory("usb-stick"));
+            vm.Setup.AddDestination(harness.CreateDirectory("usb-stick"));
             harness.Copier.FinishGate.Open();
             await copy.WaitAsync(_timeout);
 
@@ -313,7 +313,7 @@ public sealed class MainViewModelCopyStateTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             string secondBackup = harness.CreateDirectory("usb-stick");
-            vm.AddDestination(secondBackup);
+            vm.Setup.AddDestination(secondBackup);
             await VerifyCardWithMissingPhotosAsync(harness);
 
             harness.Copier.ScriptedFailures = files =>
@@ -337,8 +337,8 @@ public sealed class MainViewModelCopyStateTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             string disabledBackup = harness.CreateDirectory("usb-stick");
-            vm.AddDestination(disabledBackup);
-            vm.Destinations[0].IsEnabled = false;
+            vm.Setup.AddDestination(disabledBackup);
+            vm.Setup.Destinations[0].IsEnabled = false;
             harness.WriteBackedUpPhoto("IMG_0009.JPG");
             await VerifyCardWithMissingPhotosAsync(harness);
 
@@ -557,8 +557,8 @@ public sealed class MainViewModelCopyStateTests
             harness.WritePhoto(harness.CardDir, photo);
         }
 
-        harness.ViewModel.SourcePath = harness.CardDir;
-        harness.ViewModel.AddDestination(harness.BackupDir);
+        harness.ViewModel.Setup.SourcePath = harness.CardDir;
+        harness.ViewModel.Setup.AddDestination(harness.BackupDir);
         await harness.ViewModel.VerifyCommand.ExecuteAsync(null);
 
         Assert.Equal(_missingPhotos.Length, harness.ViewModel.MissingCount);

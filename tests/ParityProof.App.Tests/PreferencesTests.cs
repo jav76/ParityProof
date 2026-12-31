@@ -43,9 +43,9 @@ public sealed class PreferencesTests : IDisposable
         {
             vm.TextScale = 1.25;
             vm.Theme = ThemeChoice.Dark;
-            vm.SelectedMode = VerificationMode.Full;
-            vm.SelectedPreset = FilterPreset.AllCameraMediaWithSidecars;
-            vm.ScanDuplicatesDuringVerification = true;
+            vm.Setup.SelectedMode = VerificationMode.Full;
+            vm.Setup.SelectedPreset = FilterPreset.AllCameraMediaWithSidecars;
+            vm.Setup.ScanDuplicatesDuringVerification = true;
             vm.ShowBackupColumns = false;
             vm.ShowFolderColumn = false;
             vm.SidebarWidth = 320;
@@ -60,9 +60,9 @@ public sealed class PreferencesTests : IDisposable
             Assert.Equal(1.25, vm.TextScale);
             Assert.Equal(ThemeChoice.Dark, vm.Theme);
             Assert.Equal(ThemeVariant.Dark, window.ActualThemeVariant);
-            Assert.Equal(VerificationMode.Full, vm.SelectedMode);
-            Assert.Same(FilterPreset.AllCameraMediaWithSidecars, vm.SelectedPreset);
-            Assert.True(vm.ScanDuplicatesDuringVerification);
+            Assert.Equal(VerificationMode.Full, vm.Setup.SelectedMode);
+            Assert.Same(FilterPreset.AllCameraMediaWithSidecars, vm.Setup.SelectedPreset);
+            Assert.True(vm.Setup.ScanDuplicatesDuringVerification);
             Assert.Equal((false, false), (vm.ShowBackupColumns, vm.ShowFolderColumn));
             Assert.Equal(
                 (true, true, true, true),
@@ -80,8 +80,8 @@ public sealed class PreferencesTests : IDisposable
         await RunAppAsync((_, vm) =>
         {
             vm.Theme = ThemeChoice.Light;
-            vm.SelectedMode = VerificationMode.SuperFast;
-            vm.SelectedPreset = FilterPreset.PhotosAndVideos;
+            vm.Setup.SelectedMode = VerificationMode.SuperFast;
+            vm.Setup.SelectedPreset = FilterPreset.PhotosAndVideos;
             vm.ShowFolderColumn = false;
         });
 
@@ -203,9 +203,9 @@ public sealed class PreferencesTests : IDisposable
         {
             Assert.Equal(1.0, vm.TextScale);
             Assert.Equal(ThemeChoice.System, vm.Theme);
-            Assert.Equal(VerificationMode.Quick, vm.SelectedMode);
-            Assert.Same(FilterPreset.PhotosOnly, vm.SelectedPreset);
-            Assert.False(vm.ScanDuplicatesDuringVerification);
+            Assert.Equal(VerificationMode.Quick, vm.Setup.SelectedMode);
+            Assert.Same(FilterPreset.PhotosOnly, vm.Setup.SelectedPreset);
+            Assert.False(vm.Setup.ScanDuplicatesDuringVerification);
             Assert.False(vm.ShowSizeColumn);
             Assert.True(vm.ShowTypeColumn);
             Assert.Equal((300, 360), (vm.SidebarWidth, vm.InspectorWidth));
@@ -235,14 +235,14 @@ public sealed class PreferencesTests : IDisposable
     {
         await RunAppAsync((_, vm) =>
         {
-            vm.SelectedMode = VerificationMode.Full;
+            vm.Setup.SelectedMode = VerificationMode.Full;
             vm.TextScale = 1.2;
         });
 
         FileStream lockedFile = File.Open(_preferencesPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
         await RunAppAsync((window, vm) =>
         {
-            Assert.Equal(VerificationMode.Quick, vm.SelectedMode);
+            Assert.Equal(VerificationMode.Quick, vm.Setup.SelectedMode);
             lockedFile.Dispose();
             vm.TextScale = 1.4;
             window.Position = new PixelPoint(150, 90);
@@ -250,7 +250,7 @@ public sealed class PreferencesTests : IDisposable
 
         await RunAppAsync((window, vm) =>
         {
-            Assert.Equal(VerificationMode.Full, vm.SelectedMode);
+            Assert.Equal(VerificationMode.Full, vm.Setup.SelectedMode);
             Assert.Equal(1.4, vm.TextScale);
             Assert.Equal(new PixelPoint(150, 90), window.Position);
         });
@@ -259,7 +259,7 @@ public sealed class PreferencesTests : IDisposable
     [Fact]
     public async Task FileThatIsInUseTheWholeTime_StaysUnchanged()
     {
-        await RunAppAsync((_, vm) => vm.SelectedMode = VerificationMode.Full);
+        await RunAppAsync((_, vm) => vm.Setup.SelectedMode = VerificationMode.Full);
         string saved = File.ReadAllText(_preferencesPath);
 
         using (File.Open(_preferencesPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -302,10 +302,10 @@ public sealed class PreferencesTests : IDisposable
 
         await RunAppAsync((window, vm) =>
         {
-            Assert.Equal(VerificationMode.Quick, vm.SelectedMode);
+            Assert.Equal(VerificationMode.Quick, vm.Setup.SelectedMode);
             Assert.Equal(ThemeChoice.System, vm.Theme);
             window.Position = new PixelPoint(150, 90);
-            vm.SelectedPreset = FilterPreset.PhotosAndVideos;
+            vm.Setup.SelectedPreset = FilterPreset.PhotosAndVideos;
         });
 
         string saved = File.ReadAllText(_preferencesPath);
@@ -364,11 +364,11 @@ public sealed class PreferencesTests : IDisposable
             ListBox modes = window.GetVisualDescendants().OfType<ListBox>()
                 .Single(list => AutomationProperties.GetName(list) == "Verification Mode");
             ComboBox filter = window.GetVisualDescendants().OfType<ComboBox>()
-                .Single(box => box.ItemsSource == vm.FilterPresets);
+                .Single(box => box.ItemsSource == vm.Setup.FilterPresets);
 
             Assert.Equal("Super-Fast", Assert.IsType<VerificationModeOption>(modes.SelectedItem).Name);
             Assert.Contains(filter.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Photos and Videos");
-            Assert.Equal(VerificationMode.SuperFast, vm.SelectedMode);
+            Assert.Equal(VerificationMode.SuperFast, vm.Setup.SelectedMode);
             Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
             Assert.False(vm.HasResults);
             Assert.False(vm.HasNotice);
@@ -384,8 +384,8 @@ public sealed class PreferencesTests : IDisposable
         SafetyVerdictKind expectedKind,
         string expectedHeadline)
     {
-        await RunAppAsync((_, vm) => vm.SelectedPreset = filter == "PhotosOnly" ? FilterPreset.PhotosAndVideos : FilterPreset.PhotosOnly);
-        await RunAppAsync((_, vm) => vm.SelectedPreset = filter == "PhotosOnly" ? FilterPreset.PhotosOnly : FilterPreset.PhotosAndVideos);
+        await RunAppAsync((_, vm) => vm.Setup.SelectedPreset = filter == "PhotosOnly" ? FilterPreset.PhotosAndVideos : FilterPreset.PhotosOnly);
+        await RunAppAsync((_, vm) => vm.Setup.SelectedPreset = filter == "PhotosOnly" ? FilterPreset.PhotosOnly : FilterPreset.PhotosAndVideos);
 
         await RunAppAsync(async (_, vm) =>
         {
@@ -409,8 +409,8 @@ public sealed class PreferencesTests : IDisposable
         {
             Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
             Assert.False(vm.HasResults);
-            Assert.Equal(string.Empty, vm.SourcePath);
-            Assert.Equal(["backup"], vm.Destinations.Select(backup => backup.Name));
+            Assert.Equal(string.Empty, vm.Setup.SourcePath);
+            Assert.Equal(["backup"], vm.Setup.Destinations.Select(backup => backup.Name));
         });
     }
 
@@ -431,12 +431,12 @@ public sealed class PreferencesTests : IDisposable
         {
             Assert.Equal(1.2, vm.TextScale);
             Assert.Equal(ThemeVariant.Dark, window.ActualThemeVariant);
-            vm.SourcePath = _rootDir;
+            vm.Setup.SourcePath = _rootDir;
             ClickReset(window);
 
             AssertDefaults(window, vm);
             Assert.Equal(new PixelPoint(60, 50), window.Position);
-            Assert.Equal(_rootDir, vm.SourcePath);
+            Assert.Equal(_rootDir, vm.Setup.SourcePath);
         });
         await RunAppAsync(AssertDefaults);
 
@@ -445,9 +445,9 @@ public sealed class PreferencesTests : IDisposable
             Assert.Equal(1.0, vm.TextScale);
             Assert.Equal(ThemeChoice.System, vm.Theme);
             Assert.Equal(ThemeVariant.Light, window.ActualThemeVariant);
-            Assert.Equal(VerificationMode.Quick, vm.SelectedMode);
-            Assert.Same(FilterPreset.PhotosOnly, vm.SelectedPreset);
-            Assert.False(vm.ScanDuplicatesDuringVerification);
+            Assert.Equal(VerificationMode.Quick, vm.Setup.SelectedMode);
+            Assert.Same(FilterPreset.PhotosOnly, vm.Setup.SelectedPreset);
+            Assert.False(vm.Setup.ScanDuplicatesDuringVerification);
             Assert.True(vm.ShowSizeColumn);
             Assert.Equal((300, 360), (vm.SidebarWidth, vm.InspectorWidth));
             Assert.Equal(WindowState.Normal, window.WindowState);
@@ -463,7 +463,7 @@ public sealed class PreferencesTests : IDisposable
     {
         await RunAppAsync(async (window, vm) =>
         {
-            vm.SelectedMode = mode;
+            vm.Setup.SelectedMode = mode;
             vm.TextScale = 1.2;
             await VerifyAsync(vm, "IMG_0001.JPG");
             Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
@@ -482,12 +482,12 @@ public sealed class PreferencesTests : IDisposable
         _volumes.Ids["archive"] = "8202-B53A";
         await RunAppAsync(async (_, vm) =>
         {
-            vm.AddDestination(archive + Path.DirectorySeparatorChar);
-            vm.AddDestination(CreateFolder("travel"));
-            vm.AddDestination(CreateFolder("old"));
-            Rename(vm.Destinations[0], "Studio NAS");
-            vm.Destinations[1].IsEnabled = false;
-            vm.RemoveDestinationCommand.Execute(vm.Destinations[2]);
+            vm.Setup.AddDestination(archive + Path.DirectorySeparatorChar);
+            vm.Setup.AddDestination(CreateFolder("travel"));
+            vm.Setup.AddDestination(CreateFolder("old"));
+            Rename(vm.Setup.Destinations[0], "Studio NAS");
+            vm.Setup.Destinations[1].IsEnabled = false;
+            vm.Setup.RemoveDestinationCommand.Execute(vm.Setup.Destinations[2]);
             await WaitForBackupsAsync(vm);
         });
 
@@ -495,13 +495,13 @@ public sealed class PreferencesTests : IDisposable
         {
             Assert.Equal(
                 [("Studio NAS", true), ("travel", false)],
-                vm.Destinations.Select(backup => (backup.Name, backup.IsEnabled)));
-            Assert.Equal(archive, Path.TrimEndingDirectorySeparator(vm.Destinations[0].RootPath));
-            Assert.Equal("8202-B53A", vm.Destinations[0].VolumeId);
+                vm.Setup.Destinations.Select(backup => (backup.Name, backup.IsEnabled)));
+            Assert.Equal(archive, Path.TrimEndingDirectorySeparator(vm.Setup.Destinations[0].RootPath));
+            Assert.Equal("8202-B53A", vm.Setup.Destinations[0].VolumeId);
             Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
             Assert.False(vm.HasNotice);
             await WaitForBackupsAsync(vm);
-            Assert.All(vm.Destinations, backup => Assert.Equal(BackupAvailability.Connected, backup.Availability));
+            Assert.All(vm.Setup.Destinations, backup => Assert.Equal(BackupAvailability.Connected, backup.Availability));
         });
     }
 
@@ -510,15 +510,15 @@ public sealed class PreferencesTests : IDisposable
     {
         await RunAppAsync((_, vm) =>
         {
-            vm.AddDestination(CreateFolder("backup"));
-            vm.AddDestination(CreateFolder("nas"));
+            vm.Setup.AddDestination(CreateFolder("backup"));
+            vm.Setup.AddDestination(CreateFolder("nas"));
         });
         Directory.Delete(Path.Combine(_rootDir, "nas"));
 
         await RunAppAsync(async (_, vm) =>
         {
             await WaitForBackupsAsync(vm);
-            Assert.Equal([null, "Not connected"], vm.Destinations.Select(backup => backup.UnavailableText));
+            Assert.Equal([null, "Not connected"], vm.Setup.Destinations.Select(backup => backup.UnavailableText));
 
             await VerifyAsync(vm, "IMG_0001.JPG");
 
@@ -534,7 +534,7 @@ public sealed class PreferencesTests : IDisposable
         _volumes.Ids["backup"] = "8202-B53A";
         await RunAppAsync(async (_, vm) =>
         {
-            vm.AddDestination(CreateFolder("backup"));
+            vm.Setup.AddDestination(CreateFolder("backup"));
             await WaitForBackupsAsync(vm);
         });
         _volumes.Ids["backup"] = "A6F4-C517";
@@ -544,7 +544,7 @@ public sealed class PreferencesTests : IDisposable
             await VerifyAsync(vm, "IMG_0001.JPG");
             Assert.False(vm.HasResults);
             Assert.True(vm.BackupQuestion?.IsAboutADifferentDrive);
-            Assert.Equal("8202-B53A", vm.Destinations[0].VolumeId);
+            Assert.Equal("8202-B53A", vm.Setup.Destinations[0].VolumeId);
         });
 
         await RunAppAsync(async (_, vm) =>
@@ -553,7 +553,7 @@ public sealed class PreferencesTests : IDisposable
             await vm.UseDifferentDriveCommand.ExecuteAsync(null);
             Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
         });
-        await RunAppAsync((_, vm) => Assert.Equal("A6F4-C517", vm.Destinations[0].VolumeId));
+        await RunAppAsync((_, vm) => Assert.Equal("A6F4-C517", vm.Setup.Destinations[0].VolumeId));
     }
 
     [Fact]
@@ -576,14 +576,14 @@ public sealed class PreferencesTests : IDisposable
 
         await RunAppAsync(async (_, vm) =>
         {
-            BackupDestinationViewModel backup = Assert.Single(vm.Destinations);
+            BackupDestinationViewModel backup = Assert.Single(vm.Setup.Destinations);
             await WaitForBackupsAsync(vm);
             Assert.Equal(("backup", true, string.Empty), (backup.Name, backup.IsEnabled, backup.VolumeId));
             backup.IsEnabled = false;
         });
 
         Assert.Contains("\"color\": \"red\"", File.ReadAllText(_preferencesPath));
-        await RunAppAsync((_, vm) => Assert.False(Assert.Single(vm.Destinations).IsEnabled));
+        await RunAppAsync((_, vm) => Assert.False(Assert.Single(vm.Setup.Destinations).IsEnabled));
     }
 
     [Fact]
@@ -591,18 +591,18 @@ public sealed class PreferencesTests : IDisposable
     {
         string first = CreateFolder("first");
         string removed = CreateFolder("removed");
-        await RunAppAsync((_, vm) => vm.AddDestination(removed));
+        await RunAppAsync((_, vm) => vm.Setup.AddDestination(removed));
 
         await RunAppAsync((_, vm) =>
         {
             string saved = File.ReadAllText(_preferencesPath);
             string other = Encode(CreateFolder("other"));
             WritePreferences(saved.Replace("\"backups\": {", $"\"backups\": {{ \"{other}\": {{ \"name\": \"Other\" }},"));
-            vm.AddDestination(first);
-            vm.RemoveDestinationCommand.Execute(vm.Destinations[0]);
+            vm.Setup.AddDestination(first);
+            vm.Setup.RemoveDestinationCommand.Execute(vm.Setup.Destinations[0]);
         });
 
-        await RunAppAsync((_, vm) => Assert.Equal(["first", "Other"], vm.Destinations.Select(backup => backup.Name).Order()));
+        await RunAppAsync((_, vm) => Assert.Equal(["first", "Other"], vm.Setup.Destinations.Select(backup => backup.Name).Order()));
     }
 
     [Fact]
@@ -610,13 +610,13 @@ public sealed class PreferencesTests : IDisposable
     {
         await RunAppAsync((window, vm) =>
         {
-            vm.AddDestination(CreateFolder("backup"));
-            vm.Destinations[0].IsEnabled = false;
+            vm.Setup.AddDestination(CreateFolder("backup"));
+            vm.Setup.Destinations[0].IsEnabled = false;
             ClickReset(window);
-            Assert.Single(vm.Destinations);
+            Assert.Single(vm.Setup.Destinations);
         });
 
-        await RunAppAsync((_, vm) => Assert.False(Assert.Single(vm.Destinations).IsEnabled));
+        await RunAppAsync((_, vm) => Assert.False(Assert.Single(vm.Setup.Destinations).IsEnabled));
     }
 
     public void Dispose()
@@ -653,7 +653,7 @@ public sealed class PreferencesTests : IDisposable
 
     private static async Task WaitForBackupsAsync(MainViewModel vm)
     {
-        while (vm.Destinations.Any(backup => backup.IsBeingRead))
+        while (vm.Setup.Destinations.Any(backup => backup.IsBeingRead))
         {
             await Task.Delay(5);
         }
@@ -669,8 +669,8 @@ public sealed class PreferencesTests : IDisposable
             File.WriteAllBytes(Path.Combine(backup, fileName), new byte[1024]);
         }
 
-        vm.SourcePath = card;
-        vm.AddDestination(backup);
+        vm.Setup.SourcePath = card;
+        vm.Setup.AddDestination(backup);
         await vm.VerifyCommand.ExecuteAsync(null);
     }
 

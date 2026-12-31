@@ -99,8 +99,8 @@ public sealed class MainViewModelDuplicateScanSessionTests
             MainViewModel vm = SetUpBackedUpCard(harness);
             harness.WriteBackedUpPhoto("CLIP_0001.MP4");
             harness.WriteBackedUpPhoto("IMG_0001.XMP");
-            vm.SelectedMode = VerificationMode.Full;
-            vm.SelectedPreset = FilterPreset.PhotosAndVideos;
+            vm.Setup.SelectedMode = VerificationMode.Full;
+            vm.Setup.SelectedPreset = FilterPreset.PhotosAndVideos;
 
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
@@ -240,21 +240,27 @@ public sealed class MainViewModelDuplicateScanSessionTests
             switch (problem)
             {
                 case "no source":
-                    vm.SourcePath = string.Empty;
+                    vm.Setup.SourcePath = string.Empty;
                     break;
                 case "no destination":
-                    vm.Destinations.Clear();
+                    vm.Setup.Destinations.Clear();
                     break;
                 default:
-                    vm.Destinations[0].IsEnabled = false;
+                    vm.Setup.Destinations[0].IsEnabled = false;
                     break;
             }
 
             List<string?> changes = RecordChanges(vm);
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            Assert.Equal(new[] { nameof(MainViewModel.Notice), nameof(MainViewModel.HasNotice) }, changes);
-            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Please");
+            Assert.Empty(changes);
+            (string? Card, string? Backups) expected = problem switch
+            {
+                "no source" => ("Choose the card or its folder first.", null),
+                "no destination" => (null, "Add at least one backup first."),
+                _ => (null, "Turn on at least one backup first.")
+            };
+            Assert.Equal(expected, (vm.Setup.CardProblem, vm.Setup.BackupsProblem));
         });
     }
 
@@ -366,7 +372,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
             AddDuplicateToBackup(harness);
             (Task scan, _) = await StartHeldScanAsync(harness);
 
-            vm.AddDestination(harness.CreateDirectory("second_ssd"));
+            vm.Setup.AddDestination(harness.CreateDirectory("second_ssd"));
             Assert.Equal(RUNNING_HEADLINE, vm.Run.Display.Headline);
             harness.DuplicateAudit.Gate.Open();
             await scan.WaitAsync(_timeout);
@@ -404,7 +410,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
                 }
                 else
                 {
-                    vm.SelectedPreset = vm.FilterPresets[1];
+                    vm.Setup.SelectedPreset = vm.Setup.FilterPresets[1];
                 }
             };
 
@@ -478,8 +484,8 @@ public sealed class MainViewModelDuplicateScanSessionTests
     private static MainViewModel SetUpBackedUpCard(VerdictTestHarness harness)
     {
         harness.WriteBackedUpPhoto(PHOTO);
-        harness.ViewModel.SourcePath = harness.CardDir;
-        harness.ViewModel.AddDestination(harness.BackupDir);
+        harness.ViewModel.Setup.SourcePath = harness.CardDir;
+        harness.ViewModel.Setup.AddDestination(harness.BackupDir);
         return harness.ViewModel;
     }
 

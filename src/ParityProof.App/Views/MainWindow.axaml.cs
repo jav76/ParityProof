@@ -3,12 +3,10 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
-using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ParityProof.App.ViewModels;
@@ -122,7 +120,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnActivated(object? sender, EventArgs e) => _viewModel?.RefreshBackups();
+    private void OnActivated(object? sender, EventArgs e) => _viewModel?.Setup.RefreshBackups();
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
@@ -137,39 +135,6 @@ public partial class MainWindow : Window
                 searchBox.SelectAll();
                 e.Handled = true;
             }
-        }
-    }
-
-    private async void OnBrowseSourceClicked(object? sender, RoutedEventArgs e)
-    {
-        IStorageProvider storageProvider = TopLevel.GetTopLevel(this)!.StorageProvider;
-        FolderPickerOpenOptions options = new()
-        {
-            Title = "Select Source Media (SD Card or Folder)",
-            AllowMultiple = false
-        };
-
-        IReadOnlyList<IStorageFolder> folders = await storageProvider.OpenFolderPickerAsync(options);
-        if (folders.Count > 0 && DataContext is MainViewModel vm)
-        {
-            vm.SourcePath = folders[0].Path.LocalPath;
-        }
-    }
-
-    private async void OnAddDestinationClicked(object? sender, RoutedEventArgs e)
-    {
-        IStorageProvider storageProvider = TopLevel.GetTopLevel(this)!.StorageProvider;
-        FolderPickerOpenOptions options = new()
-        {
-            Title = "Select Backup Destination Folder",
-            AllowMultiple = false
-        };
-
-        IReadOnlyList<IStorageFolder> folders = await storageProvider.OpenFolderPickerAsync(options);
-        if (folders.Count > 0 && DataContext is MainViewModel vm)
-        {
-            string path = folders[0].Path.LocalPath;
-            vm.AddDestinationCommand.Execute(path);
         }
     }
 

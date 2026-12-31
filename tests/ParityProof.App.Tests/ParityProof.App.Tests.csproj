@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Compile Include="..\ParityProof.Engine.Tests\ScriptedDriveDetector.cs" />
+    <Compile Include="..\ParityProof.Engine.Tests\ScriptedFolderPicker.cs" />
     <Compile Include="..\ParityProof.Engine.Tests\ScriptedVolumeIdentifier.cs" />
   </ItemGroup>
 

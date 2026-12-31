@@ -31,18 +31,18 @@ public sealed class MainViewModelCardTests
             using ScriptedCardFolders folders = new(harness.ViewModel);
             string earlier = Path.Combine(harness.RootDir, "earlier");
             string current = Path.Combine(harness.RootDir, "current");
-            harness.ViewModel.SourcePath = earlier;
-            Task earlierLook = harness.ViewModel.LatestCardLook;
-            harness.ViewModel.SourcePath = current;
+            harness.ViewModel.Setup.SourcePath = earlier;
+            Task earlierLook = harness.ViewModel.Setup.LatestCardLook;
+            harness.ViewModel.Setup.SourcePath = current;
 
             folders.Answer(current, isNewCardFound);
-            await WaitForAsync(harness.ViewModel.LatestCardLook);
+            await WaitForAsync(harness.ViewModel.Setup.LatestCardLook);
             folders.Answer(earlier, !isNewCardFound);
             await WaitForAsync(earlierLook);
 
             Assert.Equal(
                 new SetupStep(1, "Choose the card", isNewCardFound ? current : NOT_FOUND, IsDone: isNewCardFound),
-                harness.ViewModel.SetupSteps[0]);
+                harness.ViewModel.Setup.SetupSteps[0]);
         });
     }
 
@@ -54,25 +54,25 @@ public sealed class MainViewModelCardTests
             using VerdictTestHarness harness = new();
             using ScriptedCardFolders folders = new(harness.ViewModel);
             MainViewModel vm = harness.ViewModel;
-            vm.SourcePath = harness.CardDir;
-            Task look = vm.LatestCardLook;
+            vm.Setup.SourcePath = harness.CardDir;
+            Task look = vm.Setup.LatestCardLook;
 
-            vm.RefreshBackups();
-            vm.RefreshBackups();
-            Assert.Same(look, vm.LatestCardLook);
+            vm.Setup.RefreshBackups();
+            vm.Setup.RefreshBackups();
+            Assert.Same(look, vm.Setup.LatestCardLook);
 
             // A drive that was just plugged in can be the card.
             harness.ChangeDrive(harness.CreateDirectory("other"), DriveEventType.Inserted);
-            Assert.NotSame(look, vm.LatestCardLook);
+            Assert.NotSame(look, vm.Setup.LatestCardLook);
 
             folders.Answer(harness.CardDir, isFound: true);
-            await WaitForAsync(vm.LatestCardLook);
-            Assert.True(vm.SetupSteps[0].IsDone);
+            await WaitForAsync(vm.Setup.LatestCardLook);
+            Assert.True(vm.Setup.SetupSteps[0].IsDone);
 
-            look = vm.LatestCardLook;
-            vm.RefreshBackups();
-            Assert.NotSame(look, vm.LatestCardLook);
-            await WaitForAsync(vm.LatestCardLook);
+            look = vm.Setup.LatestCardLook;
+            vm.Setup.RefreshBackups();
+            Assert.NotSame(look, vm.Setup.LatestCardLook);
+            await WaitForAsync(vm.Setup.LatestCardLook);
         });
     }
 
@@ -84,15 +84,15 @@ public sealed class MainViewModelCardTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             harness.WriteBackedUpPhoto("IMG_0001.JPG");
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
             harness.Engine.FinishGate.Close();
             Task run = vm.VerifyCommand.ExecuteAsync(null);
             await harness.Engine.Finishing.WaitAsync(_timeout);
 
             Directory.Delete(harness.CardDir, recursive: true);
             harness.ChangeDrive(harness.CreateDirectory("other"), DriveEventType.Removed);
-            await WaitForAsync(vm.LatestCardLook);
+            await WaitForAsync(vm.Setup.LatestCardLook);
             harness.Engine.FinishGate.Open();
             await run.WaitAsync(_timeout);
 
@@ -107,11 +107,11 @@ public sealed class MainViewModelCardTests
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
-            harness.ViewModel.AddDestination(harness.CreateDirectory("T7/Photos"));
-            harness.ViewModel.AddDestination(harness.CreateDirectory("NAS/Photos"));
+            harness.ViewModel.Setup.AddDestination(harness.CreateDirectory("T7/Photos"));
+            harness.ViewModel.Setup.AddDestination(harness.CreateDirectory("NAS/Photos"));
             await BackupReadings.WaitAsync(harness.ViewModel);
 
-            Assert.Equal("T7/Photos, NAS/Photos", harness.ViewModel.SetupSteps[1].Text);
+            Assert.Equal("T7/Photos, NAS/Photos", harness.ViewModel.Setup.SetupSteps[1].Text);
         });
     }
 
@@ -136,7 +136,7 @@ public sealed class MainViewModelCardTests
 
         public ScriptedCardFolders(MainViewModel viewModel)
         {
-            viewModel.DoesCardFolderExist = path => GetAnswer(path).Task.GetAwaiter().GetResult();
+            viewModel.Setup.DoesCardFolderExist = path => GetAnswer(path).Task.GetAwaiter().GetResult();
         }
 
         public void Answer(string path, bool isFound) => GetAnswer(path).TrySetResult(isFound);

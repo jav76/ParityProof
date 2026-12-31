@@ -21,7 +21,7 @@ public sealed class MainViewModelDocumentPortalTests
     [InlineData("/media/user/card", PORTAL_FOLDER)]
     public void Validation_RefusesAPortalFolderEvenWhenTheOtherPathIsBlank(string? source, string? destination)
     {
-        Assert.False(MainViewModel.TryValidateSourceAndDestinationPaths(source, destination, out string problem));
+        Assert.False(FolderRules.CanUseTogether(source, destination, out string problem));
         Assert.StartsWith(PROBLEM + "'DCIM'", problem);
     }
 
@@ -33,10 +33,10 @@ public sealed class MainViewModelDocumentPortalTests
         using VerdictTestHarness harness = new();
         MainViewModel vm = harness.ViewModel;
 
-        vm.AddDestination(throughLink ? CreateLink(harness, "nas") : PORTAL_FOLDER);
+        vm.Setup.AddDestination(throughLink ? CreateLink(harness, "nas") : PORTAL_FOLDER);
 
-        Assert.Empty(vm.Destinations);
-        AssertRefused(vm);
+        Assert.Empty(vm.Setup.Destinations);
+        Assert.StartsWith(PROBLEM, vm.Setup.BackupsProblem);
     }
 
     [LinuxTheory]
@@ -50,34 +50,40 @@ public sealed class MainViewModelDocumentPortalTests
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.AddDestination(harness.BackupDir);
-            vm.SourcePath = throughLink ? CreateLink(harness, "card") : PORTAL_FOLDER;
+            vm.Setup.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = throughLink ? CreateLink(harness, "card") : PORTAL_FOLDER;
 
             await RunAsync(vm, operation);
 
-            AssertRefused(vm);
+            Assert.StartsWith(PROBLEM, vm.Setup.CardProblem);
             AssertNothingRan(harness);
             Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
         });
     }
 
     [LinuxTheory]
-    [InlineData("verify")]
-    [InlineData("duplicates")]
-    public void BackupThatBecameAPortalFolder_IsNotChecked(string operation)
+    [InlineData("verify", "Check not done.")]
+    [InlineData("duplicates", "Duplicate scan not done.")]
+    public void BackupThatBecameAPortalFolder_IsNotChecked(string operation, string announcement)
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            string photos = Directory.CreateDirectory(Path.Combine(harness.CardDir, "DCIM")).FullName;
+            vm.Setup.SourcePath = photos;
+            vm.Setup.AddDestination(harness.BackupDir);
             ReplaceWithPortalLink(harness.BackupDir);
 
             await RunAsync(vm, operation);
 
-            Assert.Contains(PROBLEM + "'ssd'", vm.Notice?.Message);
+            Assert.Contains(PROBLEM + "'ssd'", vm.Setup.Destinations[0].Problem);
             AssertNothingRan(harness);
+            Assert.Equal(announcement, vm.Run.Announcement);
+
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
+            Assert.Equal(photos, vm.Setup.SourcePath);
+            Assert.Contains(PROBLEM + "'ssd'", vm.Setup.Destinations[0].Problem);
         });
     }
 
@@ -88,14 +94,14 @@ public sealed class MainViewModelDocumentPortalTests
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
             await harness.VerifyCardWithNewPhotoAsync();
             ReplaceWithPortalLink(harness.BackupDir);
 
             await vm.CopyMissingCommand.ExecuteAsync(null);
 
-            Assert.Contains(PROBLEM + "'ssd'", vm.Notice?.Message);
+            Assert.Contains(PROBLEM + "'ssd'", vm.Setup.Destinations[0].Problem);
             Assert.False(harness.Copier.Entered.IsCompleted);
         });
     }
@@ -115,9 +121,6 @@ public sealed class MainViewModelDocumentPortalTests
         Directory.Delete(folder, recursive: true);
         Directory.CreateSymbolicLink(folder, PORTAL_FOLDER);
     }
-
-    private static void AssertRefused(MainViewModel vm) =>
-        VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, PROBLEM);
 
     private static void AssertNothingRan(VerdictTestHarness harness)
     {

@@ -7,7 +7,7 @@ namespace ParityProof.App.Controls;
 /// <summary>
 /// A list with one choice that can be changed but not cleared, like a group of radio buttons.
 /// </summary>
-public sealed class ChoiceList : ListBox
+public class ChoiceList : ListBox
 {
     public ChoiceList()
     {

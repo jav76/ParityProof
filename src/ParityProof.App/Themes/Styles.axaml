@@ -89,7 +89,7 @@
                     <StackPanel Spacing="2">
                         <!-- Text in a template is hidden from screen readers unless it asks to be shown -->
                         <TextBlock Classes="caption" Text="{TemplateBinding Header}" AutomationProperties.AccessibilityView="Content"/>
-                        <ContentPresenter Content="{TemplateBinding Content}" FontWeight="SemiBold" TextElement.FontFeatures="tnum"/>
+                        <ContentPresenter Content="{TemplateBinding Content}" FontWeight="SemiBold" TextElement.FontFeatures="tnum, -liga"/>
                     </StackPanel>
                 </Border>
             </ControlTemplate>
@@ -136,7 +136,7 @@
     <Style Selector="TextBlock.figures">
         <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
         <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
-        <Setter Property="FontFeatures" Value="tnum"/>
+        <Setter Property="FontFeatures" Value="tnum, -liga"/>
     </Style>
 
     <!-- Frame numbers, hashes and versions -->
@@ -281,6 +281,45 @@
         </Style>
         <Style Selector="^ > ListBoxItem:disabled">
             <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+        </Style>
+    </Style>
+
+    <!-- A scale of steps beside each other. Only the chosen step is named, below the list. -->
+    <Style Selector="ListBox.scale">
+        <Setter Property="AutoScrollToSelectedItem" Value="False"/>
+        <!-- Rounded up, the steps together would be wider than the list, which would cut off the end of the last one. -->
+        <Setter Property="UseLayoutRounding" Value="False"/>
+        <Setter Property="ItemsPanel">
+            <ItemsPanelTemplate>
+                <UniformGrid Rows="1" ColumnSpacing="2"/>
+            </ItemsPanelTemplate>
+        </Setter>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <ItemsPresenter ItemsPanel="{TemplateBinding ItemsPanel}"/>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^ > ListBoxItem">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <!-- Higher than what it shows, so that it is easy to hit -->
+                    <Border Background="Transparent" Height="28">
+                        <Border x:Name="Step" Height="10" Background="{DynamicResource SurfaceRaised}"
+                                BorderBrush="{DynamicResource ControlAccent}" BorderThickness="1"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="^ > ListBoxItem.reached /template/ Border#Step">
+            <Setter Property="Background" Value="{DynamicResource TextSecondary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource TextSecondary}"/>
+        </Style>
+        <Style Selector="^ > ListBoxItem:pointerover /template/ Border#Step">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+        <Style Selector="^ > ListBoxItem.reached:disabled /template/ Border#Step">
+            <Setter Property="Background" Value="{DynamicResource ControlAccent}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlAccent}"/>
         </Style>
     </Style>
 

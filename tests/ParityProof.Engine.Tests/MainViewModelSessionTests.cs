@@ -43,8 +43,8 @@ public sealed class MainViewModelSessionTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             harness.WriteBackedUpPhoto("IMG_0001.JPG");
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
             harness.Engine.FinishGate.Close();
             Task run = vm.VerifyCommand.ExecuteAsync(null);
             await harness.Engine.Finishing.WaitAsync(_timeout);
@@ -93,7 +93,7 @@ public sealed class MainViewModelSessionTests
             harness.Engine.Gate.Close();
             Task run = vm.VerifyCommand.ExecuteAsync(null);
 
-            vm.AddDestination(harness.CreateDirectory("second_ssd"));
+            vm.Setup.AddDestination(harness.CreateDirectory("second_ssd"));
             Assert.Equal("Looking for files", vm.Run.Display.Headline);
             harness.Engine.Gate.Open();
             await run.WaitAsync(_timeout);
@@ -136,7 +136,7 @@ public sealed class MainViewModelSessionTests
                     case "fail":
                         throw new InvalidOperationException("The view failed");
                     default:
-                        vm.SelectedPreset = vm.FilterPresets[1];
+                        vm.Setup.SelectedPreset = vm.Setup.FilterPresets[1];
                         break;
                 }
             };
@@ -208,8 +208,8 @@ public sealed class MainViewModelSessionTests
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
             await harness.VerifyCardWithNewPhotoAsync();
             Assert.True(vm.CanStartCopy);
             int verificationCount = harness.Engine.RunCount;
@@ -293,8 +293,8 @@ public sealed class MainViewModelSessionTests
     private static MainViewModel SetUpBackedUpCard(VerdictTestHarness harness)
     {
         harness.WriteBackedUpPhoto("IMG_0001.JPG");
-        harness.ViewModel.SourcePath = harness.CardDir;
-        harness.ViewModel.AddDestination(harness.BackupDir);
+        harness.ViewModel.Setup.SourcePath = harness.CardDir;
+        harness.ViewModel.Setup.AddDestination(harness.BackupDir);
         return harness.ViewModel;
     }
 

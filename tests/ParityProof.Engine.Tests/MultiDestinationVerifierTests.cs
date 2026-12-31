@@ -447,22 +447,22 @@ public sealed class MultiDestinationVerifierTests : IDisposable
         Directory.CreateDirectory(dir2);
         Directory.CreateDirectory(dir3);
 
-        vm.AddDestination(dir1);
-        vm.AddDestination(dir2);
-        Assert.Equal(2, vm.Destinations.Count);
-        string firstId = vm.Destinations[0].Id;
-        string secondId = vm.Destinations[1].Id;
+        vm.Setup.AddDestination(dir1);
+        vm.Setup.AddDestination(dir2);
+        Assert.Equal(2, vm.Setup.Destinations.Count);
+        string firstId = vm.Setup.Destinations[0].Id;
+        string secondId = vm.Setup.Destinations[1].Id;
         Assert.NotEqual(firstId, secondId);
 
         // Remove the first destination
-        vm.Destinations.RemoveAt(0);
-        Assert.Single(vm.Destinations);
-        Assert.Equal(secondId, vm.Destinations[0].Id);
+        vm.Setup.Destinations.RemoveAt(0);
+        Assert.Single(vm.Setup.Destinations);
+        Assert.Equal(secondId, vm.Setup.Destinations[0].Id);
 
         // Add a third destination; its ID must not collide with remaining secondId
-        vm.AddDestination(dir3);
-        Assert.Equal(2, vm.Destinations.Count);
-        string thirdId = vm.Destinations[1].Id;
+        vm.Setup.AddDestination(dir3);
+        Assert.Equal(2, vm.Setup.Destinations.Count);
+        string thirdId = vm.Setup.Destinations[1].Id;
         Assert.NotEqual(secondId, thirdId);
     }
 

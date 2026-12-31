@@ -21,7 +21,7 @@ public sealed class BackupCardTests : MainWindowTest
     public void ABackupThatIsNotConnected_SaysSoUntilItIsBack()
     {
         MainWindowHarness app = Open(1440, 900, backupCount: 2);
-        BackupDestinationViewModel backup = app.ViewModel.Destinations[1];
+        BackupDestinationViewModel backup = app.ViewModel.Setup.Destinations[1];
         Assert.False(FindMark(app, backup).IsEffectivelyVisible);
         app.AssertFullyVisible(FindSpace(app, backup));
 
@@ -32,7 +32,7 @@ public sealed class BackupCardTests : MainWindowTest
         app.AssertFullyVisible(mark);
         Assert.Equal("Not connected", ControlAutomationPeer.CreatePeerForElement(mark).GetName());
         Assert.False(FindSpace(app, backup).IsEffectivelyVisible);
-        Assert.False(FindMark(app, app.ViewModel.Destinations[0]).IsEffectivelyVisible);
+        Assert.False(FindMark(app, app.ViewModel.Setup.Destinations[0]).IsEffectivelyVisible);
 
         Directory.CreateDirectory(backup.RootPath);
         Activate(app);
@@ -45,7 +45,7 @@ public sealed class BackupCardTests : MainWindowTest
     public void ADifferentDrive_IsUsedAfterAClick()
     {
         MainWindowHarness app = Open(1440, 900, backupCount: 1);
-        BackupDestinationViewModel backup = app.ViewModel.Destinations[0];
+        BackupDestinationViewModel backup = app.ViewModel.Setup.Destinations[0];
         ChangeDrive(app, backup);
         Assert.Equal("Different drive", FindMark(app, backup).Label);
 
@@ -60,7 +60,7 @@ public sealed class BackupCardTests : MainWindowTest
     public void ABackup_IsRenamedWithTheKeyboard()
     {
         MainWindowHarness app = Open(1440, 900, backupCount: 2);
-        BackupDestinationViewModel backup = app.ViewModel.Destinations[1];
+        BackupDestinationViewModel backup = app.ViewModel.Setup.Destinations[1];
         app.Find<Button>("Rename Backup 2").Focus(NavigationMethod.Tab);
 
         Press(app, PhysicalKey.Enter);
@@ -92,7 +92,7 @@ public sealed class BackupCardTests : MainWindowTest
     {
         MainWindowHarness app = Open(width, height, backupCount);
         app.Engine.Files = [MediaStatus.Verified];
-        Directory.Delete(app.ViewModel.Destinations[0].RootPath);
+        Directory.Delete(app.ViewModel.Setup.Destinations[0].RootPath);
         Button verify = app.Find<Button>("Check ");
         verify.Focus(NavigationMethod.Tab);
 
@@ -129,7 +129,7 @@ public sealed class BackupCardTests : MainWindowTest
     {
         MainWindowHarness app = Open(width, height, backupCount: 2);
         app.ViewModel.SetTextScaleCommand.Execute(scale);
-        BackupDestinationViewModel backup = app.ViewModel.Destinations[1];
+        BackupDestinationViewModel backup = app.ViewModel.Setup.Destinations[1];
         if (isDifferentDrive)
         {
             ChangeDrive(app, backup);
@@ -159,7 +159,7 @@ public sealed class BackupCardTests : MainWindowTest
     public async Task ANewNameWhileTheQuestionIsOpen_IsShownThereAndKeepsTheFocus()
     {
         MainWindowHarness app = Open(1440, 900, backupCount: 2);
-        Directory.Delete(app.ViewModel.Destinations[1].RootPath);
+        Directory.Delete(app.ViewModel.Setup.Destinations[1].RootPath);
         await app.VerifyAsync();
         app.Find<Button>("Rename Backup 2").Focus(NavigationMethod.Tab);
 

@@ -2,7 +2,6 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:ParityProof.App.ViewModels"
         xmlns:core="using:ParityProof.Core.Enums"
-        xmlns:models="using:ParityProof.Core.Models"
         xmlns:controls="using:ParityProof.App.Controls"
         xmlns:conv="using:ParityProof.App.Converters"
         xmlns:views="using:ParityProof.App.Views"
@@ -47,7 +46,9 @@
         <LayoutTransformControl.LayoutTransform>
             <ScaleTransform ScaleX="{Binding TextScale}" ScaleY="{Binding TextScale}"/>
         </LayoutTransformControl.LayoutTransform>
-        <Border Container.Name="layout" Container.Sizing="WidthAndHeight" TextElement.FontFamily="{StaticResource FontText}">
+        <!-- With its ligatures, the text font draws two hyphens as one long dash. -->
+        <Border Container.Name="layout" Container.Sizing="WidthAndHeight" TextElement.FontFamily="{StaticResource FontText}"
+                TextElement.FontFeatures="-liga">
         <Border.Styles>
             <Style Selector="Grid#SetupColumn">
                 <Setter Property="MaxWidth" Value="500"/>
@@ -193,84 +194,7 @@
 
                 <!-- Setup -->
                 <Grid x:Name="SetupPanel" Grid.Row="1" RowDefinitions="*,Auto">
-                    <ScrollViewer Grid.Row="0">
-                        <StackPanel Spacing="24" Margin="20,4,12,20" IsEnabled="{Binding CanStartOperation}">
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="Card" Classes="section"/>
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                    <TextBox Grid.Column="0" Text="{Binding SourcePath, Mode=TwoWay}" PlaceholderText="Card or folder"
-                                             AutomationProperties.Name="Source Media Storage Path" TabIndex="1"/>
-                                    <Button Grid.Column="1" Content="Browse" Click="OnBrowseSourceClicked"
-                                            AutomationProperties.Name="Browse for Source Storage Folder" TabIndex="2"
-                                            Classes="secondary compact" VerticalAlignment="Stretch" VerticalContentAlignment="Center"/>
-                                </Grid>
-                            </StackPanel>
-
-                            <StackPanel Spacing="2">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <TextBlock Grid.Column="0" Text="Backups" Classes="section" VerticalAlignment="Center"/>
-                                    <Button Grid.Column="1" Click="OnAddDestinationClicked"
-                                            AutomationProperties.Name="Add Backup Destination Folder" TabIndex="3"
-                                            Classes="secondary compact">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <controls:Icon Data="{StaticResource IconPlus}"/>
-                                            <TextBlock Text="Add backup" AutomationProperties.AccessibilityView="Raw"/>
-                                        </StackPanel>
-                                    </Button>
-                                </Grid>
-                                <ItemsControl ItemsSource="{Binding Destinations}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:BackupDestinationViewModel">
-                                            <views:BackupCard/>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-
-                            <StackPanel Spacing="4">
-                                <TextBlock Text="Check depth" Classes="section"/>
-                                <controls:ChoiceList ItemsSource="{Binding ModeOptions}" Classes="choices"
-                                                     SelectedValue="{Binding SelectedMode, Mode=TwoWay}"
-                                                     SelectedValueBinding="{Binding Mode, DataType={x:Type vm:VerificationModeOption}}"
-                                                     AutomationProperties.Name="Verification Mode">
-                                    <controls:ChoiceList.Styles>
-                                        <Style Selector="ListBoxItem" x:DataType="vm:VerificationModeOption">
-                                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
-                                            <Setter Property="AutomationProperties.HelpText" Value="{Binding Summary}"/>
-                                        </Style>
-                                    </controls:ChoiceList.Styles>
-                                    <controls:ChoiceList.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:VerificationModeOption">
-                                            <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent">
-                                                <ToolTip.Tip>
-                                                    <StackPanel MaxWidth="340" Spacing="4">
-                                                        <TextBlock Text="{Binding Summary}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                                                        <TextBlock Text="{Binding Details}" Classes="supporting" TextWrapping="Wrap"/>
-                                                    </StackPanel>
-                                                </ToolTip.Tip>
-                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
-                                                <controls:Icon Data="{StaticResource IconInfo}" Foreground="{DynamicResource TextMuted}"/>
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </controls:ChoiceList.ItemTemplate>
-                                </controls:ChoiceList>
-                            </StackPanel>
-
-                            <StackPanel Spacing="6">
-                                <TextBlock Text="Files to include" Classes="section"/>
-                                <ComboBox ItemsSource="{Binding FilterPresets}" SelectedItem="{Binding SelectedPreset}"
-                                          HorizontalAlignment="Stretch">
-                                    <ComboBox.ItemTemplate>
-                                        <DataTemplate x:DataType="models:FilterPreset">
-                                            <TextBlock Text="{Binding Name}"/>
-                                        </DataTemplate>
-                                    </ComboBox.ItemTemplate>
-                                </ComboBox>
-                                <CheckBox Content="Also look for duplicates" IsChecked="{Binding ScanDuplicatesDuringVerification}"
-                                          FontSize="{StaticResource FontSizeSmall}"/>
-                            </StackPanel>
-                        </StackPanel>
-                    </ScrollViewer>
+                    <views:SetupView DataContext="{Binding Setup}"/>
 
                     <!-- Outside the scrolling settings, so it is always visible -->
                     <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="20,14,20,16" Margin="0,0,-8,0">
@@ -512,7 +436,7 @@
                     <!-- Instead of the list while it has no files -->
                     <ScrollViewer x:Name="EmptyFileList" Grid.Column="0" IsVisible="{Binding IsFileListEmpty}">
                         <StackPanel Margin="24,20" Spacing="20" HorizontalAlignment="Left" MaxWidth="560">
-                            <ItemsControl ItemsSource="{Binding SetupSteps}" IsVisible="{Binding IsSetupGuideShown}">
+                            <ItemsControl ItemsSource="{Binding Setup.SetupSteps}" IsVisible="{Binding IsSetupGuideShown}">
                                 <ItemsControl.ItemsPanel>
                                     <ItemsPanelTemplate>
                                         <StackPanel Spacing="16"/>

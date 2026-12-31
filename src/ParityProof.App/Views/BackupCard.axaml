@@ -3,14 +3,16 @@
              xmlns:vm="using:ParityProof.App.ViewModels"
              xmlns:controls="using:ParityProof.App.Controls"
              xmlns:conv="using:ParityProof.App.Converters"
+             xmlns:views="using:ParityProof.App.Views"
              x:Class="ParityProof.App.Views.BackupCard"
              x:DataType="vm:BackupDestinationViewModel"
              AutomationProperties.AccessibilityView="Raw" ClipToBounds="False">
     <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,10">
         <StackPanel Spacing="6">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto">
-                <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" Margin="0,0,8,0" VerticalAlignment="Center"
-                          AutomationProperties.Name="{Binding Name, StringFormat='Use {0}'}"/>
+                <CheckBox x:Name="UseBox" Grid.Column="0" IsChecked="{Binding IsEnabled}" Margin="0,0,8,0" VerticalAlignment="Center"
+                          AutomationProperties.Name="{Binding Name, StringFormat='Use {0}'}"
+                          AutomationProperties.HelpText="{Binding Problem}"/>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeSmall}"
                                TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" IsVisible="{Binding !IsRenaming}"/>
@@ -32,7 +34,7 @@
                         Classes="quiet compact">
                     <controls:Icon Data="{StaticResource IconRename}"/>
                 </Button>
-                <Button Grid.Column="3" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveDestinationCommand}"
+                <Button Grid.Column="3" Command="{Binding $parent[views:SetupView].((vm:SetupViewModel)DataContext).RemoveDestinationCommand}"
                         CommandParameter="{Binding}"
                         AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}"
                         ToolTip.Tip="{Binding Name, StringFormat='Remove {0}'}" Padding="6"
@@ -50,6 +52,10 @@
                         ToolTip.Tip="The folder is on a different drive than before."
                         Classes="secondary compact"/>
             </WrapPanel>
+
+            <Border Classes="notice error" IsVisible="{Binding Problem, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Text="{Binding Problem}" Classes="supporting" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+            </Border>
 
             <!-- Capacity -->
             <StackPanel Spacing="3" IsVisible="{Binding HasSpaceInfo}">

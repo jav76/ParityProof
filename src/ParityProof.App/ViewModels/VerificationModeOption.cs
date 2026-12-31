@@ -19,22 +19,18 @@ public sealed record VerificationModeOption(VerificationMode Mode, string Summar
         new(
             VerificationMode.Quick,
             "Reads the start and end of every file",
-            "High-speed boundary checksum verification. Validates file size and computes fast 64 KB xxHash3 checksums " +
-            "at the start (head) and end (tail) of each file (128 KB total read per file). Detects truncated files, " +
-            "missing metadata, and transfer cutoffs with minimal disk reads."),
+            "Compares the size of each file and the checksums of its first and last 64 KB. Finds copies that were cut off. It " +
+            "does not read the middle of a file, so it cannot find damage there."),
         new(
             VerificationMode.Deep,
-            "Reads samples from the whole length of every file",
-            "Dynamic scale-adaptive multi-point sampling. Reads 100% of files under 4 MB sequentially. For RAW photos " +
-            "(4-128 MB), samples head, tail, and three 256 KB interior slices at 25%, 50%, and 75%. For video files " +
-            "(>128 MB), samples head, tail, and seven 1 MB interior slices from 10% to 90%. Catches interior write " +
-            "corruptions and bit rot while saving 95% to 99.9% of full disk I/O."),
+            "Reads samples throughout every file",
+            "Compares the start, the end and samples in between: three of 256 KB for files up to 128 MB, and seven of 1 MB " +
+            "for larger ones. Reads files under 4 MB completely. Finds more damage than Quick, but can miss damage that lies " +
+            "between two samples."),
         new(
             VerificationMode.Full,
             "Reads every file completely",
-            "Exhaustive bit-for-bit sequential verification. Reads 100% of every file from start to finish using " +
-            "asynchronous 4 MB double-buffering and xxHash3 to guarantee complete archival integrity. Uses fast-path " +
-            "candidate qualification and early 64 KB head aborts to minimize redundant reads on mismatches.")
+            "Reads every file from start to end and compares the checksums. Finds damage anywhere in a file. Takes the longest.")
     ];
 
     public string Name => MainViewModel.FormatScanMode(Mode);

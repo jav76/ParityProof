@@ -40,6 +40,8 @@ internal static class DesignTimeData
 
     public static MainViewModel MainViewModel => CreateMainViewModel();
 
+    public static SetupViewModel Setup => CreateMainViewModel().Setup;
+
     public static InspectorViewModel Inspector
     {
         get
@@ -134,18 +136,19 @@ internal static class DesignTimeData
     private static MainViewModel CreateMainViewModel()
     {
         NoServices none = new();
-        MainViewModel viewModel = new(none, new DuplicateScan(none), none, none, none, none)
+        SetupViewModel setup = new(none, none, none)
         {
             DoesCardFolderExist = _ => true,
             SourcePath = CARD_PATH
         };
+        MainViewModel viewModel = new(none, new DuplicateScan(none), none, setup, none);
         foreach (string backupPath in _backupPaths)
         {
-            viewModel.AddDestination(backupPath);
+            setup.AddDestination(backupPath);
         }
 
         List<VerificationResultItem> results = _files
-            .Select(file => CreateResult(file.Name, file.Category, file.Length, file.Statuses, viewModel.Destinations))
+            .Select(file => CreateResult(file.Name, file.Category, file.Length, file.Statuses, setup.Destinations))
             .ToList();
         VerificationSummary summary = new(
             TimestampUtc: DateTime.UtcNow,
@@ -164,11 +167,11 @@ internal static class DesignTimeData
             results,
             ParityMap.Build(
                 results,
-                viewModel.Destinations.Select(backup => backup.ToModel()).ToList(),
+                setup.Destinations.Select(backup => backup.ToModel()).ToList(),
                 MainViewModel.CARD_MAP_CELL_COUNT),
             scannedDuplicates: false,
             connectedBackupCount: 0,
-            new BackupCoverage(viewModel.Destinations.Select(backup => backup.ToModel()).ToList(), [], []));
+            new BackupCoverage(setup.Destinations.Select(backup => backup.ToModel()).ToList(), [], []));
         return viewModel;
     }
 
@@ -202,6 +205,7 @@ internal static class DesignTimeData
         IMediaCopier,
         IDriveDetector,
         IVolumeIdentifier,
+        IFolderPicker,
         IMediaDetailsReader
     {
         public event EventHandler<DriveNotificationEventArgs>? DriveChanged
@@ -223,6 +227,8 @@ internal static class DesignTimeData
         public void Dispose()
         {
         }
+
+        public Task<string?> PickFolderAsync(string title) => Task.FromResult<string?>(null);
 
         public Task<ExifMetadataInfo> ReadMetadataAsync(string filePath, CancellationToken cancellationToken) =>
             Task.FromResult(new ExifMetadataInfo(

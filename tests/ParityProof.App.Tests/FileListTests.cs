@@ -323,7 +323,7 @@ public sealed class FileListTests : MainWindowTest
         app.ViewModel.SelectedMediaItem = app.ViewModel.AllItems[7];
         Assert.Same(app.ViewModel.CardMap!.Files[7], strip.HighlightedFile);
 
-        app.ViewModel.SelectedMode = VerificationMode.Deep;
+        app.ViewModel.Setup.SelectedMode = VerificationMode.Deep;
         Assert.Null(strip.Selection);
         Assert.Null(strip.Map);
         stripWindow.Close();

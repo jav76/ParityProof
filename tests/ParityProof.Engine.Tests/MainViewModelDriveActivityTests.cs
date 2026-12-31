@@ -90,8 +90,8 @@ public sealed class MainViewModelDriveActivityTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             harness.WritePhoto(harness.CardDir, "IMG_0001.JPG");
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
             await vm.VerifyCommand.ExecuteAsync(null);
             Assert.Equal(string.Empty, vm.Run.Display.CurrentItem);
 
@@ -212,8 +212,8 @@ public sealed class MainViewModelDriveActivityTests
             {
                 HeldVerificationEngine engine = new();
                 using MainViewModel vm = TestViewModel.Create(engine);
-                vm.SourcePath = Path.Combine(root, "card");
-                vm.AddDestination(Path.Combine(root, "backup"));
+                vm.Setup.SourcePath = Path.Combine(root, "card");
+                vm.Setup.AddDestination(Path.Combine(root, "backup"));
                 Task run = vm.VerifyCommand.ExecuteAsync(null);
                 IProgress<VerificationProgress> progress = await engine.Started;
 

@@ -35,13 +35,16 @@ internal sealed class MainWindowHarness : IDisposable
     {
         _rootDir = Path.Combine(Path.GetTempPath(), "ParityProof_Window_" + Guid.NewGuid().ToString("N"));
         CardDir = CreateDirectory("EOS_DIGITAL");
-        ViewModel = new MainViewModel(Engine, new DuplicateScan(DuplicateAnalyzer), new MediaCopier(), Drives, Volumes, MediaDetails)
-        {
-            SourcePath = CardDir
-        };
+        ViewModel = new MainViewModel(
+            Engine,
+            new DuplicateScan(DuplicateAnalyzer),
+            new MediaCopier(),
+            new SetupViewModel(Drives, Volumes, FolderPicker),
+            MediaDetails);
+        ViewModel.Setup.SourcePath = CardDir;
         for (int i = 1; i <= backupCount; i++)
         {
-            ViewModel.AddDestination(CreateDirectory($"Backup {i}"));
+            ViewModel.Setup.AddDestination(CreateDirectory($"Backup {i}"));
         }
 
         Window = new MainWindow { DataContext = ViewModel, Width = width, Height = height };
@@ -56,6 +59,8 @@ internal sealed class MainWindowHarness : IDisposable
     public ScriptedDriveDetector Drives { get; } = new();
 
     public ScriptedVolumeIdentifier Volumes { get; } = new();
+
+    public ScriptedFolderPicker FolderPicker { get; } = new();
 
     public ScriptedMediaDetailsReader MediaDetails { get; } = new();
 
@@ -169,7 +174,7 @@ internal sealed class MainWindowHarness : IDisposable
     /// </summary>
     public void WaitForBackups()
     {
-        while (ViewModel.Destinations.Any(backup => backup.IsBeingRead))
+        while (ViewModel.Setup.Destinations.Any(backup => backup.IsBeingRead))
         {
             Dispatcher.UIThread.RunJobs();
         }
@@ -182,7 +187,7 @@ internal sealed class MainWindowHarness : IDisposable
     /// </summary>
     public void WaitForCard()
     {
-        while (!ViewModel.LatestCardLook.IsCompleted)
+        while (!ViewModel.Setup.LatestCardLook.IsCompleted)
         {
             Dispatcher.UIThread.RunJobs();
         }

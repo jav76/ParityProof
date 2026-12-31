@@ -46,7 +46,7 @@ public sealed class AppLifetimeTests : IDisposable
             wasDetectingDrives = _drives.IsStarted;
             _drives.Raise("/media/EOS_DIGITAL", DriveEventType.Inserted);
             Dispatcher.UIThread.RunJobs();
-            detectedCard = viewModel.SourcePath;
+            detectedCard = viewModel.Setup.SourcePath;
             Assert.Empty(_ended);
 
             window.Close();
@@ -175,8 +175,8 @@ public sealed class AppLifetimeTests : IDisposable
         File.WriteAllBytes(Path.Combine(card, "IMG_0001.JPG"), new byte[1024]);
         File.WriteAllBytes(Path.Combine(backup, "IMG_0001.JPG"), new byte[1024]);
         File.WriteAllBytes(Path.Combine(backup, "IMG_0001 copy.JPG"), new byte[1024]);
-        viewModel.SourcePath = card;
-        viewModel.AddDestination(backup);
+        viewModel.Setup.SourcePath = card;
+        viewModel.Setup.AddDestination(backup);
         _ = (operation == "verify" ? viewModel.VerifyCommand : viewModel.ScanDuplicatesCommand).ExecuteAsync(null);
     }
 
