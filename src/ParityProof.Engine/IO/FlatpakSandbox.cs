@@ -13,10 +13,13 @@ public static class FlatpakSandbox
 {
     private const string SANDBOX_INFO_PATH = "/.flatpak-info";
     private const string MOUNTS_PATH = "/proc/self/mountinfo";
-    private const string APP_DATA_FOLDER = "/.var/app/";
+    private const string APP_DATA_FOLDER = "/io.github.jav76.ParityProof/";
     private const string REMOVABLE_DRIVES_FOLDER = "/run/media";
     private const int MOUNT_ROOT_FIELD = 3;
     private const int MOUNT_POINT_FIELD = 4;
+    private const int OPTIONAL_FIELDS_START = 6;
+
+    private static readonly string[] _driveFolders = ["/media", REMOVABLE_DRIVES_FOLDER, "/mnt"];
 
     private static readonly bool _isActive = OperatingSystem.IsLinux() && File.Exists(SANDBOX_INFO_PATH);
 
@@ -48,12 +51,24 @@ public static class FlatpakSandbox
             if (mountPoint.Length >= closestMountPoint.Length && RealPath.IsSameOrInside(realPath, mountPoint))
             {
                 closestMountPoint = mountPoint;
-                isPrivate = IsPrivate(mountPoint, fields[MOUNT_ROOT_FIELD], fileSystem: parts[1].Split(' ')[0]);
+                isPrivate = MissesNewDrives(mountPoint, fields) ||
+                    IsPrivate(mountPoint, fields[MOUNT_ROOT_FIELD], fileSystem: parts[1].Split(' ')[0]);
             }
         }
 
         return isPrivate;
     }
+
+    // Without mount propagation (the default on Linux systems without systemd), a drive connected after the app started
+    // stays invisible, and its empty mount folder on the system disk would pass as the backup. If the mount shows another
+    // folder or a whole file system, a drive is already connected right there.
+    private static bool MissesNewDrives(string mountPoint, string[] fields) =>
+        Array.IndexOf(_driveFolders, mountPoint) >= 0 &&
+        fields[MOUNT_ROOT_FIELD].EndsWith(mountPoint[mountPoint.LastIndexOf('/')..], StringComparison.Ordinal) &&
+        !Array.Exists(
+            fields[Math.Min(OPTIONAL_FIELDS_START, fields.Length)..],
+            field => field.StartsWith("master:", StringComparison.Ordinal) ||
+                field.StartsWith("shared:", StringComparison.Ordinal));
 
     private static bool IsPrivate(string mountPoint, string mountRoot, string fileSystem)
     {
@@ -64,6 +79,7 @@ public static class FlatpakSandbox
         }
 
         // Flatpak shows a folder of the app's own data as /var/tmp, and the computer's /var/tmp stays hidden.
+        // Only the folder named after the app is certain: ~/.var/app itself can be on another disk.
         return $"{mountRoot}/".Contains(APP_DATA_FOLDER, StringComparison.Ordinal) &&
             !$"{mountPoint}/".Contains(APP_DATA_FOLDER, StringComparison.Ordinal);
     }

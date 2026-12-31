@@ -125,7 +125,7 @@ Every run rebuilds the whole repository from the `.flatpak` files of the publish
 - If a release has no bundle for one architecture, that architecture keeps its last version, with a warning.
 - If no release has a bundle, nothing is published.
 - If `FLATPAK_GPG_PRIVATE_KEY` is not set, nothing is published and the run shows a warning.
-- If `FLATPAK_GPG_PRIVATE_KEY` holds a different key than the published site, the run fails.
+- If `FLATPAK_GPG_PRIVATE_KEY` holds a different key than the published site, or a changed copy of it (new subkey, expiry date or user ID), the run fails.
 - If a run fails, start a new one instead of re-running it. The deploy step refuses "Re-run failed jobs", because its release selection may be outdated.
 - To withdraw a bad release, publish a newer version. Deleting the release does not move users back, because Flatpak refuses older builds.
 
