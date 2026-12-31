@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.Input;
 using ParityProof.App.Preferences;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -371,6 +373,142 @@ public sealed class MainViewModelBackupTests
         });
     }
 
+    // A drive event starts a newer look at every backup, also when it is about another drive. The older look then ends
+    // without being shown, and the backup still says what it said before.
+    [Fact]
+    public void ADriveEventAtTheStartOfACopy_DoesNotLetItUseADifferentDrive()
+    {
+        Run(async (harness, vm, nas) =>
+        {
+            await VerifyCardWithPhotoToCopyAsync(harness, vm);
+            harness.Volumes.Ids["nas"] = SECOND_ID;
+
+            await RunWithDriveEventAtTheStartAsync(harness, vm.CopyMissingCommand, isAnswerSlow: false);
+
+            Assert.False(harness.Copier.Entered.IsCompleted);
+            Assert.False(File.Exists(Path.Combine(nas, "IMG_0002.JPG")));
+            Assert.Equal("Nothing was copied. nas is on a different drive than before.", vm.BackupQuestion?.Message);
+        });
+    }
+
+    [Fact]
+    public void ADriveEventAtTheStartOfACheck_DoesNotMakeASlowBackupLookDisconnected()
+    {
+        Run(async (harness, vm, _) =>
+        {
+            await RunWithDriveEventAtTheStartAsync(harness, vm.VerifyCommand, isAnswerSlow: true);
+
+            Assert.False(vm.HasBackupQuestion);
+            Assert.Equal(1, harness.Engine.RunCount);
+            Assert.Equal(BOTH_CHECKED, vm.Verdict.Explanation);
+        });
+    }
+
+    [Fact]
+    public void ADifferentDriveThatIsUnplugged_CannotBeAcceptedAnymore()
+    {
+        Run(async (harness, vm, nas) =>
+        {
+            BackupDestinationViewModel backup = vm.Destinations[1];
+            backup.VolumeId = FIRST_ID;
+            harness.Volumes.Ids["nas"] = SECOND_ID;
+            await vm.VerifyCommand.ExecuteAsync(null);
+            Assert.True(vm.BackupQuestion?.IsAboutADifferentDrive);
+
+            await UnplugAsync(vm, nas);
+
+            Assert.Equal("nas is not connected.", vm.BackupQuestion?.Message);
+            Assert.Equal(
+                "Connect it to continue. You can also turn it off for this run. The result will say so.",
+                vm.BackupQuestion?.Detail);
+            Assert.False(vm.BackupQuestion?.IsAboutADifferentDrive);
+            await vm.UseDifferentDriveCommand.ExecuteAsync(null);
+            backup.UseThisDriveCommand.Execute(null);
+            Assert.Equal(FIRST_ID, backup.VolumeId);
+            Assert.Equal("Not connected", backup.UnavailableText);
+
+            harness.Volumes.Ids.Clear();
+            Directory.Move(nas + " unplugged", nas);
+            await vm.RetryWithBackupsCommand.ExecuteAsync(null);
+
+            Assert.Equal("nas is on a different drive than before.", vm.BackupQuestion?.Message);
+            AssertNothingRan(harness);
+        });
+    }
+
+    [Fact]
+    public void ACopyRefusedForADifferentDrive_NamesTheReasonAndStillSaysThatNothingWasCopiedWhenItIsUnplugged()
+    {
+        Run(async (harness, vm, nas) =>
+        {
+            await VerifyCardWithPhotoToCopyAsync(harness, vm);
+            harness.Volumes.Ids["nas"] = SECOND_ID;
+
+            await vm.CopyMissingCommand.ExecuteAsync(null);
+
+            Assert.Equal("nas is on a different drive now, so the last result no longer applies.", vm.Verdict.Explanation);
+            Assert.Equal("Nothing was copied. nas is on a different drive than before.", vm.BackupQuestion?.Message);
+
+            await UnplugAsync(vm, nas);
+
+            Assert.Equal("Nothing was copied. nas is not connected.", vm.BackupQuestion?.Message);
+            Assert.EndsWith("The card is then checked again.", vm.BackupQuestion?.Detail);
+
+            harness.Volumes.Ids["nas"] = FIRST_ID;
+            Directory.Move(nas + " unplugged", nas);
+            await vm.RetryWithBackupsCommand.ExecuteAsync(null);
+
+            Assert.False(harness.Copier.Entered.IsCompleted);
+            Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
+            Assert.True(vm.CanStartCopy);
+        });
+    }
+
+    [Fact]
+    public void ACopyRefusedForAMissingBackup_NamesTheReason()
+    {
+        Run(async (harness, vm, nas) =>
+        {
+            await VerifyCardWithPhotoToCopyAsync(harness, vm);
+            Directory.Delete(nas, recursive: true);
+
+            await vm.CopyMissingCommand.ExecuteAsync(null);
+
+            Assert.Equal("nas was disconnected, so the last result no longer applies.", vm.Verdict.Explanation);
+            Assert.False(vm.HasResults);
+        });
+    }
+
+    // On Windows, the card can get the drive letter that the drive of the backup had.
+    [Theory]
+    [InlineData("nas", "Different drive")]
+    [InlineData("nas/Photos", "Not connected")]
+    public void ACardAtThePathOfABackup_IsExplainedAndNeverCheckedAgainstItself(string folder, string availability)
+    {
+        Run(async (harness, vm, card) =>
+        {
+            BackupDestinationViewModel backup = vm.Destinations[1];
+            backup.RootPath = Path.Combine(harness.RootDir, folder);
+            backup.VolumeId = FIRST_ID;
+            harness.Volumes.Ids["nas"] = SECOND_ID;
+            harness.ChangeDrive(card, DriveEventType.Inserted);
+            await BackupReadings.WaitAsync(vm);
+            Assert.Equal(availability, backup.UnavailableText);
+            vm.SourcePath = card;
+
+            await vm.VerifyCommand.ExecuteAsync(null);
+
+            AssertNothingRan(harness);
+            Assert.Equal(
+                "nas is not connected, and the card is at its path now. Clear the checkbox of nas to check the card without it.",
+                vm.Notice?.Message);
+
+            backup.IsEnabled = false;
+            await vm.VerifyCommand.ExecuteAsync(null);
+            Assert.EndsWith("Checked 1 of 2 backups: ssd. nas was turned off.", vm.Verdict.Explanation);
+        });
+    }
+
     [Fact]
     public void TheDriveOfARememberedBackup_IsNotTakenForTheCard()
     {
@@ -463,6 +601,60 @@ public sealed class MainViewModelBackupTests
     private static Task StartAsync(MainViewModel vm, string operation) =>
         (operation == "verify" ? vm.VerifyCommand : vm.ScanDuplicatesCommand).ExecuteAsync(null);
 
+    // Both backups have IMG_0001, and neither has IMG_0002. The app knows the drive of "nas".
+    private static async Task VerifyCardWithPhotoToCopyAsync(VerdictTestHarness harness, MainViewModel vm)
+    {
+        harness.WritePhoto(harness.CardDir, "IMG_0002.JPG");
+        harness.Volumes.Ids["nas"] = FIRST_ID;
+        vm.Destinations[1].VolumeId = null;
+        await vm.VerifyCommand.ExecuteAsync(null);
+        await BackupReadings.WaitAsync(vm);
+        Assert.Equal(FIRST_ID, vm.Destinations[1].VolumeId);
+        Assert.True(vm.CanStartCopy);
+    }
+
+    /// <summary>
+    /// Another drive is plugged in while the operation looks at "nas". The first look ends long before the newer one.
+    /// </summary>
+    private static async Task RunWithDriveEventAtTheStartAsync(
+        VerdictTestHarness harness,
+        IAsyncRelayCommand command,
+        bool isAnswerSlow)
+    {
+        using ManualResetEventSlim firstAnswer = new();
+        using ManualResetEventSlim secondAnswer = new();
+        try
+        {
+            harness.Volumes.Slow = ("nas", firstAnswer);
+            Task run = command.ExecuteAsync(null);
+            await WaitUntilAsync(() => harness.Volumes.SlowLookCount == 1);
+
+            harness.Volumes.Slow = ("nas", secondAnswer);
+            harness.ChangeDrive(harness.CreateDirectory("other"), DriveEventType.Inserted);
+            await WaitUntilAsync(() => harness.Volumes.SlowLookCount == 2 &&
+                (!isAnswerSlow || harness.ViewModel.Destinations[1].IsChecking));
+
+            // Long enough for a decision that does not wait for the newer look.
+            firstAnswer.Set();
+            await Task.WhenAny(run, Task.Delay(200));
+            secondAnswer.Set();
+            await WaitUntilAsync(() => run.IsCompleted);
+        }
+        finally
+        {
+            firstAnswer.Set();
+            secondAnswer.Set();
+            await BackupReadings.WaitAsync(harness.ViewModel);
+        }
+    }
+
+    private static async Task UnplugAsync(MainViewModel vm, string backup)
+    {
+        Directory.Move(backup, backup + " unplugged");
+        vm.RefreshBackups();
+        await BackupReadings.WaitAsync(vm);
+    }
+
     private static void AssertNothingRan(VerdictTestHarness harness)
     {
         Assert.Equal(0, harness.Engine.RunCount);
@@ -477,10 +669,7 @@ public sealed class MainViewModelBackupTests
     }
 
     private static Task WaitForResultsAsync(MainViewModel vm) => WaitUntilAsync(() =>
-    {
-        Avalonia.Threading.Dispatcher.CurrentDispatcher.RunJobs();
-        return vm.HasResults && !vm.IsOperationActive;
-    });
+        vm.HasResults && !vm.IsOperationActive);
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
@@ -488,6 +677,7 @@ public sealed class MainViewModelBackupTests
         while (!condition())
         {
             await Task.Delay(5, timeout.Token);
+            Dispatcher.CurrentDispatcher.RunJobs();
         }
     }
 }

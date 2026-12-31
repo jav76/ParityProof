@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ParityProof.Core.Models;
@@ -125,6 +126,16 @@ public sealed partial class BackupDestinationViewModel : ViewModelBase
     internal bool IsBeingRead { get; private set; }
 
     /// <summary>
+    /// The look at the folder that began last.
+    /// </summary>
+    internal Task LatestReading { get; set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Why the app must not use the folder, or an empty text.
+    /// </summary>
+    internal string BlockedReason { get; private set; } = string.Empty;
+
+    /// <summary>
     /// Returns the number of this look at the folder. Only the latest one may be shown.
     /// </summary>
     internal int BeginReading()
@@ -138,11 +149,12 @@ public sealed partial class BackupDestinationViewModel : ViewModelBase
     /// <summary>
     /// Shows the result of the last look at the folder. The first drive found there is taken as the one to use.
     /// </summary>
-    internal void Show(BackupFolder folder, bool isBlocked)
+    internal void Show(BackupFolder folder, string blockedReason)
     {
         IsBeingRead = false;
+        BlockedReason = blockedReason;
         _folder = folder;
-        if (isBlocked)
+        if (blockedReason.Length > 0)
         {
             Availability = BackupAvailability.Blocked;
         }
@@ -166,11 +178,17 @@ public sealed partial class BackupDestinationViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// Takes the drive that was found last as the one to use from now on.
+    /// Takes the different drive that was found last as the one to use from now on. If it is gone again, the backup
+    /// stays with the drive that it had.
     /// </summary>
     [RelayCommand]
     internal void UseThisDrive()
     {
+        if (!IsDifferentDrive)
+        {
+            return;
+        }
+
         VolumeId = _folder.VolumeId ?? NO_VOLUME_ID;
         ShowCapacity(isUsable: true);
         Availability = BackupAvailability.Connected;

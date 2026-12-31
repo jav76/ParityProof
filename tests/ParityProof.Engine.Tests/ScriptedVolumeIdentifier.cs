@@ -10,6 +10,8 @@ namespace ParityProof.Engine.Tests;
 /// </summary>
 internal sealed class ScriptedVolumeIdentifier : IVolumeIdentifier
 {
+    private int _slowLookCount;
+
     public ConcurrentDictionary<string, string> Ids { get; } = new();
 
     /// <summary>
@@ -17,11 +19,17 @@ internal sealed class ScriptedVolumeIdentifier : IVolumeIdentifier
     /// </summary>
     public (string FolderName, ManualResetEventSlim Answer)? Slow { get; set; }
 
+    /// <summary>
+    /// How often the app has looked at the slow folder.
+    /// </summary>
+    public int SlowLookCount => _slowLookCount;
+
     public string? GetVolumeId(string realPath)
     {
         string name = Path.GetFileName(realPath);
         if (Slow is { } slow && slow.FolderName == name)
         {
+            Interlocked.Increment(ref _slowLookCount);
             slow.Answer.Wait();
         }
 

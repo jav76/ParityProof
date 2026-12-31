@@ -50,7 +50,7 @@ public sealed class BackupDestinationViewModelTests
     private static BackupDestinationViewModel CreateConnected(string path)
     {
         BackupDestinationViewModel vm = new("dest_1", "Test Backup", path);
-        vm.Show(BackupFolder.Read(path, new ScriptedVolumeIdentifier()), isBlocked: false);
+        vm.Show(BackupFolder.Read(path, new ScriptedVolumeIdentifier()), blockedReason: string.Empty);
         return vm;
     }
 }
