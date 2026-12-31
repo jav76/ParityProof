@@ -1,6 +1,5 @@
 using System;
 using System.Linq;
-using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 using Xunit;
