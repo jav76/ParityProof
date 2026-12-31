@@ -50,9 +50,9 @@ public sealed partial class RunViewModel : ViewModelBase
     private RunDisplay _display = new();
 
     /// <summary>
-    /// One lane per backup with the results so far. Null until a check has said which backups it uses, and after
-    /// <see cref="DiscardLiveResults"/>. It changes together with <see cref="Display"/>, so rarely enough to be the signal
-    /// for everything else that shows live results.
+    /// One lane per backup with the results so far. Null until a check has said which backups it uses, in a check without
+    /// backups, and after <see cref="DiscardLiveResults"/>. It changes together with <see cref="Display"/>, so both change
+    /// rarely enough to be the signal for everything else that shows live results.
     /// </summary>
     [ObservableProperty]
     private IReadOnlyList<ParityStripProgress>? _stripProgress;
