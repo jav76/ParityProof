@@ -57,6 +57,22 @@ public sealed class MainViewModelBackupTests
         });
     }
 
+    // The start of a check clears the messages of the last run, and a drive could answer before that. On a computer with
+    // one processor that happens each time, elsewhere it is rare, which is why there are so many runs.
+    [Fact]
+    public void TheQuestion_IsShownHoweverFastTheDriveAnswers()
+    {
+        Run(async (_, vm, nas) =>
+        {
+            Directory.Delete(nas, recursive: true);
+            for (int run = 1; run <= 500; run++)
+            {
+                await vm.VerifyCommand.ExecuteAsync(null);
+                Assert.True(vm.HasBackupQuestion, $"No question in run {run}");
+            }
+        });
+    }
+
     [Fact]
     public void ACancelledQuestion_LeavesNothingRunningAndNoVerdict()
     {

@@ -203,6 +203,10 @@ public sealed partial class MainViewModel
         _isOperationRefused = false;
         List<BackupDestinationViewModel> all = Destinations.ToList();
         List<BackupDestinationViewModel> wanted = all.Where(backup => backup.IsEnabled && !turnedOff.Contains(backup.Id)).ToList();
+
+        // The start of the operation takes away the last message and question. A drive that answers at once must not
+        // bring up a new one before that.
+        await Task.Yield();
         string[] problems = await Task.WhenAll(wanted.Select(ReadBackupAsync)).ConfigureAwait(true);
         if (run.IsCancelRequested)
         {

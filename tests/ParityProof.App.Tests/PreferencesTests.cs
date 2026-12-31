@@ -550,10 +550,11 @@ public sealed class PreferencesTests : IDisposable
             }
             """);
 
-        await RunAppAsync((_, vm) =>
+        await RunAppAsync(async (_, vm) =>
         {
             BackupDestinationViewModel backup = Assert.Single(vm.Destinations);
-            Assert.Equal(("backup", true, null), (backup.Name, backup.IsEnabled, backup.VolumeId));
+            await WaitForBackupsAsync(vm);
+            Assert.Equal(("backup", true, string.Empty), (backup.Name, backup.IsEnabled, backup.VolumeId));
             backup.IsEnabled = false;
         });
 
