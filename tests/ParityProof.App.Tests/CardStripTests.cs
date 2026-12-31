@@ -103,11 +103,17 @@ public sealed class CardStripTests : MainWindowTest
 
         Assert.Equal(
             [
-                new ParityStripProgress("Backup 1", 0, 0) { IsResultHidden = true },
-                new ParityStripProgress("Backup 2", 0, 0) { IsResultHidden = true }
+                new ParityStripProgress("Backup 1") { IsResultHidden = true },
+                new ParityStripProgress("Backup 2") { IsResultHidden = true }
             ],
             FindStrip(app).Progress!);
         Assert.Equal(["Not shown during the duplicate scan"], ShownLegend(app));
+
+        // The scan changes no backup, so the list and its counts are still true.
+        Assert.Equal(["2", "1", "1", "0", "0"], ShownCounts(app));
+        Assert.Equal(2, app.ViewModel.FilteredItems.Count);
+        Assert.False(app.ViewModel.IsFileListLive);
+        Assert.False(IsTextShown(app, OLD_LIST));
         Assert.Equal(height, FindStrip(app).Bounds.Height);
 
         app.ViewModel.ConfirmCancelCommand.Execute(null);
@@ -126,8 +132,14 @@ public sealed class CardStripTests : MainWindowTest
 
         await app.StartVerifyingAsync();
 
-        Assert.Equal([new("Backup 1", 412, 1169), new("Backup 2", 412, 1169)], FindStrip(app).Progress!);
-        Assert.Equal(["Checked, result not known yet", "Not checked"], ShownLegend(app));
+        AssertUnchecked(app, "Backup 1", "Backup 2");
+        await ReportFinishedFilesAsync(app, Enumerable.Range(0, 50).ToArray());
+        ParityStrip strip = FindStrip(app);
+        Assert.Equal(["Backup 1", "Backup 2"], strip.Progress!.Select(lane => lane.BackupName));
+        Assert.All(strip.Progress!, lane => Assert.Equal(50, lane.Cells!.Sum(cell => cell.VerifiedCount)));
+        Assert.All(strip.Progress!, lane => Assert.Equal(50, lane.Cells!.Sum(cell => cell.NotCheckedCount)));
+        Assert.Equal(["Check not finished, results so far:", "Verified", "Missing", "Corrupt", "Not checked"], ShownLegend(app));
+        app.AssertFullyVisible(strip);
         Drag(app, 0.1, 0.3);
         Assert.Null(app.ViewModel.SelectedRange);
     }
@@ -165,6 +177,9 @@ public sealed class CardStripTests : MainWindowTest
         app.ViewModel.SelectedRange = new ParityMapRange(1, 2);
 
         Task copy = app.ViewModel.CopyMissingCommand.ExecuteAsync(null);
+        Assert.True(app.ViewModel.IsOperationActive);
+        Assert.Empty(ShownCounts(app));
+        Assert.True(IsTextShown(app, OLD_LIST));
         app.ViewModel.ConfirmCancelCommand.Execute(null);
         await copy;
         app.Settle();
@@ -344,11 +359,22 @@ public sealed class CardStripTests : MainWindowTest
         AssertUnchecked(app, "Backup 1");
     }
 
+    private static async Task ReportFinishedFilesAsync(MainWindowHarness app, params int[] fileIndexes)
+    {
+        app.Engine.ReportFinishedFiles(fileIndexes);
+        while (FindStrip(app).Progress is not [{ Cells: not null }, ..])
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        app.Settle();
+    }
+
     private static void AssertUnchecked(MainWindowHarness app, params string[] backups)
     {
         ParityStrip strip = FindStrip(app);
         app.AssertFullyVisible(strip);
-        Assert.Equal(backups.Select(name => new ParityStripProgress(name, 0, 0)), strip.Progress);
+        Assert.Equal(backups.Select(name => new ParityStripProgress(name)), strip.Progress);
         Assert.Equal(
             [StatusKind.NotChecked],
             strip.GetVisualDescendants().OfType<StatusMark>().Where(mark => mark.IsEffectivelyVisible).Select(mark => mark.Status));

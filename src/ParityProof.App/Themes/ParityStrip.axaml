@@ -7,9 +7,6 @@
     <!-- The missing shape without its sides, which would blur into the neighbors in a narrow cell -->
     <StreamGeometry x:Key="ParityStripShapeMissingNarrow">M0,10 H10 V14 H0 Z</StreamGeometry>
 
-    <!-- A thick dash: a file was counted, but its result is not known. It must not resemble the verified shape. -->
-    <StreamGeometry x:Key="ParityStripShapeCounted">M0,5 H10 V11 H0 Z</StreamGeometry>
-
     <!-- The control draws the lanes itself. The template adds only the legend below them. -->
     <ControlTheme x:Key="{x:Type controls:ParityStrip}" TargetType="controls:ParityStrip">
         <Setter Property="Background" Value="Transparent"/>
@@ -23,16 +20,12 @@
             <ControlTemplate>
                 <WrapPanel ItemSpacing="{StaticResource SpaceLarge}" LineSpacing="{StaticResource SpaceXSmall}"
                            TextElement.FontFamily="{StaticResource FontText}" TextElement.FontWeight="Normal">
+                    <TextBlock x:Name="Live" IsVisible="False" Text="Check not finished, results so far:"
+                               FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"
+                               AutomationProperties.AccessibilityView="Content"/>
                     <controls:StatusMark x:Name="Verified" Status="Verified"/>
                     <controls:StatusMark x:Name="Missing" Status="Missing"/>
                     <controls:StatusMark x:Name="Corrupt" Status="Corrupt"/>
-                    <StackPanel x:Name="Counted" IsVisible="False" Orientation="Horizontal" Spacing="{StaticResource SpaceSmall}">
-                        <Path Width="10" Height="16" VerticalAlignment="Center"
-                              Data="{StaticResource ParityStripShapeCounted}" Fill="{DynamicResource StatusNotChecked}"/>
-                        <TextBlock Text="Checked, result not known yet" VerticalAlignment="Center"
-                                   FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource TextPrimary}"
-                                   AutomationProperties.AccessibilityView="Content"/>
-                    </StackPanel>
                     <controls:StatusMark x:Name="NotChecked" IsVisible="False" Status="NotChecked"/>
                     <TextBlock x:Name="ResultHidden" IsVisible="False" Text="Not shown during the duplicate scan"
                                FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource TextPrimary}"
@@ -47,13 +40,13 @@
         <Style Selector="^:incomplete /template/ controls|StatusMark#NotChecked">
             <Setter Property="IsVisible" Value="True"/>
         </Style>
-        <Style Selector="^:counted /template/ StackPanel#Counted">
+        <Style Selector="^:live /template/ TextBlock#Live">
             <Setter Property="IsVisible" Value="True"/>
         </Style>
         <Style Selector="^:resulthidden /template/ TextBlock#ResultHidden">
             <Setter Property="IsVisible" Value="True"/>
         </Style>
-        <Style Selector="^:counting /template/ controls|StatusMark#Verified, ^:counting /template/ controls|StatusMark#Missing, ^:counting /template/ controls|StatusMark#Corrupt">
+        <Style Selector="^:counting:not(:live) /template/ controls|StatusMark#Verified, ^:counting:not(:live) /template/ controls|StatusMark#Missing, ^:counting:not(:live) /template/ controls|StatusMark#Corrupt">
             <Setter Property="IsVisible" Value="False"/>
         </Style>
     </ControlTheme>

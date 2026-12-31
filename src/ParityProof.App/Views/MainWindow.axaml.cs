@@ -140,6 +140,12 @@ public partial class MainWindow : Window
 
     private void OnFilteredItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (_viewModel?.FilteredItems.Count > 0 && NoMatchingFiles.IsKeyboardFocusWithin)
+        {
+            // The message is hidden now, and the focus would be lost with its button.
+            FileList.Focus();
+        }
+
         if (e.Action != NotifyCollectionChangedAction.Reset || _viewModel is null)
         {
             return;
@@ -149,6 +155,11 @@ public partial class MainWindow : Window
         {
             // The next card starts with its problems at the top, not with a sort order chosen for this one.
             FileList.CollectionView?.SortDescriptions.Clear();
+            if (_viewModel.IsOperationActive)
+            {
+                Dispatcher.UIThread.Post(() => MoveLostFocus(isNewQuestion: false), DispatcherPriority.Loaded);
+            }
+
             return;
         }
 

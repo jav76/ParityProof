@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using ParityProof.App.Operations;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 
@@ -46,6 +47,11 @@ public sealed partial class MainViewModel
     /// </summary>
     public bool IsFileListOutdated => LastVerificationSummary is not null && InputsChangedReason is not null;
 
+    /// <summary>
+    /// A copy can change which files the backups have twice.
+    /// </summary>
+    public bool IsDuplicateCountShown => HasDuplicates && !IsFileListOutdated;
+
     public bool IsFileListEmpty => AllItems.Count == 0;
 
     /// <summary>
@@ -55,9 +61,10 @@ public sealed partial class MainViewModel
 
     public bool IsSetupGuideShown => !IsOperationActive && Verdict.Kind == SafetyVerdictKind.NotChecked;
 
-    public string EmptyFileListText => (IsOperationActive, Verdict.Kind) switch
+    public string EmptyFileListText => (IsOperationActive ? _shownOperation.Kind : null, Verdict.Kind) switch
     {
-        (true, _) => "Your files are listed here after the check.",
+        (OperationKind.Verification, SafetyVerdictKind.NotChecked) =>
+            "Problems are listed here as soon as they are found. All files are listed after the check.",
         (_, SafetyVerdictKind.NotChecked) => "Your files are listed here after the first check.",
         (_, SafetyVerdictKind.InputsChanged) => "Your files are listed here after the next check.",
         _ => "There are no files to list."
@@ -71,6 +78,7 @@ public sealed partial class MainViewModel
         if (cellCapacity > 0)
         {
             _cardMapCellCount = cellCapacity;
+            Run.LiveResults?.SetCellCount(cellCapacity);
             _ = FitCardMapAsync();
         }
     }
@@ -113,6 +121,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsCheckNext));
         OnPropertyChanged(nameof(IsSetupGuideShown));
         OnPropertyChanged(nameof(IsFileListOutdated));
+        OnPropertyChanged(nameof(IsDuplicateCountShown));
         OnPropertyChanged(nameof(EmptyFileListText));
         NotifyExportChanged();
     }

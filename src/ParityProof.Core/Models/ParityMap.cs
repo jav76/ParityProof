@@ -22,7 +22,7 @@ public sealed class ParityMap
         ParityMapRow[] rows = new ParityMapRow[destinations.Count];
         for (int index = 0; index < rows.Length; index++)
         {
-            rows[index] = BuildRow(files, destinations[index], cellStarts);
+            rows[index] = new ParityMapRow(destinations[index], BuildCells(files, destinations[index].Id, cellStarts));
         }
 
         _files = files;
@@ -70,7 +70,7 @@ public sealed class ParityMap
     /// </summary>
     public string GetFrameNumber(int fileIndex) => FrameOrder.GetFrameNumber(Files[fileIndex].SourceFile.RelativePath);
 
-    private static int[] GetCellStarts(int fileCount, int cellCount)
+    internal static int[] GetCellStarts(int fileCount, int cellCount)
     {
         int usedCells = Math.Min(Math.Max(cellCount, 1), fileCount);
         int[] starts = new int[usedCells];
@@ -82,33 +82,32 @@ public sealed class ParityMap
         return starts;
     }
 
-    private static ParityMapRow BuildRow(
-        VerificationResultItem[] files,
-        BackupDestination destination,
-        int[] cellStarts)
+    internal static ParityMapCell[] BuildCells(VerificationResultItem?[] files, string destinationId, int[] cellStarts)
     {
         ParityMapCell[] cells = new ParityMapCell[cellStarts.Length];
         for (int cell = 0; cell < cells.Length; cell++)
         {
-            int start = cellStarts[cell];
-            int end = cell + 1 < cellStarts.Length ? cellStarts[cell + 1] : files.Length;
-            cells[cell] = BuildCell(files.AsSpan(start, end - start), start, destination.Id);
+            cells[cell] = BuildCell(files, destinationId, cellStarts, cell);
         }
 
-        return new ParityMapRow(destination, cells);
+        return cells;
     }
 
-    private static ParityMapCell BuildCell(
-        ReadOnlySpan<VerificationResultItem> files,
-        int firstFileIndex,
-        string destinationId)
+    /// <param name="files">Null for a file without any result yet.</param>
+    internal static ParityMapCell BuildCell(
+        VerificationResultItem?[] files,
+        string destinationId,
+        int[] cellStarts,
+        int cell)
     {
+        int start = cellStarts[cell];
+        int end = cell + 1 < cellStarts.Length ? cellStarts[cell + 1] : files.Length;
         int verified = 0;
         int missing = 0;
         int corrupt = 0;
-        foreach (VerificationResultItem file in files)
+        foreach (VerificationResultItem? file in files.AsSpan(start, end - start))
         {
-            if (!file.DestinationStatuses.TryGetValue(destinationId, out FileMatchStatus? match))
+            if (file is null || !file.DestinationStatuses.TryGetValue(destinationId, out FileMatchStatus? match))
             {
                 continue;
             }
@@ -128,11 +127,11 @@ public sealed class ParityMap
         }
 
         return new ParityMapCell(
-            FirstFileIndex: firstFileIndex,
+            FirstFileIndex: start,
             VerifiedCount: verified,
             MissingCount: missing,
             CorruptCount: corrupt,
-            NotCheckedCount: files.Length - verified - missing - corrupt);
+            NotCheckedCount: end - start - verified - missing - corrupt);
     }
 
     private static List<ParityMapLabel> BuildAxisLabels(VerificationResultItem[] files, int[] cellStarts)

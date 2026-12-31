@@ -25,6 +25,29 @@ internal static class FrameOrder
     }
 
     /// <summary>
+    /// Returns for each file its position in the order of <see cref="Sort"/>.
+    /// </summary>
+    public static int[] GetPositions(IReadOnlyList<MediaFile> files)
+    {
+        int[] sorted = new int[files.Count];
+        SortKey[] keys = new SortKey[files.Count];
+        for (int index = 0; index < sorted.Length; index++)
+        {
+            sorted[index] = index;
+            keys[index] = new SortKey(files[index].RelativePath);
+        }
+
+        Array.Sort(keys, sorted);
+        int[] positions = new int[sorted.Length];
+        for (int position = 0; position < sorted.Length; position++)
+        {
+            positions[sorted[position]] = position;
+        }
+
+        return positions;
+    }
+
+    /// <summary>
     /// Returns the digits at the end of the file name, or an empty string if it does not end with a number.
     /// </summary>
     public static string GetFrameNumber(string relativePath) => new SortKey(relativePath).FrameNumber.ToString();

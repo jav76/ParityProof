@@ -21,13 +21,13 @@ namespace ParityProof.App.Controls;
 /// Draws one lane per backup that shows where on the card files are missing or damaged. A part of the card can be
 /// selected with the pointer or the keyboard. Shapes and colors come from Themes/StatusMark.axaml.
 /// </summary>
-[PseudoClasses(PC_EMPTY, PC_INCOMPLETE, PC_COUNTING, PC_COUNTED, PC_RESULT_HIDDEN, PC_MANY)]
+[PseudoClasses(PC_EMPTY, PC_INCOMPLETE, PC_COUNTING, PC_LIVE, PC_RESULT_HIDDEN, PC_MANY)]
 public sealed class ParityStrip : TemplatedControl
 {
     private const string PC_EMPTY = ":empty";
     private const string PC_INCOMPLETE = ":incomplete";
     private const string PC_COUNTING = ":counting";
-    private const string PC_COUNTED = ":counted";
+    private const string PC_LIVE = ":live";
     private const string PC_RESULT_HIDDEN = ":resulthidden";
     private const string PC_MANY = ":many";
 
@@ -106,7 +106,8 @@ public sealed class ParityStrip : TemplatedControl
     }
 
     /// <summary>
-    /// One entry per backup while files are only counted. It hides <see cref="Map"/> and never looks verified.
+    /// One entry per backup while there is no final result. It hides <see cref="Map"/>. Its cells cannot be selected, and
+    /// the legend and the text of every lane say that the check is not finished.
     /// </summary>
     public IReadOnlyList<ParityStripProgress>? Progress
     {
@@ -174,7 +175,11 @@ public sealed class ParityStrip : TemplatedControl
         {
             DrawAxis(context, Map!);
             DrawSelection(context);
-            DrawCells(context, Map!);
+            for (int lane = 0; lane < LaneCount; lane++)
+            {
+                DrawCells(context, _layout, lane, Map!.Rows[lane].Cells);
+            }
+
             DrawHighlightedFile(context);
             DrawPointerAndCursor(context);
         }
@@ -206,9 +211,14 @@ public sealed class ParityStrip : TemplatedControl
             // The results then start with the totals of the lane, not with one good cell.
             _isCursorOnName |= Progress is not null;
             UpdateState();
+            if (change.Property == ProgressProperty)
+            {
+                UpdateTip();
+            }
+
             (ControlAutomationPeer.FromElement(this) as ParityStripAutomationPeer)?.UpdateLanes();
 
-            // The number of counted files changes many times per second, too often to read each one out.
+            // Live results change several times per second, too often to read each one out.
             if (Progress is null || change.OldValue is null)
             {
                 AnnouncePosition();
@@ -409,9 +419,9 @@ public sealed class ParityStrip : TemplatedControl
             return $"{progress.BackupName}: result not shown during the duplicate scan";
         }
 
-        return progress.FileCount == 0
+        return progress.Cells is null
             ? $"{progress.BackupName}: not checked yet"
-            : $"{progress.BackupName}: {progress.CheckedCount:N0} of {progress.FileCount:N0} files checked, results not known yet";
+            : $"{progress.BackupName}, check not finished: {ParityMapText.DescribeCounts(progress.Cells)}";
     }
 
     private string DescribeCells(int lane, int firstCell, int lastCell)
@@ -519,7 +529,7 @@ public sealed class ParityStrip : TemplatedControl
         FindCellOfFile(map, selection.FirstFileIndex) == Math.Min(_anchorCell, _cursorCell) &&
         FindCellOfFile(map, selection.FirstFileIndex + selection.FileCount - 1) == Math.Max(_anchorCell, _cursorCell);
 
-    // Only the numbers change many times per second, and they need no new layout.
+    // Only the cells change several times per second, and they need no new layout.
     private bool HasSameLanes(IReadOnlyList<ParityStripProgress>? oldProgress) =>
         Progress is not null && oldProgress is not null &&
         Progress.Select(lane => lane.BackupName).SequenceEqual(oldProgress.Select(lane => lane.BackupName));
@@ -530,7 +540,7 @@ public sealed class ParityStrip : TemplatedControl
         PseudoClasses.Set(PC_EMPTY, LaneCount == 0);
         PseudoClasses.Set(PC_MANY, LaneCount >= MANY_LANES);
         PseudoClasses.Set(PC_COUNTING, Progress is not null);
-        PseudoClasses.Set(PC_COUNTED, Progress?.Any(progress => progress.CheckedCount > 0) == true);
+        PseudoClasses.Set(PC_LIVE, Progress?.Any(progress => progress.Cells is not null) == true);
         PseudoClasses.Set(PC_RESULT_HIDDEN, Progress?.Any(progress => progress.IsResultHidden) == true);
         PseudoClasses.Set(
             PC_INCOMPLETE,
@@ -727,20 +737,16 @@ public sealed class ParityStrip : TemplatedControl
         }
     }
 
-    private void DrawCells(DrawingContext context, ParityMap map)
+    private void DrawCells(DrawingContext context, ParityStripLayout layout, int lane, IReadOnlyList<ParityMapCell> cells)
     {
         foreach (StatusKind status in DrawOrder)
         {
             CellLook look = FindLook(status);
-            for (int lane = 0; lane < map.Rows.Count; lane++)
+            for (int cell = 0; cell < cells.Count; cell++)
             {
-                IReadOnlyList<ParityMapCell> cells = map.Rows[lane].Cells;
-                for (int cell = 0; cell < cells.Count; cell++)
+                if (cells[cell].Status.ToStatusKind() == status)
                 {
-                    if (cells[cell].Status.ToStatusKind() == status)
-                    {
-                        DrawCell(context, _layout.GetCell(lane, cell), look);
-                    }
+                    DrawCell(context, layout.GetCell(lane, cell), look);
                 }
             }
         }
@@ -748,31 +754,27 @@ public sealed class ParityStrip : TemplatedControl
 
     private void DrawProgress(DrawingContext context, IReadOnlyList<ParityStripProgress> lanes)
     {
-        CellLook notChecked = FindLook(StatusKind.NotChecked);
-        CellLook counted = notChecked with { Shape = FindThemeResource<Geometry>("ParityStripShapeCounted") };
         for (int lane = 0; lane < lanes.Count; lane++)
         {
             ParityStripProgress progress = lanes[lane];
-            if (progress.FileCount == 0)
+            if (progress.Cells is { } cells)
             {
-                // One long dash, because it is not known how many files the lane stands for.
-                Rect area = _layout.GetLane(lane);
-                context.FillRectangle(FindThemeResource<IBrush>("SurfaceRaised"), area.Deflate(new Thickness(0, area.Height / 8)));
-                if (!progress.IsResultHidden)
-                {
-                    context.FillRectangle(notChecked.Brush, new Rect(area.X, area.Center.Y - 1, area.Width, 2));
-                }
-
+                DrawCells(
+                    context,
+                    new ParityStripLayout(Bounds.Width, _layout.LanesLeft, LaneHeight, lanes.Count, cells.Count),
+                    lane,
+                    cells);
                 continue;
             }
 
-            int cellCount = Math.Min(CellCapacity, progress.FileCount);
-            ParityStripLayout layout = new(Bounds.Width, _layout.LanesLeft, LaneHeight, lanes.Count, cellCount);
-            for (int cell = 0; cell < cellCount; cell++)
+            // One long dash, because it is not known how many files the lane stands for.
+            Rect area = _layout.GetLane(lane);
+            context.FillRectangle(FindThemeResource<IBrush>("SurfaceRaised"), area.Deflate(new Thickness(0, area.Height / 8)));
+            if (!progress.IsResultHidden)
             {
-                long filesUpToHere = (cell + 1L) * progress.FileCount / cellCount;
-                bool isCounted = filesUpToHere <= progress.CheckedCount;
-                DrawCell(context, layout.GetCell(lane, cell), isCounted ? counted : notChecked);
+                context.FillRectangle(
+                    FindThemeResource<IBrush>("StatusNotChecked"),
+                    new Rect(area.X, area.Center.Y - 1, area.Width, 2));
             }
         }
     }

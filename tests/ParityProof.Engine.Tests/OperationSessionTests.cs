@@ -435,6 +435,41 @@ public sealed class OperationSessionTests
         });
     }
 
+    [Theory]
+    [InlineData(OperationState.Completed)]
+    [InlineData(OperationState.Cancelled)]
+    [InlineData(OperationState.Failed)]
+    public void TheEnd_LeavesNoLiveResults(OperationState endState)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            HeldStep held = new() { ObservesCancellation = true };
+            Task<OperationOutcome> run = RunStepAsync(held.RunAsync);
+            OperationStep step = await held.Started.WaitAsync(_timeout);
+            LiveResults results = new([], cellCount: 1);
+            step.Report<int>(_ => new OperationProgress { LiveResults = results }).Report(0);
+            await Task.Yield();
+            Assert.Same(results, _session.Current.Progress.LiveResults);
+
+            switch (endState)
+            {
+                case OperationState.Completed:
+                    held.Finish(1);
+                    break;
+                case OperationState.Cancelled:
+                    _session.Cancel();
+                    break;
+                default:
+                    held.Fail(new IOException());
+                    break;
+            }
+
+            await run.WaitAsync(_timeout);
+            Assert.Equal(endState, State);
+            Assert.Null(_session.Current.Progress.LiveResults);
+        });
+    }
+
     [Fact]
     public void SecondRun_IsRefusedAndChangesNothing()
     {

@@ -282,7 +282,7 @@ public sealed class RunViewTests : MainWindowTest
         app.ShowSnapshot(DesignTimeData.CreateCheck(OperationState.Running));
         app.ShowSnapshot(DesignTimeData.CreateCheck(OperationState.Completed));
 
-        Assert.Equal(["Check started.", "Check ended."], announced);
+        Assert.Equal(["Check started.", "First problem found. The check is not finished.", "Check ended."], announced);
         Assert.True(region.IsEffectivelyVisible);
         Assert.True(region.Bounds is { Width: <= 1, Height: <= 1 });
     }

@@ -37,6 +37,8 @@ public sealed partial class RunViewModel : ViewModelBase
     private TimeSpan _announcedAt;
     private int _announcedSteps;
     private bool _hasNoResult;
+    private bool _isProblemAnnounced;
+    private bool _areLiveResultsDiscarded;
 
     public RunViewModel(TimeProvider? timeProvider = null)
     {
@@ -48,17 +50,16 @@ public sealed partial class RunViewModel : ViewModelBase
     private RunDisplay _display = new();
 
     /// <summary>
-    /// One lane per backup with the number of checked files. Null until a check has said which backups it uses.
+    /// One lane per backup with the results so far. Null until a check has said which backups it uses, in a check without
+    /// backups, and after <see cref="DiscardLiveResults"/>. It changes together with <see cref="Display"/>, so both change
+    /// rarely enough to be the signal for everything else that shows live results.
     /// </summary>
-    /// <remarks>
-    /// The engine finishes a file for all backups at once and reports one number, so all lanes fill together.
-    /// </remarks>
     [ObservableProperty]
     private IReadOnlyList<ParityStripProgress>? _stripProgress;
 
     /// <summary>
-    /// What a screen reader says next. It changes at the start and the end, when the user pauses, resumes or cancels, and
-    /// for every quarter of the files, but then at most every 30 seconds.
+    /// What a screen reader says next. It changes at the start and the end, when the user pauses, resumes or cancels, for
+    /// the first problem, and for every quarter of the files, but then at most every 30 seconds.
     /// </summary>
     [ObservableProperty]
     private string _announcement = string.Empty;
@@ -72,10 +73,24 @@ public sealed partial class RunViewModel : ViewModelBase
     public ObservableCollection<DriveActivityViewModel> Drives { get; } = [];
 
     /// <summary>
+    /// What the running check has found so far. Null when no check runs, and after <see cref="DiscardLiveResults"/>.
+    /// </summary>
+    public LiveResults? LiveResults => _areLiveResultsDiscarded ? null : _latest.Progress.LiveResults;
+
+    /// <summary>
     /// The running operation will end without a result, for example because a backup is not connected. The end is then
     /// not announced like that of a complete run.
     /// </summary>
     public void ExpectNoResult() => _hasNoResult = true;
+
+    /// <summary>
+    /// Shows nothing more of what the running check finds. The next operation starts anew.
+    /// </summary>
+    public void DiscardLiveResults()
+    {
+        _areLiveResultsDiscarded = true;
+        StripProgress = null;
+    }
 
     public void Show(OperationSnapshot snapshot)
     {
@@ -101,16 +116,12 @@ public sealed partial class RunViewModel : ViewModelBase
             StripProgress = null;
             Drives.Clear();
             _hasNoResult = false;
+            _isProblemAnnounced = false;
+            _areLiveResultsDiscarded = false;
         }
 
         if (isNewPhase)
         {
-            if (!isNewStep)
-            {
-                // The last report of the part before, with all its files done, usually came too soon to be shown.
-                ShowInStrip(previous);
-            }
-
             _timeLeft = new TimeLeftText();
             _slowestDrive = new SlowestDrive();
             _announcedSteps = 0;
@@ -179,22 +190,16 @@ public sealed partial class RunViewModel : ViewModelBase
         }
     }
 
-    // Once a check looks for duplicates, every file is checked and the numbers count other files. The lanes stay full.
     private void ShowInStrip(OperationSnapshot snapshot)
     {
-        OperationProgress progress = snapshot.Progress;
-        if (snapshot.Kind != OperationKind.Verification || progress.Phase == OperationPhase.LookingForDuplicates)
+        if (snapshot.Kind != OperationKind.Verification || _areLiveResultsDiscarded)
         {
             return;
         }
 
-        (int done, int total) = progress.Phase == OperationPhase.ProcessingFiles
-            ? (progress.FilesDone, progress.FilesTotal)
-            : (0, 0);
-        List<ParityStripProgress> lanes = snapshot.Drives
-            .Where(drive => !drive.IsCard)
-            .Select(backup => new ParityStripProgress(backup.Name, done, total))
-            .ToList();
+        List<ParityStripProgress> lanes = snapshot.Progress.LiveResults?.GetRows() is { Count: > 0 } rows
+            ? rows.Select(row => new ParityStripProgress(row.Destination.Name) { Cells = row.Cells }).ToList()
+            : snapshot.Drives.Where(drive => !drive.IsCard).Select(backup => new ParityStripProgress(backup.Name)).ToList();
         if (lanes.Count > 0 && StripProgress?.SequenceEqual(lanes) != true)
         {
             StripProgress = lanes;
@@ -369,6 +374,11 @@ public sealed partial class RunViewModel : ViewModelBase
                 OperationState.Cancelling => $"{Display.Headline}.",
                 _ => $"{name} resumed."
             });
+        }
+        else if (snapshot.State == OperationState.Running && !_isProblemAnnounced && LiveResults?.HasProblems == true)
+        {
+            _isProblemAnnounced = true;
+            Announce("First problem found. The check is not finished.");
         }
         else if (snapshot.State == OperationState.Running && progress.FilesTotal > 0)
         {
