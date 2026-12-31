@@ -1143,7 +1143,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
         else if (FlatpakSandbox.KeepsToItself(path))
         {
-            advice = $"Restart ParityProof. If that does not help, allow the folder and restart again: {ALLOW_COMMAND}";
+            advice = $"Connect the drive, then restart ParityProof. If that does not help, allow the folder and restart again: " +
+                ALLOW_COMMAND;
         }
 
         problem = advice is null

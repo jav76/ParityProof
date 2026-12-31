@@ -18,7 +18,6 @@ public static class FlatpakSandbox
     private const int MOUNT_ROOT_FIELD = 3;
     private const int MOUNT_POINT_FIELD = 4;
     private const int OPTIONAL_FIELDS_START = 6;
-    private const string WHOLE_FILE_SYSTEM = "/";
 
     private static readonly string[] _driveFolders = ["/media", REMOVABLE_DRIVES_FOLDER, "/mnt"];
 
@@ -61,10 +60,11 @@ public static class FlatpakSandbox
     }
 
     // Without mount propagation (the default on Linux systems without systemd), a drive connected after the app started
-    // stays invisible, and its empty mount folder on the system disk would pass as the backup.
+    // stays invisible, and its empty mount folder on the system disk would pass as the backup. If the mount shows another
+    // folder or a whole file system, a drive is already connected right there.
     private static bool MissesNewDrives(string mountPoint, string[] fields) =>
         Array.IndexOf(_driveFolders, mountPoint) >= 0 &&
-        fields[MOUNT_ROOT_FIELD] != WHOLE_FILE_SYSTEM &&
+        fields[MOUNT_ROOT_FIELD].EndsWith(mountPoint[mountPoint.LastIndexOf('/')..], StringComparison.Ordinal) &&
         !Array.Exists(
             fields[Math.Min(OPTIONAL_FIELDS_START, fields.Length)..],
             field => field.StartsWith("master:", StringComparison.Ordinal) ||

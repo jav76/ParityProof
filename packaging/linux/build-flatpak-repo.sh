@@ -65,9 +65,9 @@ check_published_key() {
         awk -F: '$1 == "fpr" && !found { print $10; found = 1 }') || published_key=""
 
     local change="The published site uses signing key ${published_key:-(unreadable)}, not $KEY_ID"
-    [ "$published_key" != "$KEY_ID" ] || change="The subkeys or expiry date of signing key $KEY_ID have changed"
-    [ "${ALLOW_KEY_CHANGE:-}" = "true" ] || fail "$change. Installed apps would stop updating."
-    echo "::warning::$change. Installed apps stop updating until users install again." >&2
+    [ "$published_key" != "$KEY_ID" ] || change="Signing key $KEY_ID has changed since it was published (subkeys, expiry date or user IDs)"
+    [ "${ALLOW_KEY_CHANGE:-}" = "true" ] || fail "$change. Installed apps may stop updating."
+    echo "::warning::$change. Installed apps may stop updating until users install again." >&2
 }
 
 check_published_key

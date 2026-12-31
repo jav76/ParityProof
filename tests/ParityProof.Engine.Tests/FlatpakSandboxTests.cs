@@ -73,6 +73,9 @@ public sealed class FlatpakSandboxTests
     [InlineData("/media /run/media rw,relatime - tmpfs", true)]
     // A drive mounted at the folder itself is really there.
     [InlineData("/ /mnt rw,relatime - ext4", false)]
+    [InlineData("/@data /mnt rw,relatime - btrfs", false)]
+    [InlineData("/data/photos /mnt rw,relatime - ext4", false)]
+    [InlineData("/@/mnt /mnt rw,relatime - btrfs", true)]
     public void IsOnPrivateMount_IsTrueWhereANewDriveWouldNotAppear(string mount, bool expected)
     {
         string mountPoint = mount.Split(' ')[1];

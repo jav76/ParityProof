@@ -221,11 +221,11 @@ client install "$SITE_URL/parityproof.flatpakref" > "$CLIENT_LOG" 2>&1 || fail "
 reset_bundles
 use_release 1.0.0 stable
 use_release 1.1.0-beta.1 beta
-expect_failure "The published key is not replaced by accident" "Installed apps would stop updating" build_site other
+expect_failure "The published key is not replaced by accident" "Installed apps may stop updating" build_site other
 cp -r "$WORK_DIR/key-good" "$WORK_DIR/key-extended"
 EXTENDED_KEY=$(gpg --homedir "$WORK_DIR/key-extended" --with-colons --list-keys 2> /dev/null | awk -F: '$1 == "fpr" { print $10; exit }')
 gpg --homedir "$WORK_DIR/key-extended" --batch --quiet --passphrase '' --quick-add-key "$EXTENDED_KEY" rsa2048 sign never
-expect_failure "A new subkey on the published key is noticed" "subkeys or expiry date" build_site extended
+expect_failure "A new subkey on the published key is noticed" "has changed since it was published" build_site extended
 ALLOW_KEY_CHANGE=true publish other
 expect_failure "A repository signed with another key is rejected" "signature" \
     client install parityproof "$APP_ID//beta"
