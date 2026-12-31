@@ -48,11 +48,11 @@ When a window test fails, a screenshot is saved to `failed-windows` in the test 
 
 `WindowScenes.cs` describes every state of the main window once. `WindowSceneTests` checks each of them at 960 x 650, 1440 x 900 and 1920 x 1080, with text at 100% and 160%:
 
-1. The buttons that apply now are fully visible, and only the most important one is highlighted.
+1. The buttons that apply now are fully visible and can be used, and only the most important one is highlighted.
 2. At least five files are visible whenever files are listed.
 3. No text is cut off without an ellipsis or a tooltip.
 4. Everything that can be used has an accessible name and can be reached with Tab.
-5. Nothing says that something is fine without a finished check.
+5. Nothing says that something is fine without a finished check. The strips, the numbers on the tabs and the facts show a result only while it applies, and lists of live or old results say so.
 
 When you add a state, add it to `WindowScenes.All`. What needs scrolling at a size is listed with its reason in `KnownLimit.cs`. Everything else must be fixed.
 

@@ -19,9 +19,14 @@ internal sealed record WindowScene(string Name, string Description, string Headl
     public string? PrimaryAction { get; init; }
 
     /// <summary>
-    /// The accessible names of the other buttons that must be in sight.
+    /// The accessible names of the other buttons that must be in sight and can be used.
     /// </summary>
     public IReadOnlyList<string> Actions { get; init; } = [];
+
+    /// <summary>
+    /// The accessible names of the buttons that must be in sight, but cannot be used now.
+    /// </summary>
+    public IReadOnlyList<string> DisabledActions { get; init; } = [];
 
     public bool ListsFiles { get; init; }
 
@@ -31,7 +36,46 @@ internal sealed record WindowScene(string Name, string Description, string Headl
     public IReadOnlyList<string> Successes { get; init; } = [];
 
     /// <summary>
+    /// Only a finished check that still applies can stand behind <see cref="StripContent.Final"/>.
+    /// </summary>
+    public StripContent Strips { get; init; } = StripContent.NotChecked;
+
+    /// <summary>
+    /// The tabs with a number, for example "Verified 1,169". The numbers must be from a check or scan that still applies.
+    /// </summary>
+    public IReadOnlyList<string> Counts { get; init; } = [];
+
+    /// <summary>
+    /// The line below the verdict that says what was checked. Only for a finished check that still applies.
+    /// </summary>
+    public string? Facts { get; init; }
+
+    /// <summary>
+    /// The line that says why the listed files are not the result of a finished check that still applies.
+    /// </summary>
+    public string? ListNote { get; init; }
+
+    /// <summary>
     /// The finished check says that the card can be formatted.
     /// </summary>
     public bool IsSafe { get; init; }
+}
+
+/// <summary>
+/// What the parity strips show.
+/// </summary>
+internal enum StripContent
+{
+    /// <summary>
+    /// There is no strip, because there is no backup.
+    /// </summary>
+    None,
+    NotChecked,
+    Live,
+
+    /// <summary>
+    /// There is a result, but it is not shown during a duplicate scan.
+    /// </summary>
+    Hidden,
+    Final
 }
