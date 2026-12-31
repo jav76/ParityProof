@@ -81,12 +81,7 @@ public sealed class FinishedFileReportingTests : IDisposable
 
         IReadOnlyList<VerificationResultItem> results = await VerifyAsync(VerificationMode.Quick, cache);
 
-        string[] expected =
-        [
-            Path.Combine("A", "IMG_0001.JPG"),
-            Path.Combine("A", "IMG_0002.JPG"),
-            Path.Combine("B", "IMG_0001.JPG"),
-        ];
+        string[] expected = ["A/IMG_0001.JPG", "A/IMG_0002.JPG", "B/IMG_0001.JPG"];
         Assert.Equal(expected, filesAtScanEnd.Select(file => file.RelativePath));
         Assert.Equal(expected, results.Select(result => result.SourceFile.RelativePath));
         Assert.All(_log.Reports.Where(report => report.FinishedFiles.Count > 0), report =>
