@@ -385,7 +385,8 @@ internal static class TestViewModel
         engine ?? new MultiDestinationVerifier(),
         new DuplicateScan(duplicateAnalyzer ?? new DuplicateAnalyzer()),
         copier ?? new MediaCopier(),
-        driveDetector ?? new ScriptedDriveDetector());
+        driveDetector ?? new ScriptedDriveDetector(),
+        new MediaDetailsReader());
 }
 
 /// <summary>

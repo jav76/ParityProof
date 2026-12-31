@@ -54,6 +54,24 @@ public sealed class AppLifetimeTests : IDisposable
         Assert.Equal(["drives", "cache"], _ended);
     }
 
+    [AvaloniaFact]
+    public void ClosingTheWindowWhileAFileIsLoading_StopsTheLoading()
+    {
+        InspectorViewModel? inspector = null;
+
+        RunApp((window, viewModel) =>
+        {
+            inspector = viewModel.Inspector;
+            viewModel.SelectedMediaItem = InspectorTests.CreateFileWithEveryBackupResult();
+            Assert.Equal(InspectorState.Loading, inspector.State);
+
+            window.Close();
+        });
+
+        Assert.Equal(InspectorState.Empty, inspector?.State);
+        Assert.Equal(["drives", "cache"], _ended);
+    }
+
     // The system asks the same way when the user logs out or shuts down.
     [AvaloniaFact]
     public void ShutdownWhenNothingRuns_DisposesWhatTheAppCreated()

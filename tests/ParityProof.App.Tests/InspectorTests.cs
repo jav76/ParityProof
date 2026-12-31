@@ -3,12 +3,16 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using ParityProof.App.Controls;
 using ParityProof.App.ViewModels;
+using ParityProof.App.Views;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 using Xunit;
@@ -84,8 +88,122 @@ public sealed class InspectorTests : MainWindowTest
         await WaitForPreviewAsync(app);
         Assert.Equal(new[] { NO_PREVIEW }, VisiblePreviewStates(app));
 
-        app.ViewModel.InspectorThumbnail = new WriteableBitmap(new PixelSize(4, 3), new Vector(96, 96));
+        app.MediaDetails.KeepReading = true;
+        app.ViewModel.SelectedMediaItem = app.ViewModel.FilteredItems[2];
+        string filePath = app.ViewModel.FilteredItems[2].FullPath;
+        app.MediaDetails.FinishMetadata(filePath, ExifMetadataInfo.Empty);
+        app.Settle();
+        app.MediaDetails.FinishPreview(filePath, CreatePreview());
+        app.Settle();
         Assert.Equal(new[] { PREVIEW }, VisiblePreviewStates(app));
+    }
+
+    [AvaloniaFact]
+    public async Task MovingToAnotherFile_ReplacesAPreviewThatIsOnTheScreen()
+    {
+        MainWindowHarness app = await OpenWithThreeFilesAsync();
+        app.MediaDetails.KeepReading = true;
+        WriteableBitmap[] previews = [CreatePreview(), CreatePreview()];
+        for (int i = 0; i < previews.Length; i++)
+        {
+            MediaItemViewModel item = app.ViewModel.FilteredItems[i];
+            app.ViewModel.SelectedMediaItem = item;
+            app.Settle();
+            app.MediaDetails.FinishMetadata(item.FullPath, ExifMetadataInfo.Empty);
+            app.Settle();
+            app.MediaDetails.FinishPreview(item.FullPath, previews[i]);
+            app.Settle();
+            Assert.Same(previews[i], FindPreview(app).Source);
+        }
+
+        app.ViewModel.SelectedMediaItem = null;
+
+        Assert.Null(FindPreview(app).Source);
+        app.Settle();
+    }
+
+    [AvaloniaFact]
+    public async Task CloseButton_ClosesTheInspectorAndKeepsTheFile()
+    {
+        MainWindowHarness app = await OpenWithThreeFilesAsync();
+        app.ViewModel.SelectedMediaItem = app.ViewModel.FilteredItems[1];
+        app.Settle();
+
+        Point closeButton = app.BoundsInWindow(app.Find<Button>("Close Inspector")).Center;
+        app.Window.MouseDown(closeButton, MouseButton.Left);
+        app.Window.MouseUp(closeButton, MouseButton.Left);
+        app.Settle();
+
+        Assert.False(app.ViewModel.IsInspectorOpen);
+        Assert.Equal("IMG_0002.CR3", app.ViewModel.SelectedMediaItem?.FileName);
+        Assert.Equal("IMG_0002.CR3", app.ViewModel.Inspector.Item?.FileName);
+    }
+
+    [AvaloniaFact]
+    public void Details_ShowTheFileAndItsCameraData()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 1);
+        app.MediaDetails.KeepReading = true;
+        MediaItemViewModel item = CreateFileWithEveryBackupResult();
+        app.ViewModel.SelectedMediaItem = item;
+        app.MediaDetails.FinishMetadata(item.FullPath, new ExifMetadataInfo(
+            "Canon", "Canon EOS R5", "RF24-70mm F2.8 L IS USM", "2026:01:01 12:00:00", "8192 x 5464",
+            "ISO 400", "1/250s", "f/2.8", "50mm", HasExif: true));
+        app.Settle();
+
+        Assert.Equal(
+            [
+                "IMG_0002.CR3",
+                item.SizeFormatted,
+                "DCIM/100EOSR5/IMG_0002.CR3",
+                LOADING,
+                "Backups",
+                "Checksums of the file on the card",
+                "Head", "0x1111222233334444",
+                "Tail", "0x5555666677778888",
+                "Deep", "0xAABBCCDDEEFF0011",
+                "Camera and exposure",
+                "Canon EOS R5",
+                "RF24-70mm F2.8 L IS USM",
+                "50mm • f/2.8 • 1/250s • ISO 400",
+                "Captured: 2026:01:01 12:00:00",
+                "Resolution: 8192 x 5464"
+            ],
+            app.Window.GetVisualDescendants().OfType<InspectorView>().Single().GetVisualDescendants().OfType<TextBlock>()
+                .Where(text => text.IsEffectivelyVisible && text.TemplatedParent is null && text.DataContext is InspectorViewModel)
+                .Select(text => text.Text));
+    }
+
+    [AvaloniaFact]
+    public async Task OpeningTheInspectorAgain_ReadsAFileWithoutAPreviewAgain()
+    {
+        MainWindowHarness app = await OpenWithThreeFilesAsync();
+        MediaItemViewModel item = app.ViewModel.FilteredItems[1];
+        app.ViewModel.SelectedMediaItem = item;
+        await WaitForPreviewAsync(app);
+        Assert.Equal([item.FullPath], app.MediaDetails.Files);
+        Assert.Equal(InspectorState.NoPreview, app.ViewModel.Inspector.State);
+
+        app.ViewModel.CloseInspectorCommand.Execute(null);
+        app.Settle();
+        Assert.Equal([item.FullPath], app.MediaDetails.Files);
+        app.DoubleClick(FindRow(app, "IMG_0002.CR3"));
+
+        Assert.True(app.ViewModel.IsInspectorOpen);
+        Assert.Equal([item.FullPath, item.FullPath], app.MediaDetails.Files);
+    }
+
+    [AvaloniaFact]
+    public void ScreenReaders_ReadTheDetailsWithoutAnUnnamedElementAroundThem()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 1);
+        app.ShowInInspector(CreateFileWithEveryBackupResult());
+        AutomationPeer view = ControlAutomationPeer.CreatePeerForElement(
+            app.Window.GetVisualDescendants().OfType<InspectorView>().Single());
+
+        Assert.False(view.IsControlElement());
+        Assert.False(view.IsContentElement());
+        Assert.NotEmpty(view.GetChildren());
     }
 
     [AvaloniaFact]
@@ -167,13 +285,18 @@ public sealed class InspectorTests : MainWindowTest
 
     private static async Task WaitForPreviewAsync(MainWindowHarness app)
     {
-        while (app.ViewModel.IsLoadingThumbnail)
+        while (app.ViewModel.Inspector.IsLoading)
         {
             await Task.Delay(5, TestContext.Current.CancellationToken);
         }
 
         app.Settle();
     }
+
+    private static WriteableBitmap CreatePreview() => new(new PixelSize(4, 3), new Vector(96, 96));
+
+    private static Image FindPreview(MainWindowHarness app) =>
+        app.Window.GetVisualDescendants().OfType<InspectorView>().Single().GetVisualDescendants().OfType<Image>().Single();
 
     private static DataGridRow FindRow(MainWindowHarness app, string fileName) =>
         app.Window.GetVisualDescendants().OfType<DataGridRow>()

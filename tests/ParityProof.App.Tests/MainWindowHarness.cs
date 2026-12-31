@@ -22,7 +22,7 @@ using Xunit;
 namespace ParityProof.App.Tests;
 
 /// <summary>
-/// The real main window and view model, with scripted engines and drives, and without a cache.
+/// The real main window and view model, with scripted engines, drives and media details, and without a cache.
 /// </summary>
 internal sealed class MainWindowHarness : IDisposable
 {
@@ -32,7 +32,7 @@ internal sealed class MainWindowHarness : IDisposable
     {
         _rootDir = Path.Combine(Path.GetTempPath(), "ParityProof_Window_" + Guid.NewGuid().ToString("N"));
         CardDir = CreateDirectory("EOS_DIGITAL");
-        ViewModel = new MainViewModel(Engine, new DuplicateScan(DuplicateAnalyzer), new MediaCopier(), Drives)
+        ViewModel = new MainViewModel(Engine, new DuplicateScan(DuplicateAnalyzer), new MediaCopier(), Drives, MediaDetails)
         {
             SourcePath = CardDir
         };
@@ -51,6 +51,8 @@ internal sealed class MainWindowHarness : IDisposable
     public ScriptedDuplicateAnalyzer DuplicateAnalyzer { get; } = new();
 
     public ScriptedDriveDetector Drives { get; } = new();
+
+    public ScriptedMediaDetailsReader MediaDetails { get; } = new();
 
     public string CardDir { get; }
 
@@ -118,13 +120,13 @@ internal sealed class MainWindowHarness : IDisposable
     }
 
     /// <summary>
-    /// Selects a file that did not come from a verification. The preview is not loaded, because the file does not exist.
+    /// Selects a file that did not come from a verification, and waits until its details are read.
     /// </summary>
     public void ShowInInspector(MediaItemViewModel item)
     {
         ViewModel.FilteredItems.Add(item);
         ViewModel.SelectedMediaItem = item;
-        while (ViewModel.IsLoadingThumbnail)
+        while (ViewModel.Inspector.IsLoading)
         {
             Dispatcher.UIThread.RunJobs();
         }
