@@ -243,12 +243,12 @@ public sealed class MainWindowLayoutTests : MainWindowTest
         app.ViewModel.IsInspectorOpen = true;
         app.Settle();
 
-        Drag(app, "Drag to resize controls sidebar", 600);
-        Drag(app, "Drag to resize inspector width", -600);
+        Drag(app, "Width of the setup", 600);
+        Drag(app, "Width of the inspector", -600);
         Assert.Equal((expectedSetup, expectedInspector), (app.ViewModel.SidebarWidth, app.ViewModel.InspectorWidth));
 
-        Drag(app, "Drag to resize controls sidebar", -400);
-        Drag(app, "Drag to resize inspector width", 400);
+        Drag(app, "Width of the setup", -400);
+        Drag(app, "Width of the inspector", 400);
         Assert.Equal((240, 280), (app.ViewModel.SidebarWidth, app.ViewModel.InspectorWidth));
     }
 
@@ -263,22 +263,20 @@ public sealed class MainWindowLayoutTests : MainWindowTest
         app.ViewModel.SetTextScaleCommand.Execute(scale);
         app.Settle();
 
-        Drag(app, "Drag to resize controls sidebar", 60);
+        Drag(app, "Width of the setup", 60);
 
         Control setup = app.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == "SetupColumn");
         Assert.Equal((expectedWidth, 300), (app.BoundsInWindow(setup).Width, app.ViewModel.SidebarWidth));
 
         app.ViewModel.ResetTextScaleCommand.Execute(null);
         app.Settle();
-        Drag(app, "Drag to resize controls sidebar", 60);
+        Drag(app, "Width of the setup", 60);
         Assert.Equal((360, 360), (app.BoundsInWindow(setup).Width, app.ViewModel.SidebarWidth));
     }
 
-    private static void Drag(MainWindowHarness app, string handleToolTip, double distance)
+    private static void Drag(MainWindowHarness app, string splitterName, double distance)
     {
-        Border handle = app.Window.GetVisualDescendants().OfType<Border>()
-            .Single(border => ToolTip.GetTip(border) as string == handleToolTip);
-        Point start = app.BoundsInWindow(handle).Center;
+        Point start = app.BoundsInWindow(app.Find<PanelSplitter>(splitterName)).Center;
         app.Window.MouseDown(start, MouseButton.Left);
         app.Window.MouseMove(start + new Point(distance, 0));
         app.Window.MouseUp(start + new Point(distance, 0), MouseButton.Left);

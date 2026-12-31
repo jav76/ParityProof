@@ -85,6 +85,21 @@ public sealed class BackupCardTests : MainWindowTest
         Assert.Equal("Backup 2", backup.Name);
     }
 
+    [AvaloniaFact]
+    public void AFolderThatIsGone_IsNoticedWhenTheWindowIsActivated()
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 2);
+        Directory.Delete(app.ViewModel.Setup.Destinations[1].RootPath);
+
+        app.Window.Activate();
+        app.Settle();
+        app.WaitForBackups();
+
+        Assert.Equal(
+            [BackupAvailability.Connected, BackupAvailability.NotConnected],
+            app.ViewModel.Setup.Destinations.Select(backup => backup.Availability));
+    }
+
     [AvaloniaTheory]
     [InlineData(960, 650, 5)]
     [InlineData(1440, 900, 2)]

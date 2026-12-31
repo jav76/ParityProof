@@ -42,10 +42,12 @@ shows the window, but at most 250 ms. A slower desktop shows a light window firs
 
 `MainWindow` has two columns. [`ui-review.html`](ui-review.html) is the visual reference.
 
-- **Left, `SetupPanel`:** `SetupView` with the card, backups, check depth and files to include. The check button stays below
-  it, outside the part that scrolls.
-- **Right, from top to bottom:** `VerdictView`, the tabs with the search, then the files or duplicates, with the inspector
-  beside the files.
+- **Left:** `HeaderView`, then `SetupView` with the card, backups, check depth and files to include. The check button stays
+  below it, outside the part that scrolls.
+- **Right, from top to bottom:** `VerdictView`, `FileToolbarView` with the tabs and the search, then `FileListView` or
+  `DuplicatesView`. `InspectorView` is beside the files.
+
+All views except `SetupView` and `InspectorView` show the `MainViewModel` directly.
 
 `VerdictView` shows the headline, the reason, the facts about the check, the actions, messages and one strip per backup. It
 does not scroll with the list, and no filter changes it. While an operation runs, `RunView` takes the place of the headline,
@@ -72,6 +74,18 @@ column, both before the text size is applied.
   and the answers to a question about a backup go below its text. Up to 560 px: `RunView` has a smaller headline, so that
   counting does not add a line.
 - Window up to 900 px wide, for example with large text: the setup is always 240 px wide, and the right column scrolls.
+
+**Edges of the side panels.** A `PanelSplitter` sets the width of the column with the panel, and closes the column while it is
+hidden. `PanelWidthLimits` holds the limits. They only apply when the user moves the edge.
+
+| Input | Effect |
+| :--- | :--- |
+| Drag | Resizes the panel |
+| Left, Right | Resizes the panel by 10 |
+| Double click, Home | Brings the first width back |
+
+An edge can lose the keyboard focus. When the inspector closes, the files get it. When there are none, or when larger text leaves
+the setup only one width, a running operation gets it, or else the button that starts a check.
 
 **Without files,** the place of the list says what to do next: `SetupSteps` before the first check, otherwise one sentence.
 
@@ -168,6 +182,14 @@ Show an icon with the `Icon` control: `<controls:Icon Data="{StaticResource Icon
 
 **Source and license:** all icons were drawn for ParityProof and use the license of the project (MIT). None comes from an
 icon set.
+
+## Shortcuts
+
+`Shortcuts.All` is the only place that names keys that work in the whole window. To add a shortcut, add one line there. It then
+works, and the About panel lists it. Never set a `HotKey` or a second `KeyBinding` for the same keys.
+
+Show the keys in a tooltip or an accessible name with the name of the shortcut in brackets:
+`ToolTip.Tip="{views:WithKeys 'Larger text ([LargerText])'}"` becomes "Larger text (Ctrl++)".
 
 ## Setup
 
@@ -324,7 +346,7 @@ Barlow has no Cyrillic, Greek or Asian letters. File names with those letters us
 | `badge` | `Border` | A short label on a raised surface |
 | `verdict` | `Border` | The colored edge of the verdict: add `safe`, `partial`, `incomplete` or `unsafe`, or `operation` while something runs. The headline beside it always says the same in words |
 | `band` | `Border` | A panel from edge to edge, with a line above and below |
-| `handle` | `Border` | The edge of a side panel that can be dragged: add `left` or `right` for the side with the line |
+| `handle` | `PanelSplitter` | The edge of a side panel that can be moved: add `left` or `right` for the side with the line |
 | `notice` | `Border` | A message: add `warning` or `error` |
 | `total` | `HeaderedContentControl` | A number with its name |
 | `operation` | `ProgressBar` | Progress of a running operation |

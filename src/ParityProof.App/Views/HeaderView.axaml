@@ -1,0 +1,131 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ParityProof.App.ViewModels"
+             xmlns:controls="using:ParityProof.App.Controls"
+             xmlns:views="using:ParityProof.App.Views"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="60"
+             x:Class="ParityProof.App.Views.HeaderView"
+             x:DataType="vm:MainViewModel"
+             AutomationProperties.AccessibilityView="Raw" ClipToBounds="False">
+
+    <Design.DataContext>
+        <x:Static Member="vm:DesignTimeData.MainViewModel" />
+    </Design.DataContext>
+
+    <Grid x:Name="HeaderBar" ColumnDefinitions="*,Auto,Auto" Margin="20,16,4,12">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Border Width="14" Height="18" BorderBrush="{DynamicResource TextPrimary}" BorderThickness="4,0"/>
+            <TextBlock Text="ParityProof" Classes="heading"/>
+        </StackPanel>
+        <Button Grid.Column="1" Classes="quiet" Padding="8,6"
+                AutomationProperties.Name="Text and Interface Scaling and Theme"
+                ToolTip.Tip="{views:WithKeys 'Text size ([LargerText], [SmallerText], [ResetText]) and theme'}">
+            <TextBlock Text="Aa" AutomationProperties.AccessibilityView="Raw"/>
+            <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                    <Border Classes="panel" Width="280">
+                        <StackPanel Spacing="12">
+                            <TextBlock Text="Display" Classes="heading"/>
+                            <TextBlock Text="Adjust text and interface scaling for enhanced readability."
+                                       Classes="supporting" TextWrapping="Wrap"/>
+                            <Separator Background="{DynamicResource Line}" Height="1"/>
+                            <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                                <Button Grid.Column="0" Command="{Binding DecreaseTextScaleCommand}" Classes="secondary"
+                                        IsEnabled="{Binding CanDecreaseScale}"
+                                        AutomationProperties.Name="Decrease text scaling" ToolTip.Tip="{views:WithKeys 'Smaller text ([SmallerText])'}">
+                                    <controls:Icon Data="{StaticResource IconMinus}"/>
+                                </Button>
+                                <TextBlock Grid.Column="1" Text="{Binding TextScalePercentageText}" Classes="heading"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <Button Grid.Column="2" Command="{Binding IncreaseTextScaleCommand}" Classes="secondary"
+                                        IsEnabled="{Binding CanIncreaseScale}"
+                                        AutomationProperties.Name="Increase text scaling" ToolTip.Tip="{views:WithKeys 'Larger text ([LargerText])'}">
+                                    <controls:Icon Data="{StaticResource IconPlus}"/>
+                                </Button>
+                            </Grid>
+                            <UniformGrid Columns="5" ColumnSpacing="4" Margin="0,4,0,0">
+                                <UniformGrid.Styles>
+                                    <Style Selector="Button.secondary">
+                                        <Setter Property="Padding" Value="0,4"/>
+                                        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                                        <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                                    </Style>
+                                </UniformGrid.Styles>
+                                <Button Content="90%" Command="{Binding SetTextScaleCommand}" CommandParameter="0.90" Classes="secondary compact"/>
+                                <Button Content="100%" Command="{Binding SetTextScaleCommand}" CommandParameter="1.00" Classes="secondary compact"/>
+                                <Button Content="110%" Command="{Binding SetTextScaleCommand}" CommandParameter="1.10" Classes="secondary compact"/>
+                                <Button Content="125%" Command="{Binding SetTextScaleCommand}" CommandParameter="1.25" Classes="secondary compact"/>
+                                <Button Content="150%" Command="{Binding SetTextScaleCommand}" CommandParameter="1.50" Classes="secondary compact"/>
+                            </UniformGrid>
+                            <Button Content="Reset to Default (100%)" Command="{Binding ResetTextScaleCommand}" Classes="secondary compact"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                            <TextBlock Text="{views:WithKeys 'Shortcuts: [LargerText] / [SmallerText] / [ResetText]'}" Classes="caption" HorizontalAlignment="Center"/>
+                            <Separator Background="{DynamicResource Line}" Height="1"/>
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Theme" Classes="caption"/>
+                                <controls:ChoiceList ItemsSource="{Binding ThemeChoices}" SelectedItem="{Binding Theme, Mode=TwoWay}"
+                                                     Classes="choices" FontFamily="{StaticResource FontText}" AutomationProperties.Name="Theme">
+                                    <controls:ChoiceList.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" Spacing="16"/>
+                                        </ItemsPanelTemplate>
+                                    </controls:ChoiceList.ItemsPanel>
+                                </controls:ChoiceList>
+                            </StackPanel>
+                            <Separator Background="{DynamicResource Line}" Height="1"/>
+                            <StackPanel Spacing="6">
+                                <Button Content="Reset all preferences" Command="{Binding ResetPreferencesCommand}" Classes="secondary compact"
+                                        AutomationProperties.HelpText="{Binding #ResetExplanation.Text}"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                                <TextBlock x:Name="ResetExplanation" Classes="caption" TextWrapping="Wrap"
+                                           Text="Resets the text size, theme, check settings, columns, panel widths and window size. Your card and backups stay selected. If the check mode or file filter changes, you need to check the card again."/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+        <Button Grid.Column="2" Classes="quiet" Padding="8,6" VerticalAlignment="Stretch"
+                AutomationProperties.Name="About ParityProof and Build Information" ToolTip.Tip="About ParityProof">
+            <controls:Icon Data="{StaticResource IconInfo}"/>
+            <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedLeft">
+                    <Border Classes="panel" Width="300">
+                        <StackPanel Spacing="8">
+                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <TextBlock Text="ParityProof" Classes="heading"/>
+                                <Border Classes="badge" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding BuildConfiguration}" Classes="caption"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding AppVersionDisplay}" Classes="data"/>
+                            <Separator Background="{DynamicResource Line}" Height="1"/>
+                            <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="4" Margin="0,2">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Version:" Classes="caption"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding BuildSemVer}" Classes="data"/>
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Commit:" Classes="caption"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding BuildCommitSha}" Classes="data"/>
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Build:" Classes="caption"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding BuildConfiguration}" Classes="data"/>
+                            </Grid>
+                            <Separator Background="{DynamicResource Line}" Height="1"/>
+                            <TextBlock Text="Shortcuts" Classes="section"/>
+                            <ItemsControl ItemsSource="{x:Static views:Shortcuts.All}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="views:Shortcut">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,2">
+                                            <TextBlock Text="{Binding Action}" Classes="supporting"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding AllKeys}" Classes="figures"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </Flyout>
+            </Button.Flyout>
+        </Button>
+    </Grid>
+</UserControl>

@@ -121,7 +121,7 @@ internal sealed class MainWindowHarness : IDisposable
     /// <summary>
     /// Starts a copy with the real copier. The verification after it stays in progress.
     /// </summary>
-    public async Task<Task> StartCopyingAsync()
+    public async Task<Task> StartCopyingAsync(Action? beforeCopy = null)
     {
         Engine.Files = [MediaStatus.Missing];
         await VerifyAsync();
@@ -129,6 +129,7 @@ internal sealed class MainWindowHarness : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(photo)!);
         File.WriteAllBytes(photo, new byte[1024]);
         Engine.KeepRunning = true;
+        beforeCopy?.Invoke();
         return ViewModel.CopyMissingCommand.ExecuteAsync(null);
     }
 
