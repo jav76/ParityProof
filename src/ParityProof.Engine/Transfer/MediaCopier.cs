@@ -35,7 +35,7 @@ public sealed class MediaCopier : IMediaCopier
     private const string DESTINATION_UNAVAILABLE_MESSAGE =
         "Not copied: this destination could not be reached after an earlier failure in this batch.";
     private const string DESTINATION_MISSING_MESSAGE =
-        "Not copied: the backup folder does not exist.";
+        "Not copied: the backup folder is missing or cannot be reached.";
     private const string DESTINATION_ON_CARD_MESSAGE =
         "Not copied: the place for this file in the backup folder is on the card itself.";
 
