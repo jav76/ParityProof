@@ -107,7 +107,7 @@ ParityProof remembers your backups, the check depth, the files to include, the d
 - **A backup is not connected:** it says **Not connected**. A check or a copy never skips it silently: ParityProof asks you to connect it. If you have another backup, you can also choose **Turn off for this run**.
 - **Another drive is at the same path:** ParityProof asks before it uses it. It cannot tell for drives without an ID, such as network shares, and not in the Flatpak version. The tooltip of the path says so.
 
-The settings are in `preferences.json` in the app's data folder: `%LOCALAPPDATA%\ParityProof` on Windows, `~/Library/Application Support/ParityProof` on macOS and `~/.local/share/ParityProof` on Linux. To go back to the defaults, click **Aa**, then **Reset all preferences**. This keeps your backups.
+The settings are in `preferences.json` in the app's data folder: `%LOCALAPPDATA%\ParityProof` on Windows, `~/Library/Application Support/ParityProof` on macOS and `~/.local/share/ParityProof` on Linux. The Flatpak version has it in `~/.var/app/io.github.jav76.ParityProof/data/ParityProof`. To go back to the defaults, click **Aa**, then **Reset all preferences**. This keeps your backups.
 
 ### Shortcuts
 

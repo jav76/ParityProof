@@ -76,6 +76,16 @@ public sealed class ReadmeTests
             shown.Select(picture => picture.File).Order(StringComparer.Ordinal));
     }
 
+    // Flatpak gives every app its own data folder, named after its ID.
+    [Fact]
+    public void SettingsFolderOfTheFlatpak_HasItsAppId()
+    {
+        string script = File.ReadAllText(Path.Combine(_root, "packaging/linux/build-flatpak.sh"));
+        string appId = Regex.Match(script, "^APP_ID=\"(.+)\"", RegexOptions.Multiline).Groups[1].Value;
+
+        Assert.Contains($"`~/.var/app/{appId}/data/ParityProof`", _readme);
+    }
+
     private static IEnumerable<string> FindWordsOfTheApp()
     {
         Dictionary<string, string> sources = SourceText.ReadFiles("src")
