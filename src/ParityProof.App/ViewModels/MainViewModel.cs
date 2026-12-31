@@ -261,6 +261,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private int _crossDestinationRedundantCount;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDuplicateCountShown))]
     private bool _hasDuplicates;
 
     // Never HiddenByFilter: that is derived below, so it cannot disagree with the visible list.
@@ -378,8 +379,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StripProgress))]
     [NotifyPropertyChangedFor(nameof(IsStripShown))]
-    [NotifyPropertyChangedFor(nameof(IsFileListEmpty))]
-    [NotifyPropertyChangedFor(nameof(AreFileToolsShown))]
     private ParityMap? _cardMap;
 
     /// <summary>
@@ -420,6 +419,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             if (_fileFilter.Text.Length > 0)
             {
                 conditions.Add($"Search: \"{_fileFilter.Text}\".");
+            }
+
+            if (IsFileListLive)
+            {
+                conditions.Add("Until the check ends, only problems are listed.");
             }
 
             return string.Join(' ', conditions);
@@ -692,6 +696,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         bool hadResults = HasAnyResults;
 
+        Run.DiscardLiveResults();
         LastVerificationSummary = null;
         _lastResults = Array.Empty<VerificationResultItem>();
         NotifyExportChanged();
@@ -826,8 +831,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         OnPropertyChanged(nameof(IsRangeShown));
         OnPropertyChanged(nameof(RangeText));
-        OnPropertyChanged(nameof(AreAllFilesHiddenByFilter));
-        OnPropertyChanged(nameof(HiddenFilesDetail));
+        NotifyFileListChanged();
     }
 
     private void ApplyDuplicateFilter()
@@ -949,7 +953,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         SetupInputs inputs = Setup.Inputs;
-        int cellCount = _cardMapCellCount;
         _operationInputsVersion = _verificationInputsVersion;
 
         _logger.Information(
@@ -977,20 +980,25 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     return ((VerificationSummary, IReadOnlyList<VerificationResultItem>, ParityMap, int, BackupCoverage)?)null;
                 }
 
+                LiveResults liveResults = new(backups.Checked, _cardMapCellCount);
                 (VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results) verified =
                     await _verificationEngine.VerifyAsync(
                         inputs.CardPath,
                         backups.Checked,
                         inputs.Mode,
                         inputs.FileFilter,
-                        step.Report<VerificationProgress>(OperationProgress.From),
+                        step.Report<VerificationProgress>(report =>
+                        {
+                            liveResults.Add(report);
+                            return OperationProgress.From(report) with { LiveResults = liveResults };
+                        }),
                         step.CancellationToken,
                         step.PauseToken,
                         inputs.ScansForDuplicates).ConfigureAwait(false);
                 int connectedBackups = inputs.ScansForDuplicates
                     ? await CountConnectedBackupsAsync(backups.Checked).ConfigureAwait(false)
                     : 0;
-                ParityMap builtMap = ParityMap.Build(verified.Results, backups.Checked, cellCount);
+                ParityMap builtMap = ParityMap.Build(verified.Results, backups.Checked, _cardMapCellCount);
                 return (verified.Summary, verified.Results, builtMap, connectedBackups, backups);
             }).ConfigureAwait(true);
         if (outcome is not { } finished)
@@ -1028,6 +1036,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         int connectedBackupCount,
         BackupCoverage backups)
     {
+        // Everything on screen comes from the final results from here on. A filter or sort chosen during the check goes
+        // too, because it could hide the problems.
+        VerificationResultItem? selectedFile = HighlightedFile;
+        bool wasInspectorOpen = IsInspectorOpen;
+        ClearVerificationResults("Verification completed");
+
         LastVerificationSummary = summary;
         _lastResults = results;
         NotifyExportChanged();
@@ -1038,8 +1052,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         MissingCount = summary.MissingFiles;
         CorruptCount = summary.CorruptFiles;
 
-        // A filter or sort chosen during the check could hide the problems. It must go while the list is empty.
-        ClearFileFilters();
         ShowFiles(map, backups.Checked);
 
         if (scannedDuplicates)
@@ -1060,6 +1072,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         UnprotectedFileCount = summary.MissingFiles + summary.PartiallyVerifiedFiles + summary.CorruptFiles;
 
         ApplyFilter();
+        if (AllItems.FirstOrDefault(item => item.Item == selectedFile) is { } selected)
+        {
+            SelectedMediaItem = selected;
+            IsInspectorOpen = wasInspectorOpen;
+        }
 
         _logger.Information(
             "Verification completed in {Duration:F1}s: {Verified} verified, {Partial} partial, {Missing} missing, {Corrupt} corrupt, safety status {SafetyStatus}",
@@ -1085,8 +1102,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void ShowFiles(ParityMap map, IReadOnlyList<BackupDestination> backups)
     {
         CheckedBackups = backups;
-        Dictionary<string, string> names = backups.ToDictionary(backup => backup.Id, backup => backup.Name);
-        AllItems.ReplaceAll(map.Files.Select(file => new MediaItemViewModel(file, names)).ToList());
+        AllItems.ReplaceAll(CreateItems(map.Files, backups));
         CardMap = map;
     }
 
@@ -1120,6 +1136,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             OnPropertyChanged(nameof(CancelConfirmationMessage));
             OnPropertyChanged(nameof(StripProgress));
+            OnPropertyChanged(nameof(EmptyFileListText));
         }
 
         if (snapshot.State == OperationState.Cancelling && !IsCancelling)

@@ -62,6 +62,7 @@ the reason, the facts and the actions. See [Running operations](#running-operati
 
 **After a stopped copy,** the old files stay listed, so that the copy can be repeated. A line above the list says so
 (`IsFileListOutdated`). The strips say "Not checked", the tabs have no counts, and the duplicates have to be scanned again.
+The same line is there while the copy runs.
 
 **Small windows.** Two containers can be used in a `ContainerQuery`: `layout` is the window and `results` is the right
 column, both before the text size is applied.
@@ -200,17 +201,32 @@ into words. There is exactly one progress bar for the operation.
 | Time left | Shown once the estimate stayed within 25% for 5 seconds. Other words replace it after they were true for 5 seconds. Pauses do not count |
 | Slowest drive | Named once its measured speed was at most half of the next slowest for 5 seconds. Never when only one drive is measured |
 | Details | Closed at first. The choice is kept until the app closes |
-| Screen readers | One polite live region: start, pause, resume, cancel and end. A run without a result ends with "not done". In between, each quarter of the files, at most every 30 seconds |
+| Screen readers | One polite live region: start, pause, resume, cancel and end. A run without a result ends with "not done". In between, the first problem of a check, and each quarter of the files, at most every 30 seconds |
 
 The live region is in `VerdictView`, because `RunView` is hidden when the end is announced.
 
-**Strips while an operation runs.** They never show a result:
+**Strips while an operation runs.** They never show a final result:
 
 | Operation | Strips |
 | :--- | :--- |
-| Check | All lanes fill together, because the engine finishes a file on all backups at once. They stay full while the check looks for duplicates |
+| Check | The results so far, with "Check not finished, results so far:" before the legend. All lanes fill together, because the engine finishes a file on all backups at once |
 | Copy | "Not checked": the backups are changing |
 | Duplicate scan | Empty lanes with "Not shown during the duplicate scan". The result comes back at the end. Without a result: "Not checked" |
+
+**Live results.** While a check runs, its results are only there to be looked at. The verdict, the counts, the reports and the
+copy use nothing but the final results.
+
+- **Source:** `LiveResults` collects what the engine reports. Every check has its own, so a late result of an old check cannot
+  get into a new one.
+- **Refresh:** strips and list change together with the headline, at most every 250 ms. Only the cells of finished files are
+  worked out again.
+- **Status colors:** a file has its final status as soon as it is reported, so its cell looks as it will at the end. A cell with
+  a file that is not checked yet never looks verified. The label before the legend and "check not finished" in the text of
+  every lane must stay, because a green lane without them would look like a verdict.
+- **List:** only problems, in the order they were found, and only the first 500. A line above it says so (`IsFileListLive`).
+  Selection, scroll position and sort order stay. All files are listed at the end, problems first.
+- **No longer valid:** `ClearVerificationResults` takes live results away like every other result. That happens when the check
+  is cancelled or fails, and at once when the setup changes. Nothing more is shown until the next check.
 
 `DesignTimeData` has a scripted moment of every state for the previewer and the tests.
 
@@ -248,9 +264,10 @@ of `StatusMark`.
 
 - **Cells:** 5 to 24 px wide. A cell with several files shows the most serious status. In a cell narrower than 8 px,
   the missing shape is only its base.
-- **No result:** set `Progress` with zero files. Each lane is then one long thin dash.
-- **Not known yet:** set `Progress` while files are only counted. Counted files are a thick gray dash, the others a thin
-  one. `Progress` hides `Map`, so an old result never shows through.
+- **No result:** set `Progress` without `Cells`. Each lane is then one long thin dash. `Progress` hides `Map`, so an old
+  result never shows through.
+- **Results so far:** set `Progress` with `Cells`. They look like those of a result, but the legend starts with "Check not
+  finished, results so far:", and they cannot be selected.
 - **Result hidden:** set `IsResultHidden` for a result that exists but must not be seen now. The lanes are empty.
 - **Number of cells:** divide the map again with `WithCellCount` when `CellCapacity` changes, away from the UI thread.
   Until then the strip stretches the old map. `MainViewModel.FitCardMap` does this.

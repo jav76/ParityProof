@@ -267,7 +267,7 @@
                                          AutomationProperties.Name="Filter Duplicate Media Files (Ctrl+6)" GroupName="FileTabs" Classes="tab">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <TextBlock Text="Duplicates"/>
-                                    <TextBlock Text="{Binding DuplicateFilesCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasDuplicates}"/>
+                                    <TextBlock Text="{Binding DuplicateFilesCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding IsDuplicateCountShown}"/>
                                 </StackPanel>
                             </RadioButton>
                         </WrapPanel>
@@ -313,10 +313,13 @@
                     </Grid>
                 </Border>
 
-                <!-- What the listed files are: from an old check, or only a range selected in the parity strip -->
+                <!-- What the listed files are: from an old check, only the problems so far, or only a range selected in the parity
+                     strip -->
                 <StackPanel Grid.Row="2" IsVisible="{Binding !IsDuplicatesTabActive}">
                     <TextBlock Text="This list is from the last check, before the copy." Classes="supporting" TextWrapping="Wrap"
                                Margin="24,10,24,4" IsVisible="{Binding IsFileListOutdated}"/>
+                    <TextBlock Text="{Binding LiveFileListText}" Classes="supporting" TextWrapping="Wrap"
+                               Margin="24,10,24,4" IsVisible="{Binding IsFileListLive}"/>
                     <WrapPanel x:Name="RangeBar" ItemSpacing="12" LineSpacing="4" Margin="24,10,24,6"
                                IsVisible="{Binding IsRangeShown}">
                         <TextBlock Text="{Binding RangeText}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>

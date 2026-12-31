@@ -149,6 +149,11 @@ public partial class MainWindow : Window
         {
             // The next card starts with its problems at the top, not with a sort order chosen for this one.
             FileList.CollectionView?.SortDescriptions.Clear();
+            if (_viewModel.IsOperationActive)
+            {
+                Dispatcher.UIThread.Post(() => MoveLostFocus(isNewQuestion: false), DispatcherPriority.Loaded);
+            }
+
             return;
         }
 

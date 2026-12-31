@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using ParityProof.App.Operations;
 using ParityProof.App.ViewModels;
+using ParityProof.Core.Enums;
+using ParityProof.Core.Models;
 using Xunit;
 
 namespace ParityProof.Engine.Tests;
@@ -319,38 +321,77 @@ public sealed class RunViewModelTests
     }
 
     [Fact]
-    public void Strips_FillTogetherByCount()
+    public void Strips_ShowTheResultsSoFar()
     {
         DriveReading[] drives = [Drive("card", 200), Drive("ssd", 200), Drive("nas", 200)];
+        LiveResults results = CreateLiveResults();
         _run.Show(Snapshot(OperationKind.Verification));
         Assert.Null(_run.StripProgress);
 
         _run.Show(Snapshot(OperationKind.Verification) with
         {
-            Progress = Progress() with { Phase = OperationPhase.LookingForFiles, FilesDone = 300, FilesTotal = 0 },
+            Progress = Progress() with
+            {
+                Phase = OperationPhase.LookingForFiles,
+                FilesDone = 2,
+                FilesTotal = 0,
+                LiveResults = results
+            },
             Drives = drives
         });
-        Assert.Equal([new("Backup ssd", 0, 0), new("Backup nas", 0, 0)], _run.StripProgress!);
+        Assert.Equal([new("Backup ssd"), new("Backup nas")], _run.StripProgress!);
 
-        _run.Show(Check(412, 1169) with { Drives = drives });
-        Assert.Equal([new("Backup ssd", 412, 1169), new("Backup nas", 412, 1169)], _run.StripProgress!);
+        Finish(results, 0);
+        _run.Show(Check(1, 4, results) with { Drives = drives });
+        AssertLanes([MediaStatus.Verified, MediaStatus.Pending, MediaStatus.Pending, MediaStatus.Pending]);
 
         // The last report before the duplicates comes too soon to be shown, but the lanes must be full from then on.
         _clock.Advance(TimeSpan.FromMilliseconds(100));
-        _run.Show(Check(1169, 1169) with { Drives = drives });
-        Assert.Equal([new("Backup ssd", 412, 1169), new("Backup nas", 412, 1169)], _run.StripProgress!);
+        Finish(results, 1, 2, 3);
+        _run.Show(Check(4, 4, results) with { Drives = drives });
+        AssertLanes([MediaStatus.Verified, MediaStatus.Pending, MediaStatus.Pending, MediaStatus.Pending]);
 
         // From here on, the numbers count other files.
         foreach (int compared in new[] { 0, 1, 40 })
         {
             _run.Show(Snapshot(OperationKind.Verification) with
             {
-                Progress = Progress() with { Phase = OperationPhase.LookingForDuplicates, FilesDone = compared, FilesTotal = 40 },
-                Drives = drives
+                Progress = Progress() with
+                {
+                    Phase = OperationPhase.LookingForDuplicates,
+                    FilesDone = compared,
+                    FilesTotal = 40,
+                    LiveResults = results
+                },
+                Drives = []
             });
-            Assert.Equal([new("Backup ssd", 1169, 1169), new("Backup nas", 1169, 1169)], _run.StripProgress!);
+            AssertLanes([MediaStatus.Verified, MediaStatus.Verified, MediaStatus.Missing, MediaStatus.Missing]);
             _clock.Advance(TimeSpan.FromSeconds(1));
         }
+
+        void AssertLanes(MediaStatus[] expected)
+        {
+            Assert.Equal(["Backup ssd", "Backup nas"], _run.StripProgress!.Select(lane => lane.BackupName));
+            Assert.All(_run.StripProgress!, lane => Assert.Equal(expected, lane.Cells!.Select(cell => cell.Status)));
+        }
+    }
+
+    [Fact]
+    public void Strips_StayWithoutLiveResultsOnceTheyWereDiscarded()
+    {
+        LiveResults results = CreateLiveResults();
+        _run.Show(Check(0, 4, results));
+        Assert.Same(results, _run.LiveResults);
+
+        _run.DiscardLiveResults();
+        Finish(results, 2);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        _run.Show(Check(1, 4, results));
+        _run.Show(Check(1, 4, results) with { State = OperationState.Pausing });
+
+        Assert.Null(_run.StripProgress);
+        Assert.Null(_run.LiveResults);
+        Assert.Equal(["Check started.", "Pausing."], _announcements);
     }
 
     [Fact]
@@ -367,7 +408,7 @@ public sealed class RunViewModelTests
     [Theory]
     [InlineData(OperationKind.BackupCopy)]
     [InlineData(OperationKind.DuplicateScan)]
-    public void Strips_CountNothingWhileFilesAreCopiedOrCompared(OperationKind kind)
+    public void Strips_ShowNoResultsWhileFilesAreCopiedOrCompared(OperationKind kind)
     {
         _run.Show(Check(412, 1169) with { Drives = [Drive("nas", 200)] });
         Assert.NotNull(_run.StripProgress);
@@ -378,15 +419,42 @@ public sealed class RunViewModelTests
     }
 
     [Fact]
-    public void Strips_DoNotChangeWithoutANewCount()
+    public void Strips_DoNotChangeWithoutNewResults()
     {
-        _run.Show(Check(412, 1169) with { Drives = [Drive("nas", 200)] });
+        LiveResults results = CreateLiveResults();
+        Finish(results, 0);
+        _run.Show(Check(1, 4, results));
         IReadOnlyList<ParityStripProgress>? before = _run.StripProgress;
 
         _clock.Advance(TimeSpan.FromSeconds(1));
-        _run.Show(Check(412, 1169) with { Drives = [Drive("nas", 100)] });
-
+        _run.Show(Check(1, 4, results));
         Assert.Same(before, _run.StripProgress);
+
+        Finish(results, 1);
+        _clock.Advance(TimeSpan.FromSeconds(1));
+        _run.Show(Check(2, 4, results));
+        Assert.NotEqual(before, _run.StripProgress);
+    }
+
+    [Fact]
+    public void Announcements_NameOnlyTheFirstProblemOfEveryCheck()
+    {
+        for (int check = 0; check < 2; check++)
+        {
+            LiveResults results = CreateLiveResults();
+            _run.Show(Check(0, 4, results));
+            for (int file = 0; file < 4; file++)
+            {
+                Finish(results, file);
+                _clock.Advance(TimeSpan.FromSeconds(1));
+                _run.Show(Check(0, 4, results));
+            }
+
+            _run.Show(Check(4, 4) with { State = OperationState.Completed });
+        }
+
+        string[] expected = ["Check started.", "First problem found. The check is not finished.", "Check ended."];
+        Assert.Equal([.. expected, .. expected], _announcements);
     }
 
     [Fact]
@@ -547,8 +615,33 @@ public sealed class RunViewModelTests
     private static DriveReading Drive(string id, double speed) =>
         new(id, $"Backup {id}", "COMPLETE", 1169, "VERIFYING", speed);
 
-    private static OperationSnapshot Check(int files, int total) =>
-        Snapshot(OperationKind.Verification) with { Progress = Progress() with { FilesDone = files, FilesTotal = total } };
+    private static OperationSnapshot Check(int files, int total, LiveResults? results = null) =>
+        Snapshot(OperationKind.Verification) with
+        {
+            Progress = Progress() with { FilesDone = files, FilesTotal = total, LiveResults = results }
+        };
+
+    /// <summary>
+    /// A check of four files. The last two are missing on both backups.
+    /// </summary>
+    private static LiveResults CreateLiveResults() =>
+        new([new("ssd", "Backup ssd", "/ssd"), new("nas", "Backup nas", "/nas")], cellCount: 200);
+
+    private static void Finish(LiveResults results, params int[] fileIndexes)
+    {
+        VerificationResultItem[] files = Enumerable.Range(0, 4)
+            .Select(index => HeldVerificationEngine.CreateResult(
+                "/card",
+                $"DCIM/IMG_{index}.JPG",
+                results.Backups,
+                index < 2 ? MediaStatus.Verified : MediaStatus.Missing))
+            .ToArray();
+        results.Add(new VerificationProgress(string.Empty, 0, 4, 0, 0, string.Empty)
+        {
+            Files = files.Select(file => file.SourceFile).ToList(),
+            FinishedFiles = fileIndexes.Select(index => new FinishedFile(index, files[index])).ToList()
+        });
+    }
 
     private static OperationSnapshot Snapshot(OperationKind kind) =>
         new(OperationState.Running, kind, Progress(), [], TimeSpan.FromSeconds(65), Error: null);

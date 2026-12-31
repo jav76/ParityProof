@@ -25,6 +25,12 @@ public sealed record OperationProgress(
     IReadOnlyList<DriveReading>? Drives = null,
     bool IsPaused = false)
 {
+    /// <summary>
+    /// What a check has found so far. Null for every other operation, before a check starts and after it ends. Unlike the
+    /// rest of the report, it goes on changing.
+    /// </summary>
+    public LiveResults? LiveResults { get; init; }
+
     private const string CARD_DRIVE_NAME = "Card";
 
     public static OperationProgress From(VerificationProgress report) => new(
