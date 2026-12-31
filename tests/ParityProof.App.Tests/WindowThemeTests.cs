@@ -92,15 +92,18 @@ public sealed class WindowThemeTests : MainWindowTest
     public void Inspector_IsReadable(double width, double height)
     {
         MainWindowHarness app = Open(width, height, backupCount: 1);
-        app.ShowInInspector(InspectorTests.CreateFileWithEveryBackupResult());
+        MediaItemViewModel item = InspectorTests.CreateFileWithEveryBackupResult();
+        app.ShowInInspector(item);
         AssertAreaIsReadable(app, "Inspector", minimumTexts: 20);
 
-        app.ViewModel.InspectorMetadata = new ExifMetadataInfo(
-            "Canon", "Canon EOS R5", "RF24-70mm F2.8 L IS USM", "2026:01:01 12:00:00", "8192 x 5464", HasExif: true);
-        app.ViewModel.IsLoadingThumbnail = true;
+        app.ViewModel.SelectedMediaItem = null;
+        app.MediaDetails.KeepReading = true;
+        app.ViewModel.SelectedMediaItem = item;
+        app.MediaDetails.FinishMetadata(item.FullPath, new ExifMetadataInfo(
+            "Canon", "Canon EOS R5", "RF24-70mm F2.8 L IS USM", "2026:01:01 12:00:00", "8192 x 5464", HasExif: true));
         app.Settle();
+        Assert.True(app.ViewModel.Inspector.IsLoading);
         AssertAreaIsReadable(app, "Inspector", minimumTexts: 25);
-        app.ViewModel.IsLoadingThumbnail = false;
     }
 
     [AvaloniaFact]

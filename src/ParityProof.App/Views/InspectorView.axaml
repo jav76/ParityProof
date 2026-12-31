@@ -1,0 +1,131 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ParityProof.App.ViewModels"
+             xmlns:controls="using:ParityProof.App.Controls"
+             xmlns:views="using:ParityProof.App.Views"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="348" d:DesignHeight="850"
+             x:Class="ParityProof.App.Views.InspectorView"
+             x:DataType="vm:InspectorViewModel">
+
+    <Design.DataContext>
+        <x:Static Member="vm:DesignTimeData.Inspector" />
+    </Design.DataContext>
+
+    <Border Classes="panel" Padding="12">
+        <ScrollViewer>
+            <StackPanel Spacing="16">
+                <StackPanel Spacing="6">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Grid.Column="0" Text="{Binding Item.FileName}" Classes="heading"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                   ToolTip.Tip="{Binding Item.FileName}"/>
+                        <Button Grid.Column="1" Content="✕" Command="{Binding $parent[views:InspectorView].CloseCommand}" Classes="quiet compact"
+                                AutomationProperties.Name="Close Inspector (Esc)" ToolTip.Tip="Close Inspector (Esc)"/>
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <controls:StatusMark Status="{Binding Item.StatusKind}"/>
+                        <TextBlock Text="{Binding Item.SizeFormatted}" Classes="supporting" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Item.RelativePath}" Classes="data" TextWrapping="Wrap"/>
+                </StackPanel>
+
+                <!-- Preview -->
+                <Border Background="{DynamicResource SurfaceWindow}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                        CornerRadius="{StaticResource ControlRadius}" Height="190" ClipToBounds="True">
+                    <Panel>
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8"
+                                    IsVisible="{Binding IsLoading}">
+                            <ProgressBar IsIndeterminate="True" Width="80" Height="4" Classes="operation"/>
+                            <TextBlock Text="Extracting preview..." Classes="caption" HorizontalAlignment="Center"/>
+                        </StackPanel>
+                        <Image Source="{Binding Preview}" Stretch="Uniform"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               IsVisible="{Binding !IsLoading}"/>
+                        <TextBlock Text="No preview available" Classes="caption"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   IsVisible="{Binding HasNoPreview}"/>
+                    </Panel>
+                </Border>
+
+                <!-- Problems come first, so that a corrupt copy is not hidden below a good one -->
+                <StackPanel Spacing="6" IsVisible="{Binding Item.HasDestinations}">
+                    <TextBlock Text="Backups" Classes="caption"/>
+                    <ItemsControl ItemsSource="{Binding Item.DestinationComparisons}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:DestinationComparisonViewModel">
+                                <Border Classes="panel" Padding="10,8" Margin="0,0,0,6">
+                                    <StackPanel Spacing="6">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock Grid.Column="0" Text="{Binding DestinationName}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            <controls:StatusMark Grid.Column="1" Status="{Binding StatusKind}"/>
+                                        </Grid>
+                                        <TextBlock Text="{Binding FailureReason}" Classes="supporting" TextWrapping="Wrap"
+                                                   IsVisible="{Binding HasFailureReason}"/>
+                                        <TextBlock Text="{Binding MatchedFilePath}" Classes="caption" TextTrimming="CharacterEllipsis"
+                                                   ToolTip.Tip="{Binding MatchedFilePath}" IsVisible="{Binding HasMatchedFilePath}"/>
+
+                                        <TextBlock Text="Matched without comparing checksums." Classes="supporting" TextWrapping="Wrap"
+                                                   IsVisible="{Binding IsMatchedWithoutChecksums}"/>
+
+                                        <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding HasChecksums}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:HashComparisonRowViewModel">
+                                                    <Grid ColumnDefinitions="40,*,Auto" RowDefinitions="Auto,Auto" Margin="0,2" IsVisible="{Binding IsVisible}">
+                                                        <TextBlock Grid.Column="0" Text="{Binding ChunkName}" Classes="caption" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Column="1" Text="{Binding DestinationHashHex}" Classes="data" VerticalAlignment="Center"
+                                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DestinationHashHex}"/>
+                                                        <controls:StatusMark Grid.Column="2" Status="{Binding Result}" Label="{Binding ResultText}" Size="12"/>
+                                                        <TextBlock Grid.Row="1" Grid.Column="0" Text="Card" Classes="caption" VerticalAlignment="Center"
+                                                                   IsVisible="{Binding IsMismatch}"/>
+                                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SourceHashHex}" Classes="data" VerticalAlignment="Center"
+                                                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SourceHashHex}"
+                                                                   IsVisible="{Binding IsMismatch}"/>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Checksums of the file on the card" Classes="caption"/>
+                    <Grid ColumnDefinitions="40,*">
+                        <TextBlock Grid.Column="0" Text="Head" Classes="caption"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Item.HeadHashHex}" Classes="data" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Item.HeadHashHex}"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="40,*">
+                        <TextBlock Grid.Column="0" Text="Tail" Classes="caption"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Item.TailHashHex}" Classes="data" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Item.TailHashHex}"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="40,*" IsVisible="{Binding Item.HasDeepHash}">
+                        <TextBlock Grid.Column="0" Text="Deep" Classes="caption"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Item.DeepHashHex}" Classes="data" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Item.DeepHashHex}"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="40,*" IsVisible="{Binding Item.HasFullHash}">
+                        <TextBlock Grid.Column="0" Text="Full" Classes="caption"/>
+                        <TextBlock Grid.Column="1" Text="{Binding Item.FullHashHex}" Classes="data" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Item.FullHashHex}"/>
+                    </Grid>
+                </StackPanel>
+
+                <StackPanel Spacing="4" IsVisible="{Binding Metadata.HasExif}">
+                    <TextBlock Text="Camera and exposure" Classes="caption"/>
+                    <TextBlock Text="{Binding Metadata.FormattedCameraSummary}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Metadata.LensModel}" Classes="supporting" TextTrimming="CharacterEllipsis"
+                               IsVisible="{Binding Metadata.LensModel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    <TextBlock Text="{Binding Metadata.FormattedExposureSummary}" Classes="supporting" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding Metadata.DateTimeOriginal, StringFormat='Captured: {0}'}" Classes="supporting"
+                               IsVisible="{Binding Metadata.DateTimeOriginal, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    <TextBlock Text="{Binding Metadata.Dimensions, StringFormat='Resolution: {0}'}" Classes="supporting"
+                               IsVisible="{Binding Metadata.Dimensions, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</UserControl>
