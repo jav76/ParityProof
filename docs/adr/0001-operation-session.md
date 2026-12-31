@@ -43,7 +43,8 @@ private Task VerifyAsync() => _session.RunAsync(VerifyStepAsync);
 private Task CopyMissingAsync() => _session.RunAsync(async run =>
 {
     CopyBatchResult copied = await run.StepAsync(OperationKind.BackupCopy, step =>
-        _mediaCopier.CopyMissingFilesAsync(files, targets, step.Report<CopyProgressInfo>(OperationProgress.From),
+        _mediaCopier.CopyMissingFilesAsync(files, targets,
+            step.Report<CopyProgressInfo>(report => OperationProgress.From(report, backupNames)),
             step.CancellationToken, step.PauseToken));
     await VerifyStepAsync(run);
     ShowCopyFailures(copied);

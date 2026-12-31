@@ -18,9 +18,6 @@ public sealed partial class MainViewModel
     // The backups that the shown results or the active operation are about.
     private readonly HashSet<string> _usedBackupIds = [];
 
-    // The active operation has not run, because a backup cannot be used.
-    private bool _isOperationRefused;
-
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasBackupQuestion))]
     private BackupQuestion? _backupQuestion;
@@ -63,7 +60,6 @@ public sealed partial class MainViewModel
         IReadOnlyList<string> turnedOff,
         Func<IReadOnlyList<string>, Task> start)
     {
-        _isOperationRefused = false;
         List<BackupDestinationViewModel> all = Setup.Destinations.ToList();
         List<BackupDestinationViewModel> wanted = GetWantedBackups(turnedOff);
 
@@ -79,15 +75,15 @@ public sealed partial class MainViewModel
 
         if (wanted.FirstOrDefault(backup => backup.BlockedReason.Length > 0) is { } blocked)
         {
-            _isOperationRefused = true;
             blocked.Problem = blocked.BlockedReason;
+            Run.ExpectNoResult();
             return null;
         }
 
         if (wanted.Any(backup => backup.Availability != BackupAvailability.Connected))
         {
-            _isOperationRefused = true;
             BackupQuestion = AskAbout(wanted, turnedOff, start);
+            Run.ExpectNoResult();
             return null;
         }
 
@@ -107,7 +103,7 @@ public sealed partial class MainViewModel
         Task delay = Task.Delay(SetupViewModel.SlowDriveDelay, step.CancellationToken);
         if (await Task.WhenAny(preparation, delay).ConfigureAwait(false) != preparation)
         {
-            step.Report<string>(phase => new OperationProgress(Phase: phase)).Report("Checking if the backups are connected...");
+            step.Report<OperationPhase>(phase => new OperationProgress(Phase: phase)).Report(OperationPhase.WaitingForBackups);
         }
 
         return await preparation.WaitAsync(step.CancellationToken).ConfigureAwait(false);

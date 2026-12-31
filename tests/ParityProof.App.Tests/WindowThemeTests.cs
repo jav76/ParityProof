@@ -30,7 +30,7 @@ public sealed class WindowThemeTests : MainWindowTest
     private const double MINIMUM_MARK_CONTRAST = 3;
     private const double MINIMUM_FONT_SIZE = 12;
 
-    private static readonly string[] ThemedAreas = ["HeaderBar", "SummaryArea", "SetupPanel", "FileToolbar", "FileList", "Inspector", "DuplicatesView"];
+    private static readonly string[] ThemedAreas = ["HeaderBar", "VerdictArea", "SetupPanel", "FileToolbar", "FileList", "Inspector", "DuplicatesView"];
 
     private static readonly string[] Fonts = ["FontText", "FontHeading", "FontData"];
 
@@ -80,7 +80,7 @@ public sealed class WindowThemeTests : MainWindowTest
     {
         MainWindowHarness app = Open(width, height, backupCount: 2);
         await app.StartVerifyingAsync();
-        app.ViewModel.HasCurrentFileProgress = true;
+        app.ViewModel.Run.AreDetailsShown = true;
         app.Settle();
         AssertThemedAreasAreReadable(app);
 
@@ -243,7 +243,11 @@ public sealed class WindowThemeTests : MainWindowTest
     public async Task ScreenReaders_GetTheNameAndTheNumberOfEveryTotal()
     {
         MainWindowHarness app = Open(1280, 950, backupCount: 1);
-        await app.StartVerifyingAsync();
+        app.WriteCardPhoto();
+        app.DuplicateAnalyzer.Result = DuplicatesViewTests.CreateResult();
+        app.ViewModel.ActiveTab = "Duplicates";
+        await app.ViewModel.ScanDuplicatesCommand.ExecuteAsync(null);
+        app.Settle();
 
         HeaderedContentControl[] totals = app.Window.GetVisualDescendants().OfType<HeaderedContentControl>()
             .Where(control => control.Classes.Contains("total") && control.IsEffectivelyVisible)
@@ -282,7 +286,7 @@ public sealed class WindowThemeTests : MainWindowTest
         ForEachTheme(app, () => Assert.True(ThemedAreas.Sum(area => AssertReadable(FindArea(app, area))) > 15));
     }
 
-    private static void AssertAreaIsReadable(MainWindowHarness app, string area, int minimumTexts)
+    internal static void AssertAreaIsReadable(MainWindowHarness app, string area, int minimumTexts)
     {
         ForEachTheme(app, () =>
         {

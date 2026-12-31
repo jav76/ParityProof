@@ -32,7 +32,7 @@ It also names the backups that were checked and the ones that were not, for exam
 
 Below the verdict, one strip per backup shows where on the card files are missing or damaged. Click or drag on a strip to list only those files.
 
-While an operation runs, its progress takes the place of the verdict. Errors, drive events and other messages appear below it and do not replace the verdict.
+While an operation runs, its progress takes the place of the verdict, and the strips fill up in gray. They never show a result before it is known. **Details** shows the speed of each drive and the current file. Errors, drive events and other messages appear below it and do not replace the verdict.
 
 ---
 

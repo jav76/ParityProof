@@ -24,26 +24,19 @@ public sealed partial class DriveActivityViewModel : ViewModelBase
 
     public string Name { get; }
 
-    public void Update(DriveReading reading) =>
-        Update(reading.ScanStatus, reading.FilesFound, reading.WorkStatus, reading.MegabytesPerSecond);
-
-    private void Update(string scanStatus, int scannedFiles, string workStatus, double speedMbPerSec)
+    public void Update(DriveReading reading)
     {
-        ActivityText = (scanStatus, workStatus) switch
+        ActivityText = (reading.ScanStatus, reading.WorkStatus) switch
         {
             ("PAUSED", _) or (_, "PAUSED") => "Paused",
             (_, "HASHING" or "READING") => "Reading",
             (_, "VERIFYING") => "Checking",
             (_, "WRITING") => "Writing",
             (_, "COMPLETE" or "VERIFIED") => "Finished",
-            ("SCANNING", _) when scannedFiles > 0 => $"Scanning, {scannedFiles:N0} files found",
+            ("SCANNING", _) when reading.FilesFound > 0 => $"Scanning, {reading.FilesFound:N0} files found",
             ("SCANNING", _) => "Scanning",
             _ => "Waiting"
         };
-
-        // Scans report how fast files are discovered and copies report one speed for the whole batch. Neither is
-        // the speed of this drive.
-        bool isMeasured = workStatus is "HASHING" or "VERIFYING" && scanStatus != "PAUSED";
-        SpeedText = isMeasured ? $"{speedMbPerSec:F1} MB/s" : string.Empty;
+        SpeedText = reading.IsSpeedMeasured ? $"{reading.MegabytesPerSecond:F1} MB/s" : string.Empty;
     }
 }

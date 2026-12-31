@@ -17,11 +17,9 @@ namespace ParityProof.Engine.Tests;
 public sealed class MainViewModelDuplicateScanSessionTests
 {
     private const string PHOTO = "IMG_0001.JPG";
-    private const string RUNNING_HEADLINE = "Duplicate scan in progress";
+    private const string RUNNING_HEADLINE = "Looking for duplicates";
     private const string CANCELLED_NOTICE = "Duplicate scan cancelled by user.";
     private const long MEGABYTE = 1024 * 1024;
-
-    private const string NO_DURATION = "--:--";
 
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(10);
 
@@ -38,14 +36,11 @@ public sealed class MainViewModelDuplicateScanSessionTests
             Task scan = vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
             Assert.True(vm.IsOperationActive);
-            Assert.Equal("DUPLICATE STORAGE AUDIT", vm.OperationTitle);
-            Assert.Equal(RUNNING_HEADLINE, vm.OperationHeadline);
-            Assert.Equal("Scanning destination directories for duplicate media...", vm.OperationStatusText);
-            Assert.Equal("Scanning Destination Directories...", vm.CurrentProgressPhase);
-            Assert.Equal("Traversing destination file trees...", vm.CurrentFileDetailText);
-            Assert.Equal("Scanning destinations...", vm.BatchProgressSummaryText);
-            Assert.Equal("0 files", vm.FilesCounterText);
-            Assert.Equal("-- MB/s", vm.ThroughputText);
+            Assert.Equal(RUNNING_HEADLINE, vm.Run.Display.Headline);
+            Assert.Equal("Reading the folders of the card and the backups.", vm.Run.Display.Status);
+            Assert.True(vm.Run.Display.IsIndeterminate);
+            Assert.Equal(string.Empty, vm.Run.Display.CurrentItem);
+            Assert.Equal("Duplicate scan started.", vm.Run.Announcement);
 
             harness.DuplicateAudit.Gate.Open();
             await scan.WaitAsync(_timeout);
@@ -64,9 +59,9 @@ public sealed class MainViewModelDuplicateScanSessionTests
             progress.Report(Report("Quick Scan", files: 1, totalFiles: 4, bytes: 3 * MEGABYTE, totalBytes: 4 * MEGABYTE));
             await Task.Yield();
 
-            Assert.Equal(75, vm.BatchProgressPercentage);
-            Assert.Equal("75% (3.0 MB / 4.0 MB)", vm.BatchProgressSummaryText);
-            Assert.Equal("1 / 4", vm.FilesCounterText);
+            Assert.Equal(75, vm.Run.Display.Percentage);
+            Assert.StartsWith("3.0 MB of 4.0 MB. Running for ", vm.Run.Display.Totals);
+            Assert.Equal("Comparing 1 of 4 files", vm.Run.Display.Headline);
 
             harness.DuplicateAudit.Gate.Open();
             await scan.WaitAsync(_timeout);
@@ -74,7 +69,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
     }
 
     [Fact]
-    public void FolderBeingScanned_IsShownWithoutAPrefix()
+    public void FolderBeingScanned_IsShown()
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -82,10 +77,13 @@ public sealed class MainViewModelDuplicateScanSessionTests
             MainViewModel vm = SetUpBackedUpCard(harness);
             (Task scan, IProgress<VerificationProgress> progress) = await StartHeldScanAsync(harness);
 
+            // Reports in quick succession are shown together, with the next refresh of the elapsed time.
+            progress.Report(Report("Indexing", currentFile: "DCIM/100CANON"));
+            await Task.Delay(300);
             progress.Report(Report("Indexing", currentFile: "DCIM/100CANON"));
             await Task.Yield();
 
-            Assert.Equal("DCIM/100CANON", vm.CurrentFileDetailText);
+            Assert.Equal(("Current folder", "DCIM/100CANON"), (vm.Run.Display.CurrentItemLabel, vm.Run.Display.CurrentItem));
 
             harness.DuplicateAudit.Gate.Open();
             await scan.WaitAsync(_timeout);
@@ -127,17 +125,15 @@ public sealed class MainViewModelDuplicateScanSessionTests
             await harness.DuplicateAudit.Finishing.WaitAsync(_timeout);
             progress.Report(Report("Quick Scan", files: 3, totalFiles: 4));
             await Task.Yield();
-            Assert.Equal(75, vm.BatchProgressPercentage);
+            Assert.Equal(75, vm.Run.Display.Percentage);
             harness.DuplicateAudit.FinishGate.Open();
 
             await scan.WaitAsync(_timeout);
 
-            Assert.Equal("FINISHED", vm.StateBadgeText);
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Duplicate scan complete: 1 duplicate found.");
             Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
-            Assert.Equal(100, vm.BatchProgressPercentage);
-            Assert.Equal("1 duplicate groups found", vm.BatchProgressSummaryText);
-            Assert.NotEqual(NO_DURATION, vm.DurationFormatted);
+            Assert.Single(vm.AllDuplicateGroups);
+            Assert.Equal("Duplicate scan ended.", vm.Run.Announcement);
             Assert.True(vm.IsDuplicatesTabActive);
         });
     }
@@ -157,6 +153,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
             Assert.False(harness.DuplicateAudit.Entered.IsCompleted);
+            Assert.Equal("Duplicate scan not done.", vm.Run.Announcement);
             Assert.Equal("ssd is not connected.", vm.BackupQuestion?.Message);
             Assert.False(vm.BackupQuestion?.CanTurnOff);
             AssertNoDuplicateResults(vm);
@@ -178,7 +175,6 @@ public sealed class MainViewModelDuplicateScanSessionTests
             harness.DuplicateAudit.Gate.Open();
             await scan.WaitAsync(_timeout);
 
-            Assert.Equal("Duplicates not checked", vm.BatchProgressSummaryText);
             AssertNoDuplicateResults(vm);
             Assert.Equal(NoticeSeverity.Warning, vm.Notice?.Severity);
             await BackupReadings.WaitAsync(vm);
@@ -197,14 +193,14 @@ public sealed class MainViewModelDuplicateScanSessionTests
             vm.RequestPauseResumeCommand.Execute(null);
             progress.Report(Report("Quick Scan", isPaused: true));
             await Task.Yield();
-            Assert.True(vm.IsPaused);
+            Assert.True(vm.Run.Display.IsPaused);
 
             vm.ConfirmCancelCommand.Execute(null);
             await scan.WaitAsync(_timeout);
 
-            Assert.False(vm.IsPaused);
-            Assert.Equal("Pause", vm.PauseResumeButtonText);
-            Assert.Equal("Cancelled.", vm.CurrentProgressPhase);
+            Assert.False(vm.Run.Display.IsPaused);
+            Assert.Equal("Pause", vm.Run.Display.PauseButtonText);
+            Assert.Equal("Duplicate scan cancelled.", vm.Run.Announcement);
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, CANCELLED_NOTICE);
         });
     }
@@ -282,12 +278,11 @@ public sealed class MainViewModelDuplicateScanSessionTests
 
             vm.RequestCancelCommand.Execute(null);
             vm.ConfirmCancelCommand.Execute(null);
-            Assert.Equal("Cancelling...", vm.OperationHeadline);
+            Assert.Equal("Cancelling the duplicate scan", vm.Run.Display.Headline);
             harness.DuplicateAudit.FinishGate.Open();
             await scan.WaitAsync(_timeout);
 
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, CANCELLED_NOTICE);
-            Assert.Equal("CANCELLED", vm.StateBadgeText);
             AssertNoDuplicateResults(vm);
             AssertSafeVerdictIsShown(vm);
         });
@@ -307,7 +302,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Duplicate scan failed: The drive did not answer");
-            Assert.Equal("ERROR", vm.StateBadgeText);
+            Assert.Equal("Duplicate scan failed.", vm.Run.Announcement);
             AssertNoDuplicateResults(vm);
             AssertVerdictIsUntouched(vm, hasVerdict);
         });
@@ -377,12 +372,13 @@ public sealed class MainViewModelDuplicateScanSessionTests
             (Task scan, _) = await StartHeldScanAsync(harness);
 
             vm.Setup.AddDestination(harness.CreateDirectory("second_ssd"));
-            Assert.Equal(RUNNING_HEADLINE, vm.OperationHeadline);
+            Assert.Equal(RUNNING_HEADLINE, vm.Run.Display.Headline);
             harness.DuplicateAudit.Gate.Open();
             await scan.WaitAsync(_timeout);
 
             Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Inputs changed during the duplicate scan.");
+            Assert.Equal("Duplicate scan not done.", vm.Run.Announcement);
             AssertNoDuplicateResults(vm);
             harness.AssertVerdictCleared();
         });
@@ -460,9 +456,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
                 wasAnnounced = true;
                 Assert.False(vm.IsOperationActive);
                 Assert.False(vm.IsCancelling);
-                Assert.False(vm.CanPauseResume);
-                Assert.False(vm.IsBatchIndeterminate);
-                Assert.Equal("--:--", vm.EtaText);
+                Assert.Equal(new RunDisplay(), vm.Run.Display);
                 Assert.Equal(ending == "complete", vm.HasDuplicateScanResult);
                 Assert.Equal(ending == "complete", vm.LastVerificationSummary?.DuplicateAnalysis is not null);
                 Assert.Equal(ending != "cancel", vm.ShowCancelConfirmation);

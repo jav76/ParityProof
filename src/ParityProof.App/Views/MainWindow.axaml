@@ -48,24 +48,12 @@
         </LayoutTransformControl.LayoutTransform>
         <Border Container.Name="layout" Container.Sizing="WidthAndHeight" TextElement.FontFamily="{StaticResource FontText}">
         <Border.Styles>
-            <Style Selector=":is(Control).short">
-                <Setter Property="IsVisible" Value="False"/>
-            </Style>
             <Style Selector="Grid#SetupColumn">
                 <Setter Property="MaxWidth" Value="500"/>
             </Style>
             <Style Selector="Border#Results">
                 <Setter Property="MinHeight" Value="650"/>
             </Style>
-            <!-- Below this height, the full progress panel with five backups leaves too little room for the file list -->
-            <ContainerQuery Name="layout" Query="max-height:880">
-                <Style Selector=":is(Control).tall">
-                    <Setter Property="IsVisible" Value="False"/>
-                </Style>
-                <Style Selector=":is(Control).short">
-                    <Setter Property="IsVisible" Value="True"/>
-                </Style>
-            </ContainerQuery>
             <!-- A small window with large text. Everything above the file list then needs more lines. -->
             <ContainerQuery Name="layout" Query="max-width:900">
                 <Style Selector="Grid#SetupColumn">
@@ -89,12 +77,6 @@
                     <Setter Property="Grid.ColumnSpan" Value="2"/>
                     <Setter Property="Grid.Row" Value="1"/>
                     <Setter Property="Margin" Value="10,4,0,6"/>
-                </Style>
-            </ContainerQuery>
-            <!-- The line above the progress panel names the operation too. -->
-            <ContainerQuery Name="results" Query="max-width:900">
-                <Style Selector="Border#OperationName">
-                    <Setter Property="IsVisible" Value="False"/>
                 </Style>
             </ContainerQuery>
             <Style Selector="TextBlock.heading.done">
@@ -233,130 +215,7 @@
             <controls:FillScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
             <Border x:Name="Results" MinWidth="380" Container.Name="results" Container.Sizing="Width">
             <Grid RowDefinitions="Auto,Auto,Auto,*">
-                <StackPanel x:Name="SummaryArea" Grid.Row="0">
-                    <views:VerdictView x:Name="VerdictArea"/>
-
-                    <!-- Progress (only while an operation runs) -->
-                    <Border Classes="panel" Margin="24,0,24,20" IsVisible="{Binding IsOperationActive}">
-                        <StackPanel Spacing="12">
-                            <!-- 1. Header & Quick Actions -->
-                            <Grid ColumnDefinitions="Auto,*,Auto">
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                    <Border x:Name="OperationName" Classes="badge">
-                                        <TextBlock Text="{Binding OperationTitle}" Classes="supporting" FontWeight="SemiBold"/>
-                                    </Border>
-                                    <Border Classes="badge">
-                                        <TextBlock Text="{Binding StateBadgeText}" Classes="supporting" FontWeight="SemiBold"/>
-                                    </Border>
-                                </StackPanel>
-
-                                <!-- Middle Active Phase Details -->
-                                <StackPanel Grid.Column="1" Classes="tall" VerticalAlignment="Center" Margin="16,0" Spacing="2">
-                                    <TextBlock Text="{Binding CurrentProgressPhase}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding CurrentFileDetailText}" Classes="caption" TextTrimming="CharacterEllipsis"/>
-                                </StackPanel>
-
-                                <!-- Overall progress on one line, for short windows (the line above the panel already shows the phase) -->
-                                <Grid Grid.Column="1" Classes="short" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="16,0" VerticalAlignment="Center">
-                                    <TextBlock Grid.Column="0" Text="{Binding BatchProgressPercentage, StringFormat={}{0:F0}%}" Classes="figures" VerticalAlignment="Center"/>
-                                    <ProgressBar Grid.Column="1" Value="{Binding BatchProgressPercentage}" Classes="operation"
-                                                 AutomationProperties.Name="Overall Progress"
-                                                 IsIndeterminate="{Binding IsBatchIndeterminate}"
-                                                 MinWidth="0" Maximum="100" Height="10"/>
-                                    <TextBlock Grid.Column="2" Text="{Binding EtaText, StringFormat='ETA {0}'}" Classes="figures" VerticalAlignment="Center"/>
-                                </Grid>
-
-                                <!-- Right Actions (Pause/Resume & Cancel) -->
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding !ShowCancelConfirmation}">
-                                    <Button x:Name="PauseButton"
-                                            Command="{Binding RequestPauseResumeCommand}"
-                                            AutomationProperties.Name="Pause or Resume Current Operation (Ctrl+P)"
-                                            IsEnabled="{Binding CanPauseResume}"
-                                            Classes="secondary compact">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <controls:Icon Data="{StaticResource IconPause}" IsVisible="{Binding !IsPaused}"/>
-                                            <controls:Icon Data="{StaticResource IconResume}" IsVisible="{Binding IsPaused}"/>
-                                            <TextBlock Text="{Binding PauseResumeButtonText}" AutomationProperties.AccessibilityView="Raw"/>
-                                        </StackPanel>
-                                    </Button>
-                                    <Button Command="{Binding RequestCancelCommand}"
-                                            AutomationProperties.Name="Cancel Active Operation"
-                                            IsEnabled="{Binding IsOperationActive}"
-                                            Classes="secondary compact">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <controls:Icon Data="{StaticResource IconStop}"/>
-                                            <TextBlock Text="Cancel" AutomationProperties.AccessibilityView="Raw"/>
-                                        </StackPanel>
-                                    </Button>
-                                </StackPanel>
-                            </Grid>
-
-                            <!-- 2. Cancel question -->
-                            <Border IsVisible="{Binding ShowCancelConfirmation}" Classes="notice warning">
-                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <TextBlock Text="Cancel active operation?" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding CancelConfirmationMessage}" Classes="supporting" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                    <Button Grid.Column="1" Content="Yes, Cancel" Command="{Binding ConfirmCancelCommand}" Classes="primary compact"/>
-                                    <Button Grid.Column="2" Content="Keep Running" Command="{Binding DismissCancelCommand}" Classes="secondary compact"/>
-                                </Grid>
-                            </Border>
-
-                            <!-- 3. Overall Progress, Current File & Drives -->
-                            <StackPanel Classes="tall" Spacing="10">
-                                <!-- Overall Progress Header -->
-                                <Grid ColumnDefinitions="Auto,*,Auto">
-                                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                        <TextBlock Text="Overall" Classes="supporting" VerticalAlignment="Center"/>
-                                        <TextBlock Text="{Binding BatchProgressPercentage, StringFormat={}{0:F0}%}" Classes="figures" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="2" Text="{Binding BatchProgressSummaryText}" Classes="supporting" VerticalAlignment="Center"/>
-                                </Grid>
-
-                                <!-- Overall Progress Bar -->
-                                <ProgressBar Value="{Binding BatchProgressPercentage}" Classes="operation"
-                                             AutomationProperties.Name="Overall Progress"
-                                             IsIndeterminate="{Binding IsBatchIndeterminate}"
-                                             Maximum="100" Height="10"/>
-
-                                <!-- Current file: only while copying, the one operation that reports bytes within a file -->
-                                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="4"
-                                      IsVisible="{Binding HasCurrentFileProgress}">
-                                    <TextBlock Grid.Column="0" Text="{Binding CurrentFileLabelText}" Classes="supporting" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Grid.Column="1" Text="{Binding CurrentFileProgressText}" Classes="supporting"/>
-                                    <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Value="{Binding CurrentFileProgressPercentage}" Maximum="100"
-                                                 Classes="operation" Height="4"
-                                                 AutomationProperties.Name="Current File Progress"/>
-                                </Grid>
-
-                                <!-- One row per drive: what it is doing, and its speed when that is measured -->
-                                <ScrollViewer MaxHeight="120" IsVisible="{Binding HasDriveActivity}">
-                                    <ItemsControl ItemsSource="{Binding DriveActivities}">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:DriveActivityViewModel">
-                                                <Grid ColumnDefinitions="*,*,90" Margin="0,2">
-                                                    <TextBlock Grid.Column="0" Text="{Binding Name}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"
-                                                               TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Grid.Column="1" Text="{Binding ActivityText}" Classes="supporting" TextTrimming="CharacterEllipsis"/>
-                                                    <TextBlock Grid.Column="2" Text="{Binding SpeedText}" Classes="figures" TextAlignment="Right"/>
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
-                                </ScrollViewer>
-                            </StackPanel>
-
-                            <!-- 4. Live figures -->
-                            <UniformGrid Classes="tall" Columns="4" ColumnSpacing="8">
-                                <HeaderedContentControl Classes="total" Header="Throughput" Content="{Binding ThroughputText}"/>
-                                <HeaderedContentControl Classes="total" Header="Elapsed time" Content="{Binding DurationFormatted}"/>
-                                <HeaderedContentControl Classes="total" Header="Est. remaining" Content="{Binding EtaText}"/>
-                                <HeaderedContentControl Classes="total" Header="Files processed" Content="{Binding FilesCounterText}"/>
-                            </UniformGrid>
-                        </StackPanel>
-                    </Border>
-                </StackPanel>
+                <views:VerdictView x:Name="VerdictArea" Grid.Row="0"/>
 
                 <!-- Filter Tabs & Search -->
                 <Border Grid.Row="1" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">

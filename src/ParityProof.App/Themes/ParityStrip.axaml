@@ -34,6 +34,9 @@
                                    AutomationProperties.AccessibilityView="Content"/>
                     </StackPanel>
                     <controls:StatusMark x:Name="NotChecked" IsVisible="False" Status="NotChecked"/>
+                    <TextBlock x:Name="ResultHidden" IsVisible="False" Text="Not shown during the duplicate scan"
+                               FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource TextPrimary}"
+                               AutomationProperties.AccessibilityView="Content"/>
                 </WrapPanel>
             </ControlTemplate>
         </Setter>
@@ -45,6 +48,9 @@
             <Setter Property="IsVisible" Value="True"/>
         </Style>
         <Style Selector="^:counted /template/ StackPanel#Counted">
+            <Setter Property="IsVisible" Value="True"/>
+        </Style>
+        <Style Selector="^:resulthidden /template/ TextBlock#ResultHidden">
             <Setter Property="IsVisible" Value="True"/>
         </Style>
         <Style Selector="^:counting /template/ controls|StatusMark#Verified, ^:counting /template/ controls|StatusMark#Missing, ^:counting /template/ controls|StatusMark#Corrupt">

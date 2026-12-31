@@ -1,0 +1,146 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ParityProof.App.ViewModels"
+             xmlns:controls="using:ParityProof.App.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="320"
+             x:Class="ParityProof.App.Views.RunView"
+             x:DataType="vm:MainViewModel"
+             AutomationProperties.AccessibilityView="Raw" ClipToBounds="False">
+
+    <!-- Scanning, Pausing, Paused, Cancelling and Copying show the other states. -->
+    <Design.DataContext>
+        <x:Static Member="vm:DesignTimeData.Running" />
+    </Design.DataContext>
+
+    <UserControl.Styles>
+        <Style Selector="StackPanel#Actions">
+            <Setter Property="Grid.Column" Value="1"/>
+            <Setter Property="Grid.RowSpan" Value="3"/>
+        </Style>
+        <Style Selector="WrapPanel#Answers">
+            <Setter Property="Grid.Column" Value="1"/>
+        </Style>
+        <Style Selector="ToggleButton#DetailsButton:checked controls|Icon">
+            <Setter Property="RenderTransform" Value="rotate(180deg)"/>
+        </Style>
+        <!-- The same steps as in VerdictView, so that little moves when an operation starts or ends. -->
+        <ContainerQuery Name="results" Query="max-width:900">
+            <Style Selector="TextBlock#RunHeadline, TextBlock#RunStatus">
+                <Setter Property="Grid.ColumnSpan" Value="2"/>
+            </Style>
+            <Style Selector="StackPanel#Actions">
+                <Setter Property="Grid.Row" Value="2"/>
+                <Setter Property="Grid.RowSpan" Value="1"/>
+                <Setter Property="Margin" Value="0,10,0,0"/>
+            </Style>
+        </ContainerQuery>
+        <ContainerQuery Name="results" Query="max-width:560">
+            <!-- At full size, the headline would need another line as the number of files grows. -->
+            <Style Selector="TextBlock#RunHeadline">
+                <Setter Property="FontSize" Value="{StaticResource FontSizeTitle}"/>
+            </Style>
+            <!-- Room for two lines, because the slowest drive comes and goes. -->
+            <Style Selector="TextBlock#RunStatus">
+                <Setter Property="MinHeight" Value="36"/>
+            </Style>
+            <Style Selector="ProgressBar#Progress">
+                <Setter Property="Grid.ColumnSpan" Value="2"/>
+            </Style>
+            <Style Selector="StackPanel#Actions">
+                <Setter Property="Grid.Row" Value="3"/>
+                <Setter Property="Grid.Column" Value="0"/>
+                <Setter Property="Grid.ColumnSpan" Value="2"/>
+            </Style>
+            <Style Selector="StackPanel#Question">
+                <Setter Property="Grid.ColumnSpan" Value="2"/>
+            </Style>
+            <Style Selector="WrapPanel#Answers">
+                <Setter Property="Grid.Row" Value="1"/>
+                <Setter Property="Grid.Column" Value="0"/>
+                <Setter Property="Grid.ColumnSpan" Value="2"/>
+                <Setter Property="Margin" Value="0,8,0,0"/>
+            </Style>
+        </ContainerQuery>
+    </UserControl.Styles>
+
+    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="24">
+        <TextBlock x:Name="RunHeadline" Text="{Binding Run.Display.Headline}" Classes="heading verdict" FontFeatures="tnum"
+                   TextWrapping="Wrap"/>
+        <TextBlock x:Name="RunStatus" Grid.Row="1" Text="{Binding Run.Display.Status}" Classes="supporting" FontFeatures="tnum"
+                   TextWrapping="Wrap" FontSize="{StaticResource FontSizeEmphasis}" MaxWidth="760" HorizontalAlignment="Left"
+                   Margin="0,4,0,0"/>
+        <ProgressBar x:Name="Progress" Grid.Row="2" Classes="operation" AutomationProperties.Name="Overall Progress"
+                     Value="{Binding Run.Display.Percentage}" IsIndeterminate="{Binding Run.Display.IsIndeterminate}"
+                     Maximum="100" MinWidth="0" Height="8" Margin="0,10,0,2" VerticalAlignment="Center"/>
+
+        <StackPanel x:Name="Actions" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                    IsVisible="{Binding !ShowCancelConfirmation}">
+            <ToggleButton x:Name="DetailsButton" IsChecked="{Binding Run.AreDetailsShown}" Classes="secondary"
+                          AutomationProperties.Name="Details: speed of each drive and current file">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="Details" AutomationProperties.AccessibilityView="Raw"/>
+                    <controls:Icon Data="{StaticResource IconExpand}"/>
+                </StackPanel>
+            </ToggleButton>
+            <Button x:Name="PauseButton" Command="{Binding RequestPauseResumeCommand}" Classes="secondary"
+                    AutomationProperties.Name="Pause or Resume Current Operation (Ctrl+P)" ToolTip.Tip="Ctrl+P"
+                    IsEnabled="{Binding Run.Display.CanPauseOrResume}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <controls:Icon Data="{StaticResource IconPause}" IsVisible="{Binding !Run.Display.IsPaused}"/>
+                    <controls:Icon Data="{StaticResource IconResume}" IsVisible="{Binding Run.Display.IsPaused}"/>
+                    <TextBlock Text="{Binding Run.Display.PauseButtonText}" AutomationProperties.AccessibilityView="Raw"/>
+                </StackPanel>
+            </Button>
+            <Button x:Name="CancelButton" Command="{Binding RequestCancelCommand}" Classes="secondary"
+                    AutomationProperties.Name="Cancel Active Operation">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <controls:Icon Data="{StaticResource IconStop}"/>
+                    <TextBlock Text="Cancel" AutomationProperties.AccessibilityView="Raw"/>
+                </StackPanel>
+            </Button>
+        </StackPanel>
+
+        <Border Grid.Row="4" Grid.ColumnSpan="2" Classes="notice warning" Margin="0,12,0,0"
+                IsVisible="{Binding ShowCancelConfirmation}">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16">
+                <StackPanel x:Name="Question" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="Cancel active operation?" Classes="supporting" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                    <TextBlock Text="{Binding CancelConfirmationMessage}" Classes="supporting" TextWrapping="Wrap"/>
+                </StackPanel>
+                <WrapPanel x:Name="Answers" ItemSpacing="8" LineSpacing="8" VerticalAlignment="Center">
+                    <Button Content="Yes, Cancel" Command="{Binding ConfirmCancelCommand}" Classes="primary compact"/>
+                    <Button x:Name="KeepRunningButton" Content="Keep Running" Command="{Binding DismissCancelCommand}"
+                            Classes="secondary compact" AutomationProperties.HelpText="{Binding CancelConfirmationMessage}"/>
+                </WrapPanel>
+            </Grid>
+        </Border>
+
+        <StackPanel x:Name="Details" Grid.Row="5" Grid.ColumnSpan="2" Spacing="8" Margin="0,12,0,0"
+                    IsVisible="{Binding Run.AreDetailsShown}">
+            <!-- Room for seven drives. More of them scroll, and the scroll bar needs the margin on the right. -->
+            <ScrollViewer x:Name="DriveList" MaxHeight="140" IsVisible="{Binding Run.Drives.Count}">
+                <ItemsControl ItemsSource="{Binding Run.Drives}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:DriveActivityViewModel">
+                            <Grid ColumnDefinitions="*,*,90" ColumnSpacing="12" Margin="0,2,16,2">
+                                <TextBlock Text="{Binding Name}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="1" Text="{Binding ActivityText}" Classes="supporting" FontFeatures="tnum"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="2" Text="{Binding SpeedText}" Classes="figures" TextAlignment="Right"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <TextBlock Text="{Binding Run.Display.CurrentItemLabel}" Classes="supporting"/>
+                <TextBlock Grid.Column="1" Text="{Binding Run.Display.CurrentItem}" Classes="data" VerticalAlignment="Center"
+                           TextTrimming="LeadingCharacterEllipsis" ToolTip.Tip="{Binding Run.Display.CurrentItem}"/>
+            </Grid>
+            <TextBlock Text="{Binding Run.Display.Totals}" Classes="supporting" FontFeatures="tnum" TextWrapping="Wrap"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

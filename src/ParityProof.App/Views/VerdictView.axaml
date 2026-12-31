@@ -110,14 +110,13 @@
                                 Classes.primary="{Binding IsCopyNext}" Classes.secondary="{Binding !IsCopyNext}"/>
                     </StackPanel>
                 </Grid>
-                <Grid x:Name="OperationPanel" ColumnDefinitions="*,Auto" ColumnSpacing="16" IsVisible="{Binding IsOperationActive}">
-                    <StackPanel Spacing="4" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding OperationHeadline}" Classes="heading"/>
-                        <TextBlock Text="{Binding OperationStatusText}" Classes="supporting" TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding DurationFormatted}" Classes="figures" FontSize="{StaticResource FontSizeEmphasis}"
-                               VerticalAlignment="Center"/>
-                </Grid>
+                <views:RunView x:Name="RunArea" IsVisible="{Binding IsOperationActive}"/>
+
+                <!-- Only for screen readers: the text begins outside its box. It is not in RunView, which is hidden when the
+                     end is announced. -->
+                <TextBlock x:Name="Announcement" Text="{Binding Run.Announcement}" AutomationProperties.LiveSetting="Polite"
+                           Width="1" Height="1" Padding="2,2,0,0" ClipToBounds="True" IsHitTestVisible="False"
+                           HorizontalAlignment="Left" VerticalAlignment="Top"/>
             </Panel>
         </Border>
 
@@ -144,7 +143,7 @@
         <Border Classes="band" IsVisible="{Binding IsStripShown}">
             <ScrollViewer x:Name="Strips">
                 <controls:ParityStrip x:Name="Strip" AutomationProperties.Name="Card by backup"
-                                      Map="{Binding CardMap}" Progress="{Binding UncheckedBackups}"
+                                      Map="{Binding CardMap}" Progress="{Binding StripProgress}"
                                       Selection="{Binding SelectedRange, Mode=TwoWay}"
                                       HighlightedFile="{Binding HighlightedFile}"/>
             </ScrollViewer>

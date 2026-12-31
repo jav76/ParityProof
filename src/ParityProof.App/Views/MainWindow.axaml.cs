@@ -87,6 +87,8 @@ public partial class MainWindow : Window
             {
                 _closeRequested = false;
             }
+
+            Dispatcher.UIThread.Post(() => MoveLostFocus(isNewQuestion: false), DispatcherPriority.Loaded);
         }
         else if (e.PropertyName == nameof(MainViewModel.BackupQuestion))
         {
@@ -96,8 +98,8 @@ public partial class MainWindow : Window
         }
     }
 
-    // A button that starts or ends an operation is hidden or disabled by that, and a question about a backup hides itself
-    // when it is answered. All of them would lose the keyboard focus. A new question always gets it.
+    // A button that starts or ends an operation is hidden or disabled by that, and a question hides itself when it is
+    // answered. All of them would lose the keyboard focus. A new question always gets it.
     private void MoveLostFocus(bool isNewQuestion)
     {
         bool isFocusLost = FocusManager?.GetFocusedElement() is null;
@@ -108,9 +110,13 @@ public partial class MainWindow : Window
                 VerdictArea.FocusBackupQuestion();
             }
         }
+        else if (isFocusLost && _viewModel?.IsOperationActive == true)
+        {
+            VerdictArea.FocusRunningOperation();
+        }
         else if (isFocusLost)
         {
-            (_viewModel?.IsOperationActive == true ? PauseButton : CheckButton).Focus();
+            CheckButton.Focus();
         }
     }
 

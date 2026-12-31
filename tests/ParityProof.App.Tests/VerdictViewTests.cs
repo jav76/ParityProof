@@ -33,8 +33,8 @@ public sealed class VerdictViewTests : MainWindowTest
 
         AssertVerdictArea(app, isOperation: true);
         Assert.False(IsTextShown(app, SAFE_HEADLINE));
-        Assert.True(IsTextShown(app, app.ViewModel.OperationStatusText));
-        Assert.True(IsTextShown(app, "Duplicate scan in progress"));
+        Assert.True(IsTextShown(app, app.ViewModel.Run.Display.Status));
+        Assert.True(IsTextShown(app, "Looking for duplicates"));
 
         app.ViewModel.ConfirmCancelCommand.Execute(null);
         await app.WaitUntilOperationEndsAsync();
@@ -247,7 +247,7 @@ public sealed class VerdictViewTests : MainWindowTest
     private static void AssertVerdictArea(MainWindowHarness app, bool isOperation)
     {
         Assert.Equal(!isOperation, FindNamed(app, "VerdictPanel").IsEffectivelyVisible);
-        Assert.Equal(isOperation, FindNamed(app, "OperationPanel").IsEffectivelyVisible);
+        Assert.Equal(isOperation, FindNamed(app, "RunArea").IsEffectivelyVisible);
         AssertEdge(app, isOperation ? "ControlAccent" : "StatusVerified");
     }
 

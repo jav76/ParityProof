@@ -11,6 +11,7 @@ using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using ParityProof.App.Operations;
 using ParityProof.App.ViewModels;
 using ParityProof.App.Views;
 using ParityProof.Core.Enums;
@@ -27,6 +28,8 @@ namespace ParityProof.App.Tests;
 internal sealed class MainWindowHarness : IDisposable
 {
     private readonly string _rootDir;
+
+    private OperationSnapshot? _scriptedSnapshot;
 
     public MainWindowHarness(double width, double height, int backupCount)
     {
@@ -80,7 +83,7 @@ internal sealed class MainWindowHarness : IDisposable
     {
         Engine.KeepRunning = true;
         _ = ViewModel.VerifyCommand.ExecuteAsync(null);
-        while (!ViewModel.HasDriveActivity)
+        while (ViewModel.Run.Drives.Count == 0)
         {
             await Task.Delay(5, TestContext.Current.CancellationToken);
         }
@@ -95,7 +98,7 @@ internal sealed class MainWindowHarness : IDisposable
     {
         ViewModel.RequestPauseResumeCommand.Execute(null);
         Engine.ReportPause();
-        while (!ViewModel.IsPaused)
+        while (!ViewModel.Run.Display.IsPaused)
         {
             await Task.Delay(5, TestContext.Current.CancellationToken);
         }
@@ -127,6 +130,16 @@ internal sealed class MainWindowHarness : IDisposable
         File.WriteAllBytes(photo, new byte[1024]);
         Engine.KeepRunning = true;
         return ViewModel.CopyMissingCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>
+    /// Shows a scripted moment of an operation, without running one. Disposing the harness ends it.
+    /// </summary>
+    public void ShowSnapshot(OperationSnapshot snapshot)
+    {
+        _scriptedSnapshot = snapshot;
+        ViewModel.ShowOperation(snapshot);
+        Settle();
     }
 
     public void WriteCardPhoto() => File.WriteAllBytes(Path.Combine(CardDir, "IMG_0001.JPG"), new byte[1024]);
@@ -265,6 +278,11 @@ internal sealed class MainWindowHarness : IDisposable
 
     public void Dispose()
     {
+        if (_scriptedSnapshot?.IsActive == true)
+        {
+            ShowSnapshot(_scriptedSnapshot with { State = OperationState.Completed });
+        }
+
         if (ViewModel.IsOperationActive)
         {
             ViewModel.ConfirmCancelCommand.Execute(null);

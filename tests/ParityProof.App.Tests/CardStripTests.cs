@@ -11,6 +11,7 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ParityProof.App.Controls;
+using ParityProof.App.Operations;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
@@ -67,7 +68,7 @@ public sealed class CardStripTests : MainWindowTest
         MainWindowHarness app = Open(1440, 900, backupCount: 1);
         BackupDestinationViewModel backup = app.ViewModel.Setup.Destinations[0];
         int changes = 0;
-        app.ViewModel.PropertyChanged += (_, e) => changes += e.PropertyName == nameof(MainViewModel.UncheckedBackups) ? 1 : 0;
+        app.ViewModel.PropertyChanged += (_, e) => changes += e.PropertyName == nameof(MainViewModel.StripProgress) ? 1 : 0;
 
         backup.Show(BackupFolder.NotConnected, blockedReason: string.Empty);
         Assert.Equal(0, changes);
@@ -90,16 +91,59 @@ public sealed class CardStripTests : MainWindowTest
     }
 
     [AvaloniaFact]
-    public async Task WhileAnOperationRuns_TheStripOfTheOldResultIsHidden()
+    public async Task WhileDuplicatesAreLookedFor_TheResultIsHiddenAndComesBack()
     {
-        MainWindowHarness app = Open(1440, 900, backupCount: 1);
-        app.Engine.Files = [MediaStatus.Verified];
+        MainWindowHarness app = Open(1440, 900, backupCount: 2);
+        app.Engine.Files = [MediaStatus.Verified, MediaStatus.Missing];
         await app.VerifyAsync();
-        Assert.True(FindStrip(app).IsEffectivelyVisible);
+        Assert.Null(FindStrip(app).Progress);
+        double height = FindStrip(app).Bounds.Height;
 
         await app.StartScanningDuplicatesAsync();
 
-        Assert.False(FindStrip(app).IsEffectivelyVisible);
+        Assert.Equal(
+            [
+                new ParityStripProgress("Backup 1", 0, 0) { IsResultHidden = true },
+                new ParityStripProgress("Backup 2", 0, 0) { IsResultHidden = true }
+            ],
+            FindStrip(app).Progress!);
+        Assert.Equal(["Not shown during the duplicate scan"], ShownLegend(app));
+        Assert.Equal(height, FindStrip(app).Bounds.Height);
+
+        app.ViewModel.ConfirmCancelCommand.Execute(null);
+        await app.WaitUntilOperationEndsAsync();
+        Assert.Null(FindStrip(app).Progress);
+        Assert.Equal(["Verified", "Missing", "Corrupt"], ShownLegend(app));
+    }
+
+    [AvaloniaFact]
+    public async Task WhileACheckRuns_TheLanesFillAndTheOldResultCannotBeSelected()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 2);
+        app.Engine.Files = Enumerable.Repeat(MediaStatus.Verified, 100).ToArray();
+        await app.VerifyAsync();
+        app.ViewModel.SelectedRange = new ParityMapRange(10, 20);
+
+        await app.StartVerifyingAsync();
+
+        Assert.Equal([new("Backup 1", 412, 1169), new("Backup 2", 412, 1169)], FindStrip(app).Progress!);
+        Assert.Equal(["Checked, result not known yet", "Not checked"], ShownLegend(app));
+        Drag(app, 0.1, 0.3);
+        Assert.Null(app.ViewModel.SelectedRange);
+    }
+
+    [AvaloniaFact]
+    public async Task WhileFilesAreCopied_NothingLooksChecked()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 2);
+        app.Engine.Files = [MediaStatus.Verified, MediaStatus.Missing];
+        await app.VerifyAsync();
+
+        app.ShowSnapshot(DesignTimeData.CreateScan() with { Kind = OperationKind.DuplicateScan });
+        app.ShowSnapshot(DesignTimeData.CreateCopy());
+
+        AssertUnchecked(app, "Backup 1", "Backup 2");
+        Assert.Equal(["Not checked"], ShownLegend(app));
     }
 
     [AvaloniaTheory]
@@ -338,6 +382,12 @@ public sealed class CardStripTests : MainWindowTest
 
         Point At(double share) => new(strip.Left + (strip.Width * share), strip.Top + 45);
     }
+
+    private static string[] ShownLegend(MainWindowHarness app) =>
+        FindStrip(app).GetVisualDescendants().OfType<TextBlock>()
+            .Where(text => text.IsEffectivelyVisible)
+            .Select(text => text.Text ?? string.Empty)
+            .ToArray();
 
     private static ParityStrip FindStrip(MainWindowHarness app) => app.Find<ParityStrip>("Card by backup");
 
