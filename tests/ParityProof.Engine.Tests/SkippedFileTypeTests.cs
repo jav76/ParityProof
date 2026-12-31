@@ -36,6 +36,8 @@ public sealed class SkippedFileTypeTests : IDisposable
     [InlineData("CF000001.IIQ")]
     [InlineData("B0000001.3FR")]
     [InlineData("SDIM0001.X3F")]
+    [InlineData("CF000002.EIP")]
+    [InlineData("20260101_0001.JXL")]
     public async Task PhotoWithoutABackup_IsUnsafeWithTheDefaultFilter(string name)
     {
         WriteOnCardAndBackup("IMG_0001.JPG");
@@ -53,6 +55,18 @@ public sealed class SkippedFileTypeTests : IDisposable
     [InlineData("DSC_0001.NEV")]
     [InlineData("VID_0001.INSV")]
     [InlineData("DSC_0001.WAV")]
+    [InlineData("ZOOM0001.MP3")]
+    [InlineData("Recording 1.m4a")]
+    [InlineData("New Recording.qta")]
+    [InlineData("250101_001.AAC")]
+    [InlineData("TASCAM_0001.AIFF")]
+    [InlineData("TAKE_0001.FLAC")]
+    [InlineData("T0001.BWF")]
+    [InlineData("DA3000_0001.DFF")]
+    [InlineData("DS500001.DS2")]
+    [InlineData("CAM_20260101_0001_D.OSV")]
+    [InlineData("C0001.RSV")]
+    [InlineData("GX010001.TREC")]
     public async Task VideoOrRecordingWithoutABackup_IsUnsafeWithTheVideoFilter(string name)
     {
         WriteOnCard(name);
@@ -97,6 +111,7 @@ public sealed class SkippedFileTypeTests : IDisposable
     [InlineData("MVI_0002.MP4", VerificationMode.Deep, OverallSafetyStatus.NotFullyChecked)]
     [InlineData("MVI_0002.MP4", VerificationMode.Full, OverallSafetyStatus.NotFullyChecked)]
     [InlineData("MEMO.WAV", VerificationMode.Quick, OverallSafetyStatus.NotFullyChecked)]
+    [InlineData("MEMO.MP3", VerificationMode.Quick, OverallSafetyStatus.NotFullyChecked)]
     [InlineData("INDEX.CTG", VerificationMode.Quick, OverallSafetyStatus.SafeToFormat)]
     [InlineData("MVI_0002.THM", VerificationMode.Quick, OverallSafetyStatus.SafeToFormat)]
     public async Task BackedUpCardWithALeftOutFile_IsSafeOnlyIfThatFileIsNoMedia(

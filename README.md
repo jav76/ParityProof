@@ -93,7 +93,7 @@ To make a **Full** check read the drive, eject and reconnect the drive before th
 | Choice | What is checked |
 | :--- | :--- |
 | **Photos Only** (default) | RAW formats and standard images. Videos and recordings are not checked. |
-| **Photos and Videos** | Also video clips, RAW video, voice memos and other `.wav` recordings. |
+| **Photos and Videos** | Also video clips, RAW video, voice memos and other sound recordings. |
 | **All Camera Media (with Sidecars)** | Also develop sidecars, thumbnails, subtitles and low-resolution proxy files. |
 
 ---
@@ -128,10 +128,10 @@ The info button next to **Aa** lists all of them.
 
 ParityProof knows these formats. **Files to include** decides which of them are checked. Files of any other type are not checked, whatever you choose. The verdict can still be green, but it says how many files were left out.
 
-- **RAW Photos**: Canon (`.cr2`, `.cr3`, `.crw`), Sony (`.arw`, `.sr2`, `.srf`), Nikon (`.nef`, `.nrw`), Fujifilm (`.raf`), Adobe DNG (`.dng`), Panasonic Lumix (`.rw2`, `.raw`), Leica (`.rwl`), Olympus/OM System (`.orf`, `.ori`), Pentax (`.pef`), Samsung (`.srw`), GoPro (`.gpr`), Phase One (`.iiq`), Hasselblad (`.3fr`, `.fff`), Sigma (`.x3f`), Minolta (`.mrw`), Mamiya (`.mef`), Leaf (`.mos`), Epson (`.erf`), Kodak (`.dcr`, `.kdc`, `.k25`).
-- **Standard Images**: JPEG (`.jpg`, `.jpeg`, `.jpe`), HEIC/HEIF (`.heic`, `.heif`, `.hif`), AVIF (`.avif`), TIFF (`.tif`, `.tiff`), PNG (`.png`), WebP (`.webp`), GIF (`.gif`), BMP (`.bmp`), 3D (`.mpo`), Insta360 (`.insp`).
-- **Video Media**: MP4 (`.mp4`, `.m4v`), QuickTime (`.mov`), MXF (`.mxf`), Blackmagic RAW (`.braw`), RED RAW (`.r3d`), Canon Cinema RAW (`.crm`, `.rmf`), Nikon N-RAW (`.nev`), ARRI RAW (`.ari`, `.arx`), Z CAM (`.zraw`), Kinefinity (`.krw`), Phantom (`.cine`), Magic Lantern (`.mlv`), AVCHD and transport streams (`.mts`, `.m2ts`, `.m2t`, `.ts`), DV (`.dv`), MPEG (`.mpg`, `.mpeg`, `.mod`, `.tod`, `.vob`), 3GP (`.3gp`, `.3g2`), AVI (`.avi`), Windows Media (`.wmv`), Insta360 (`.insv`), GoPro (`.360`).
-- **Audio**: Voice memos and separate sound tracks (`.wav`).
+- **RAW Photos**: Canon (`.cr2`, `.cr3`, `.crw`), Sony (`.arw`, `.sr2`, `.srf`, `.arq`), Nikon (`.nef`, `.nrw`), Fujifilm (`.raf`), Adobe DNG (`.dng`), Panasonic Lumix (`.rw2`, `.raw`), Leica (`.rwl`), Olympus/OM System (`.orf`, `.ori`), Pentax (`.pef`, `.ptx`), Samsung (`.srw`), GoPro (`.gpr`), Phase One and Capture One (`.iiq`, `.cap`, `.eip`), Hasselblad (`.3fr`, `.fff`), Sigma (`.x3f`), Minolta (`.mrw`, `.mdc`), Mamiya (`.mef`), Leaf (`.mos`), Epson (`.erf`), Kodak (`.dcr`, `.kdc`, `.k25`, `.dcs`, `.drf`), Casio (`.bay`), Sinar (`.cs1`).
+- **Standard Images**: JPEG (`.jpg`, `.jpeg`, `.jpe`, `.jfif`), JPEG XL (`.jxl`), JPEG 2000 (`.jp2`, `.j2k`), HEIC/HEIF (`.heic`, `.heif`, `.hif`), AVIF (`.avif`), TIFF (`.tif`, `.tiff`), PNG (`.png`), WebP (`.webp`), GIF (`.gif`), BMP (`.bmp`), 3D (`.mpo`, `.jps`), Insta360 (`.insp`).
+- **Video Media**: MP4 (`.mp4`, `.m4v`), QuickTime (`.mov`, `.qt`, `.mqv`), MXF (`.mxf`), Blackmagic RAW (`.braw`), RED RAW (`.r3d`), Canon Cinema RAW (`.crm`, `.rmf`), Nikon N-RAW (`.nev`), ARRI RAW (`.ari`, `.arx`), Z CAM (`.zraw`), Kinefinity (`.krw`), Panasonic V-RAW (`.vrw`), DPX frames (`.dpx`), Phantom (`.cine`), Magic Lantern (`.mlv`), AVCHD and transport streams (`.mts`, `.m2ts`, `.m2t`, `.ts`), DV (`.dv`), MPEG (`.mpg`, `.mpeg`, `.m2v`, `.mod`, `.tod`, `.vob`, `.vro`), 3GP (`.3gp`, `.3gpp`, `.3g2`), AVI (`.avi`, `.divx`), Windows Media (`.wmv`, `.asf`), Matroska and WebM (`.mkv`, `.webm`), Flash (`.flv`), plain H.264 and H.265 (`.264`, `.h264`, `.265`, `.h265`, `.hevc`), Insta360 (`.insv`), GoPro (`.360`), DJI (`.osv`), Kandao (`.kvar`), Dahua (`.dav`), and interrupted recordings from Sony (`.rsv`) and GoPro (`.trec`).
+- **Audio**: WAV and Broadcast Wave (`.wav`, `.bwf`, `.rf64`, `.w64`), AIFF (`.aif`, `.aiff`, `.aifc`), Core Audio (`.caf`), FLAC (`.flac`), DSD (`.dsf`, `.dff`), MP3 (`.mp3`, `.mp2`), AAC and phone voice memos (`.m4a`, `.aac`, `.qta`, `.3ga`, `.amr`, `.awb`), Ogg and Opus (`.ogg`, `.oga`, `.opus`), Matroska (`.mka`), Windows Media (`.wma`), dictation recorders (`.dss`, `.ds2`, `.dvf`, `.msv`).
 - **Workflow Sidecars**: Lightroom/Capture One metadata sidecars (`.xmp`), iPhone edits (`.aae`), camera thumbnails (`.thm`), camera proxies (`.lrv`, `.lrf`), and subtitles or flight data (`.srt`).
 
 ---
