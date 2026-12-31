@@ -140,6 +140,60 @@ public sealed class InspectorTests : MainWindowTest
     }
 
     [AvaloniaFact]
+    public void Details_ShowTheFileAndItsCameraData()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 1);
+        app.MediaDetails.KeepReading = true;
+        MediaItemViewModel item = CreateFileWithEveryBackupResult();
+        app.ViewModel.SelectedMediaItem = item;
+        app.MediaDetails.FinishMetadata(item.FullPath, new ExifMetadataInfo(
+            "Canon", "Canon EOS R5", "RF24-70mm F2.8 L IS USM", "2026:01:01 12:00:00", "8192 x 5464",
+            "ISO 400", "1/250s", "f/2.8", "50mm", HasExif: true));
+        app.Settle();
+
+        Assert.Equal(
+            [
+                "IMG_0002.CR3",
+                item.SizeFormatted,
+                "DCIM/100EOSR5/IMG_0002.CR3",
+                LOADING,
+                "Backups",
+                "Checksums of the file on the card",
+                "Head", "0x1111222233334444",
+                "Tail", "0x5555666677778888",
+                "Deep", "0xAABBCCDDEEFF0011",
+                "Camera and exposure",
+                "Canon EOS R5",
+                "RF24-70mm F2.8 L IS USM",
+                "50mm • f/2.8 • 1/250s • ISO 400",
+                "Captured: 2026:01:01 12:00:00",
+                "Resolution: 8192 x 5464"
+            ],
+            app.Window.GetVisualDescendants().OfType<InspectorView>().Single().GetVisualDescendants().OfType<TextBlock>()
+                .Where(text => text.IsEffectivelyVisible && text.TemplatedParent is null && text.DataContext is InspectorViewModel)
+                .Select(text => text.Text));
+    }
+
+    [AvaloniaFact]
+    public async Task OpeningTheInspectorAgain_ReadsAFileWithoutAPreviewAgain()
+    {
+        MainWindowHarness app = await OpenWithThreeFilesAsync();
+        MediaItemViewModel item = app.ViewModel.FilteredItems[1];
+        app.ViewModel.SelectedMediaItem = item;
+        await WaitForPreviewAsync(app);
+        Assert.Equal([item.FullPath], app.MediaDetails.Files);
+        Assert.Equal(InspectorState.NoPreview, app.ViewModel.Inspector.State);
+
+        app.ViewModel.CloseInspectorCommand.Execute(null);
+        app.Settle();
+        Assert.Equal([item.FullPath], app.MediaDetails.Files);
+        app.DoubleClick(FindRow(app, "IMG_0002.CR3"));
+
+        Assert.True(app.ViewModel.IsInspectorOpen);
+        Assert.Equal([item.FullPath, item.FullPath], app.MediaDetails.Files);
+    }
+
+    [AvaloniaFact]
     public void ScreenReaders_ReadTheDetailsWithoutAnUnnamedElementAroundThem()
     {
         MainWindowHarness app = Open(1440, 900, backupCount: 1);
