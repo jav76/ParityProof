@@ -1,5 +1,9 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
+using ParityProof.App.ViewModels;
+using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 
 namespace ParityProof.App.Operations;
@@ -15,16 +19,17 @@ namespace ParityProof.App.Operations;
 public sealed class LiveResults
 {
     /// <summary>
-    /// Adding more rows than this while the check runs would make the window slow, and nobody reads them all.
+    /// Adding more rows than this while the check runs would make the window slow, and nobody reads them all. It counts for
+    /// each status, so that many missing files never keep a corrupt one out of the list.
     /// </summary>
-    public const int MAX_LISTED_PROBLEMS = 500;
+    public const int MAX_LISTED_PER_STATUS = 500;
 
     private readonly Lock _lock = new();
-    private readonly List<VerificationResultItem> _newProblems = [];
+    private readonly Dictionary<FileOverallStatus, int> _problemCounts = [];
+    private List<VerificationResultItem> _newProblems = [];
     private PartialParityMap? _map;
     private IReadOnlyList<ParityMapRow>? _rows = [];
     private int _cellCount;
-    private int _problemCount;
 
     /// <param name="cellCount">How many cells a lane of the parity strip has room for.</param>
     public LiveResults(IReadOnlyList<BackupDestination> backups, int cellCount)
@@ -41,7 +46,21 @@ public sealed class LiveResults
         {
             lock (_lock)
             {
-                return _problemCount > 0;
+                return _problemCounts.Count > 0;
+            }
+        }
+    }
+
+    /// <summary>
+    /// There are more problems than <see cref="TakeNewProblems"/> will ever return.
+    /// </summary>
+    public bool AreProblemsLeftOut
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _problemCounts.Values.Any(count => count > MAX_LISTED_PER_STATUS);
             }
         }
     }
@@ -63,9 +82,12 @@ public sealed class LiveResults
 
             _map.Add(report.FinishedFiles);
             _rows = null;
-            foreach (FinishedFile file in report.FinishedFiles)
+            foreach (FinishedFile file in report.FinishedFiles.Where(file => !file.Result.IsFullyVerified))
             {
-                if (!file.Result.IsFullyVerified && ++_problemCount <= MAX_LISTED_PROBLEMS)
+                FileOverallStatus status = file.Result.OverallStatus;
+                int count = _problemCounts.GetValueOrDefault(status) + 1;
+                _problemCounts[status] = count;
+                if (count <= MAX_LISTED_PER_STATUS)
                 {
                     _newProblems.Add(file.Result);
                 }
@@ -99,16 +121,19 @@ public sealed class LiveResults
     }
 
     /// <summary>
-    /// Returns the files with a problem since the last call, in the order they were found. Those after the first
-    /// <see cref="MAX_LISTED_PROBLEMS"/> of the check are left out.
+    /// Returns files with a problem that no earlier call has returned: the most serious ones first, then in the order they
+    /// were found. The rest stays for the next call, except those after the first <see cref="MAX_LISTED_PER_STATUS"/>.
     /// </summary>
-    public IReadOnlyList<VerificationResultItem> TakeNewProblems()
+    public IReadOnlyList<VerificationResultItem> TakeNewProblems(int maxCount)
     {
         lock (_lock)
         {
-            VerificationResultItem[] problems = _newProblems.ToArray();
-            _newProblems.Clear();
-            return problems;
+            List<VerificationResultItem> problems = _newProblems
+                .OrderBy(problem => problem.OverallStatus.ToStatusKind().GetProblemRank())
+                .ToList();
+            int count = Math.Min(maxCount, problems.Count);
+            _newProblems = problems[count..];
+            return problems[..count];
         }
     }
 }

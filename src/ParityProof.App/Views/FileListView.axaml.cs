@@ -62,6 +62,12 @@ public partial class FileListView : UserControl
 
     private void OnFilteredItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        if (_viewModel?.FilteredItems.Count > 0 && NoMatchingFiles.IsKeyboardFocusWithin)
+        {
+            // The message is hidden now, and the focus would be lost with its button.
+            FileList.Focus();
+        }
+
         if (e.Action != NotifyCollectionChangedAction.Reset || _viewModel is null)
         {
             return;
