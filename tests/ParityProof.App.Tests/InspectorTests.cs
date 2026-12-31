@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -136,6 +137,19 @@ public sealed class InspectorTests : MainWindowTest
         Assert.False(app.ViewModel.IsInspectorOpen);
         Assert.Equal("IMG_0002.CR3", app.ViewModel.SelectedMediaItem?.FileName);
         Assert.Equal("IMG_0002.CR3", app.ViewModel.Inspector.Item?.FileName);
+    }
+
+    [AvaloniaFact]
+    public void ScreenReaders_ReadTheDetailsWithoutAnUnnamedElementAroundThem()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 1);
+        app.ShowInInspector(CreateFileWithEveryBackupResult());
+        AutomationPeer view = ControlAutomationPeer.CreatePeerForElement(
+            app.Window.GetVisualDescendants().OfType<InspectorView>().Single());
+
+        Assert.False(view.IsControlElement());
+        Assert.False(view.IsContentElement());
+        Assert.NotEmpty(view.GetChildren());
     }
 
     [AvaloniaFact]

@@ -7,7 +7,10 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              mc:Ignorable="d" d:DesignWidth="348" d:DesignHeight="850"
              x:Class="ParityProof.App.Views.InspectorView"
-             x:DataType="vm:InspectorViewModel">
+             x:DataType="vm:InspectorViewModel"
+             AutomationProperties.AccessibilityView="Raw" ClipToBounds="False">
+
+    <!-- The view adds no stop of its own for screen readers, and does not clip, which would blur the panel corners. -->
 
     <Design.DataContext>
         <x:Static Member="vm:DesignTimeData.Inspector" />

@@ -286,7 +286,14 @@ public sealed class InspectorViewModelTests : IDisposable
     public void Dispose()
     {
         _inspector.Dispose();
-        Directory.Delete(_rootDir, recursive: true);
+        try
+        {
+            Directory.Delete(_rootDir, recursive: true);
+        }
+        catch (IOException)
+        {
+            // On Windows, a cancelled decode that is still running keeps its photo open.
+        }
     }
 
     private static MediaItemViewModel CreateItem(string filePath) => new(new VerificationResultItem(
