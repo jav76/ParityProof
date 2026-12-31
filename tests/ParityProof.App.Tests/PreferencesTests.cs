@@ -9,6 +9,7 @@ using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Microsoft.Data.Sqlite;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
@@ -447,7 +448,12 @@ public sealed class PreferencesTests : IDisposable
         });
     }
 
-    public void Dispose() => Directory.Delete(_rootDir, recursive: true);
+    public void Dispose()
+    {
+        // Windows cannot delete a database file that a pooled connection still has open.
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_rootDir, recursive: true);
+    }
 
     private static void ClickReset(Window window)
     {
