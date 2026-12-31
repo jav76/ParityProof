@@ -1,12 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input.Platform;
-using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -46,6 +44,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IVerificationEngine _verificationEngine;
     private readonly IMediaCopier _mediaCopier;
     private readonly DuplicateScan _duplicateScan;
+    private readonly IReportFilePicker _reportFilePicker;
     private readonly OperationSession _session = new();
 
     private IReadOnlyList<VerificationResultItem> _lastResults = Array.Empty<VerificationResultItem>();
@@ -629,11 +628,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         DuplicateScan duplicateScan,
         IMediaCopier mediaCopier,
         SetupViewModel setup,
-        IMediaDetailsReader mediaDetailsReader)
+        IMediaDetailsReader mediaDetailsReader,
+        IReportFilePicker reportFilePicker)
     {
         _verificationEngine = verificationEngine;
         _duplicateScan = duplicateScan;
         _mediaCopier = mediaCopier;
+        _reportFilePicker = reportFilePicker;
         Setup = setup;
         Inspector = new InspectorViewModel(mediaDetailsReader);
 
@@ -1440,7 +1441,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             BackupDestinationViewModel? destination = destinations.FirstOrDefault(d =>
                 string.Equals(d.RootPath, failures.Key, StringComparison.OrdinalIgnoreCase));
-            string reason = Directory.Exists(failures.Key) ? string.Empty : " (the folder is missing or cannot be reached)";
+            string reason = FolderRules.IsReachable(failures.Key) ? string.Empty : " (the folder is missing or cannot be reached)";
             shortfalls.Add(
                 $"{failures.Count()} of {fileCount} files not copied to '{destination?.Name ?? failures.Key}'{reason}");
         }
@@ -1464,7 +1465,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return null;
         }
 
-        string firstCopy = Path.GetFileName(files[0].CopyPath);
+        string firstCopy = files[0].CopyName;
         if (files.Count == 1)
         {
             return $"{files[0].RelativePath} on '{backupNames[files[0].DestinationRootPath]}' differs from the card and may " +
@@ -1488,18 +1489,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private void OpenLastReport()
     {
-        if (!string.IsNullOrEmpty(LastExportedReportPath) && File.Exists(LastExportedReportPath))
+        if (LastExportedReportPath is { } path)
         {
-            try
-            {
-                FileOpener.OpenFile(LastExportedReportPath);
-                _logger.Information("Opened exported audit report: {Path}", LastExportedReportPath);
-            }
-            catch (Exception ex)
-            {
-                _logger.Error(ex, "Failed to open exported report {Path}", LastExportedReportPath);
-                Notice = new Notice(NoticeSeverity.Error, $"Could not open report: {ex.Message}");
-            }
+            FileOpener.OpenFile(path);
         }
     }
 
@@ -1534,42 +1526,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             _ => new HtmlReportGenerator()
         };
 
-        string? outputPath = null;
-        if (Avalonia.Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop &&
-            desktop.MainWindow?.StorageProvider is { } storageProvider)
+        string? outputPath = await _reportFilePicker.PickReportFileAsync(generator);
+        if (outputPath is null)
         {
-            FilePickerSaveOptions options = new()
-            {
-                Title = $"Save {generator.DisplayName}",
-                DefaultExtension = generator.FileExtension.TrimStart('.'),
-                SuggestedFileName = $"ParityProof_Audit_{DateTime.UtcNow:yyyyMMdd_HHmm}",
-                FileTypeChoices = new List<FilePickerFileType>
-                {
-                    new(generator.DisplayName)
-                    {
-                        Patterns = new List<string> { $"*{generator.FileExtension}" }
-                    }
-                }
-            };
-
-            IStorageFile? targetFile = await storageProvider.SaveFilePickerAsync(options);
-            if (targetFile is null)
-            {
-                return;
-            }
-
-            outputPath = targetFile.Path.LocalPath;
-        }
-
-        if (string.IsNullOrEmpty(outputPath))
-        {
-            string docsDir = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            if (string.IsNullOrWhiteSpace(docsDir) || !Directory.Exists(docsDir))
-            {
-                docsDir = Path.GetTempPath();
-            }
-            string fileName = $"ParityProof_Audit_{DateTime.UtcNow:yyyyMMdd_HHmm}{generator.FileExtension}";
-            outputPath = Path.Combine(docsDir, fileName);
+            return;
         }
 
         if (!ReferenceEquals(summary, LastVerificationSummary) || InputsChangedReason is not null)
@@ -1583,7 +1543,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         await SaveReportAsync(generator, summary, results, outputPath);
     }
 
-    internal async Task SaveReportAsync(
+    private async Task SaveReportAsync(
         IReportGenerator generator,
         VerificationSummary summary,
         IReadOnlyList<VerificationResultItem> results,

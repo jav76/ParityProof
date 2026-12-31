@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
-using ParityProof.Engine.Reporting;
 using Xunit;
 
 namespace ParityProof.Engine.Tests;
@@ -188,6 +187,84 @@ public sealed class MainViewModelExportStateTests
         });
     }
 
+    [Theory]
+    [InlineData("html", ".html", "<!DOCTYPE html>")]
+    [InlineData("csv", ".csv", "IMG_0001.JPG")]
+    [InlineData("json", ".json", "{")]
+    public void ExportReport_SavesTheChosenFormatInTheChosenFile(string format, string extension, string expectedText)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            await harness.VerifySafeCardAsync();
+            string path = Path.Combine(harness.CreateDirectory("reports"), "My report" + extension);
+            harness.ReportFilePicker.Answer = path;
+
+            await harness.ViewModel.ExportReportCommand.ExecuteAsync(format);
+
+            Assert.Equal([extension], harness.ReportFilePicker.Extensions);
+            Assert.Contains(expectedText, File.ReadAllText(path));
+            Assert.Equal(path, harness.ViewModel.LastExportedReportPath);
+        });
+    }
+
+    [Fact]
+    public void ExportReport_WhenNoFileIsChosen_ChangesNothing()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            await harness.VerifySafeCardAsync();
+            MainViewModel vm = harness.ViewModel;
+            Notice? notice = vm.Notice;
+
+            await vm.ExportReportCommand.ExecuteAsync("html");
+
+            Assert.Equal([".html"], harness.ReportFilePicker.Extensions);
+            Assert.Same(notice, vm.Notice);
+            Assert.False(vm.HasExportedReport);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
+        });
+    }
+
+    // The report would state a verdict that no longer applies.
+    [Theory]
+    [InlineData("other card")]
+    [InlineData("new check")]
+    public void ExportReport_WhenTheResultsChangeWhileTheDialogIsOpen_SavesNothing(string change)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            await harness.VerifySafeCardAsync();
+            MainViewModel vm = harness.ViewModel;
+            string path = Path.Combine(harness.CreateDirectory("reports"), "report.html");
+            string otherCard = harness.CreateDirectory("CARD_B");
+            harness.ReportFilePicker.Answer = path;
+            harness.ReportFilePicker.OnOpen = async () =>
+            {
+                if (change == "other card")
+                {
+                    vm.Setup.SourcePath = otherCard;
+                    return;
+                }
+
+                harness.WritePhoto(harness.CardDir, "IMG_0002.JPG");
+                await vm.VerifyCommand.ExecuteAsync(null);
+                Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
+            };
+
+            await vm.ExportReportCommand.ExecuteAsync("html");
+
+            Assert.False(File.Exists(path));
+            Assert.False(vm.HasExportedReport);
+            VerdictTestHarness.AssertNotice(
+                vm,
+                NoticeSeverity.Warning,
+                "Verification results changed before the report was saved. Check again, then export.");
+        });
+    }
+
     [Fact]
     public void SavedReport_IsAnnouncedWithAnActionThatOpensIt()
     {
@@ -197,8 +274,8 @@ public sealed class MainViewModelExportStateTests
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
             string path = Path.Combine(harness.CreateDirectory("reports"), "report.csv");
-
-            await vm.SaveReportAsync(new CsvReportGenerator(), vm.LastVerificationSummary!, [], path);
+            harness.ReportFilePicker.Answer = path;
+            await vm.ExportReportCommand.ExecuteAsync("csv");
 
             Assert.True(File.Exists(path));
             Assert.Equal(
@@ -222,7 +299,8 @@ public sealed class MainViewModelExportStateTests
             MainViewModel vm = harness.ViewModel;
             string folderInTheWay = harness.CreateDirectory("report.csv");
 
-            await vm.SaveReportAsync(new CsvReportGenerator(), vm.LastVerificationSummary!, [], folderInTheWay);
+            harness.ReportFilePicker.Answer = folderInTheWay;
+            await vm.ExportReportCommand.ExecuteAsync("csv");
 
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Export failed: ");
             Assert.False(vm.HasExportedReport);
@@ -257,7 +335,8 @@ public sealed class MainViewModelExportStateTests
             }
 
             string path = Path.Combine(harness.CreateDirectory("reports"), "report.csv");
-            await vm.SaveReportAsync(new CsvReportGenerator(), vm.LastVerificationSummary!, [], path);
+            harness.ReportFilePicker.Answer = path;
+            await vm.ExportReportCommand.ExecuteAsync("csv");
 
             Assert.Equal(expected, vm.Notice?.Severity);
         });

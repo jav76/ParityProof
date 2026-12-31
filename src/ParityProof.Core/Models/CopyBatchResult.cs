@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace ParityProof.Core.Models;
 
@@ -16,7 +17,10 @@ public sealed record CopyFailure(
 public sealed record KeptFile(
     string RelativePath,
     string DestinationRootPath,
-    string CopyPath);
+    string CopyPath)
+{
+    public string CopyName => Path.GetFileName(CopyPath);
+}
 
 // Counts are per source file: failed when any destination did not receive the file, skipped when every
 // destination already held an identical copy, copied otherwise. Failures has one entry per file and destination.

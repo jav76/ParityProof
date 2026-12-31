@@ -392,7 +392,8 @@ internal static class TestViewModel
         IDuplicateAnalyzer? duplicateAnalyzer = null,
         IMediaCopier? copier = null,
         IDriveDetector? driveDetector = null,
-        IVolumeIdentifier? volumeIdentifier = null) => new(
+        IVolumeIdentifier? volumeIdentifier = null,
+        IReportFilePicker? reportFilePicker = null) => new(
         engine ?? new MultiDestinationVerifier(),
         new DuplicateScan(duplicateAnalyzer ?? new DuplicateAnalyzer()),
         copier ?? new MediaCopier(),
@@ -400,7 +401,8 @@ internal static class TestViewModel
             driveDetector ?? new ScriptedDriveDetector(),
             volumeIdentifier ?? new ScriptedVolumeIdentifier(),
             new ScriptedFolderPicker()),
-        new MediaDetailsReader());
+        new MediaDetailsReader(),
+        reportFilePicker ?? new ScriptedReportFilePicker());
 }
 
 internal static class BackupReadings
@@ -445,7 +447,7 @@ internal sealed class VerdictTestHarness : IDisposable
 
         DuplicateAudit = new GatedDuplicateAnalyzer(new DuplicateAnalyzer());
         Engine = new GatedVerificationEngine(DuplicateAudit);
-        ViewModel = TestViewModel.Create(Engine, DuplicateAudit, Copier, Drives, Volumes);
+        ViewModel = TestViewModel.Create(Engine, DuplicateAudit, Copier, Drives, Volumes, ReportFilePicker);
     }
 
     public string RootDir { get; }
@@ -457,6 +459,8 @@ internal sealed class VerdictTestHarness : IDisposable
     public GatedVerificationEngine Engine { get; }
 
     public GatedDuplicateAnalyzer DuplicateAudit { get; }
+
+    public ScriptedReportFilePicker ReportFilePicker { get; } = new();
 
     public GatedMediaCopier Copier { get; } = new();
 
