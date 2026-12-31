@@ -327,6 +327,35 @@ public sealed class MainViewModelOperationStateTests
         });
     }
 
+    // A short check ends before its last report is shown, so the strips would stay empty while duplicates are compared.
+    [Fact]
+    public void WhileACheckLooksForDuplicates_EveryFileCountsAsChecked()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            MainViewModel vm = harness.ViewModel;
+            harness.WriteBackedUpPhoto("IMG_0001.JPG");
+            harness.WriteBackedUpPhoto("IMG_0002.JPG");
+            vm.SourcePath = harness.CardDir;
+            vm.AddDestination(harness.BackupDir);
+            vm.ScanDuplicatesDuringVerification = true;
+            List<ParityStripProgress> lanes = [];
+            vm.Run.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(RunViewModel.Display) && vm.Run.Display.Headline == "Looking for duplicates")
+                {
+                    lanes.Add(Assert.Single(vm.StripProgress!));
+                }
+            };
+
+            await vm.VerifyCommand.ExecuteAsync(null).WaitAsync(_completionTimeout);
+
+            Assert.NotEmpty(lanes);
+            Assert.All(lanes, lane => Assert.Equal(new ParityStripProgress("ssd", 2, 2), lane));
+        });
+    }
+
     // Progress is queued to the UI thread, so a report the engine posted before the user paused or resumed can
     // arrive afterwards. The gated analyzer holds the audit while the test posts those reports itself.
     [Fact]

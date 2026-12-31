@@ -18,6 +18,8 @@ public sealed class RunViewModelTests
     private readonly RunViewModel _run;
     private readonly List<string> _announcements = [];
 
+    private TimeSpan _pausedTime;
+
     public RunViewModelTests()
     {
         _run = new RunViewModel(_clock);
@@ -29,6 +31,8 @@ public sealed class RunViewModelTests
             }
         };
     }
+
+    private TimeSpan RunningTime => TimeSpan.FromTicks(_clock.GetTimestamp()) - _pausedTime;
 
     [Theory]
     [InlineData(OperationKind.Verification, OperationPhase.Starting, 0, "Looking for files", "Reading the folders of the card and the backups.", true)]
@@ -204,6 +208,22 @@ public sealed class RunViewModelTests
         Assert.Equal("About 2 minutes left, 413 MB/s overall.", _run.Display.Status);
     }
 
+    // One early estimate and a long pause must not count as a stable estimate.
+    [Fact]
+    public void TimeLeft_DoesNotCountThePause()
+    {
+        ShowTimeLeft(120, forSeconds: 1);
+        _run.Show(Check(412, 1169) with { State = OperationState.Paused, Elapsed = RunningTime });
+        _clock.Advance(TimeSpan.FromMinutes(10));
+        _pausedTime += TimeSpan.FromMinutes(10);
+
+        ShowTimeLeft(120, forSeconds: 4);
+        Assert.Equal(UNKNOWN_TIME, _run.Display.Status);
+
+        ShowTimeLeft(120, forSeconds: 1);
+        Assert.Equal("About 2 minutes left, 413 MB/s overall.", _run.Display.Status);
+    }
+
     [Fact]
     public void TimeLeft_DoesNotFollowAShortJump()
     {
@@ -315,13 +335,33 @@ public sealed class RunViewModelTests
         _run.Show(Check(412, 1169) with { Drives = drives });
         Assert.Equal([new("Backup ssd", 412, 1169), new("Backup nas", 412, 1169)], _run.StripProgress!);
 
-        // The numbers count other files while duplicates are looked for.
-        _run.Show(Check(1, 40) with
-        {
-            Progress = Progress() with { Phase = OperationPhase.LookingForDuplicates, FilesDone = 1, FilesTotal = 40 },
-            Drives = drives
-        });
+        // The last report before the duplicates comes too soon to be shown, but the lanes must be full from then on.
+        _clock.Advance(TimeSpan.FromMilliseconds(100));
+        _run.Show(Check(1169, 1169) with { Drives = drives });
         Assert.Equal([new("Backup ssd", 412, 1169), new("Backup nas", 412, 1169)], _run.StripProgress!);
+
+        // From here on, the numbers count other files.
+        foreach (int compared in new[] { 0, 1, 40 })
+        {
+            _run.Show(Snapshot(OperationKind.Verification) with
+            {
+                Progress = Progress() with { Phase = OperationPhase.LookingForDuplicates, FilesDone = compared, FilesTotal = 40 },
+                Drives = drives
+            });
+            Assert.Equal([new("Backup ssd", 1169, 1169), new("Backup nas", 1169, 1169)], _run.StripProgress!);
+            _clock.Advance(TimeSpan.FromSeconds(1));
+        }
+    }
+
+    [Fact]
+    public void Strips_OfTheLastCheckAreNotShownInTheNextOne()
+    {
+        _run.Show(Check(1169, 1169) with { Drives = [Drive("nas", 200)] });
+        _run.Show(Check(1169, 1169) with { State = OperationState.Completed, Drives = [Drive("nas", 200)] });
+
+        _run.Show(Snapshot(OperationKind.Verification) with { Progress = new OperationProgress() });
+
+        Assert.Null(_run.StripProgress);
     }
 
     [Theory]
@@ -413,6 +453,19 @@ public sealed class RunViewModelTests
         Assert.Equal(["Copy started.", "Copy ended. Check started.", "Check failed."], _announcements);
     }
 
+    [Fact]
+    public void Announcements_DoNotCallARunWithoutAResultEnded()
+    {
+        _run.Show(Snapshot(OperationKind.Verification));
+        _run.ExpectNoResult();
+        _run.Show(Snapshot(OperationKind.Verification) with { State = OperationState.Completed });
+
+        _run.Show(Snapshot(OperationKind.Verification));
+        _run.Show(Snapshot(OperationKind.Verification) with { State = OperationState.Completed });
+
+        Assert.Equal(["Check started.", "Check not done.", "Check started.", "Check ended."], _announcements);
+    }
+
     // A listener that cancels makes the session publish a newer snapshot in the middle of the older one.
     [Fact]
     public void CancellingWhileTheStartIsShown_IsNotOverwritten()
@@ -460,7 +513,8 @@ public sealed class RunViewModelTests
                     FilesDone = (int)(1000L * report / reports),
                     FilesTotal = 1000,
                     TimeLeft = TimeSpan.FromSeconds(seconds - (report / 20.0))
-                }
+                },
+                Elapsed = RunningTime
             });
             _clock.Advance(TimeSpan.FromMilliseconds(50));
         }
@@ -472,7 +526,11 @@ public sealed class RunViewModelTests
     {
         for (int tick = 0; tick < forSeconds * 4; tick++)
         {
-            _run.Show(Check(412, 1169) with { Progress = Progress() with { TimeLeft = TimeSpan.FromSeconds(seconds) } });
+            _run.Show(Check(412, 1169) with
+            {
+                Progress = Progress() with { TimeLeft = TimeSpan.FromSeconds(seconds) },
+                Elapsed = RunningTime
+            });
             _clock.Advance(TimeSpan.FromMilliseconds(250));
         }
     }

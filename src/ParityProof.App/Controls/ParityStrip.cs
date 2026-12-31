@@ -406,7 +406,7 @@ public sealed class ParityStrip : TemplatedControl
         ParityStripProgress progress = Progress[lane];
         if (progress.IsResultHidden)
         {
-            return $"{progress.BackupName}: result hidden during the duplicate scan";
+            return $"{progress.BackupName}: result not shown during the duplicate scan";
         }
 
         return progress.FileCount == 0

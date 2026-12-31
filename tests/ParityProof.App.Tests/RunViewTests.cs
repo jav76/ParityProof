@@ -6,9 +6,11 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.VisualTree;
 using ParityProof.App.Controls;
 using ParityProof.App.Operations;
@@ -173,6 +175,39 @@ public sealed class RunViewTests : MainWindowTest
         Assert.True(IsTextShown(app, "DCIM/100EOSR5/IMG_0641.CR3 (12.0 MB of 45.0 MB)"));
 
         Point DetailsCenter() => app.BoundsInWindow(FindNamed(app, "DetailsButton")).Center;
+    }
+
+    // Seven drives fit. With more, the list scrolls.
+    [AvaloniaTheory]
+    [InlineData(5, "1.00", false)]
+    [InlineData(5, "1.50", false)]
+    [InlineData(9, "1.00", true)]
+    public void Details_ShowTheWholeSpeedOfEveryDriveInTheSmallestWindow(int backupCount, string scale, bool isScrolling)
+    {
+        MainWindowHarness app = Open(960, 650, backupCount);
+        app.ViewModel.SetTextScaleCommand.Execute(scale);
+        app.ViewModel.Run.AreDetailsShown = true;
+        OperationSnapshot check = DesignTimeData.CreateCheck(OperationState.Running);
+        app.ShowSnapshot(check with
+        {
+            Drives = Enumerable.Range(0, backupCount + 1)
+                .Select(i => new DriveReading($"drive {i}", $"Drive {i}", "COMPLETE", 1169, "VERIFYING", 101 + i))
+                .ToList()
+        });
+        ScrollViewer list = (ScrollViewer)FindNamed(app, "DriveList");
+        ScrollBar bar = list.GetVisualDescendants().OfType<ScrollBar>().Single(bar => bar.Orientation == Orientation.Vertical);
+        Assert.Equal(isScrolling, bar.IsEffectivelyVisible);
+
+        list.ScrollToEnd();
+        app.Settle();
+        TextBlock last = FindText(app, $"{101 + backupCount}.0 MB/s");
+        app.AssertFullyVisible(last);
+        double free = app.BoundsInWindow(list).Right - app.BoundsInWindow(last).Right;
+        Assert.True(free >= app.BoundsInWindow(bar).Width, $"Only {free} of {app.BoundsInWindow(bar).Width} are left for the scroll bar");
+        if (!isScrolling)
+        {
+            app.AssertFullyVisible(FindText(app, "101.0 MB/s"));
+        }
     }
 
     [AvaloniaTheory]

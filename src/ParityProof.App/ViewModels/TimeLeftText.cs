@@ -7,7 +7,7 @@ namespace ParityProof.App.ViewModels;
 /// </summary>
 /// <remarks>
 /// The first words appear once the estimate has stayed within a quarter of the same value for five seconds. Other words
-/// replace them once the estimate has disagreed with them for five seconds.
+/// replace them once the estimate has disagreed with them for five seconds. The time of a pause does not count.
 /// </remarks>
 internal sealed class TimeLeftText
 {
@@ -25,8 +25,8 @@ internal sealed class TimeLeftText
     public string? Text { get; private set; }
 
     /// <param name="estimate">Zero while it is unknown.</param>
-    /// <param name="now">The reading of any clock that never goes back.</param>
-    public void Update(TimeSpan estimate, TimeSpan now)
+    /// <param name="elapsed">How long the operation has been running, without its pauses.</param>
+    public void Update(TimeSpan estimate, TimeSpan elapsed)
     {
         if (estimate <= TimeSpan.Zero)
         {
@@ -37,17 +37,17 @@ internal sealed class TimeLeftText
         if (Text is null && (estimate - _firstEstimate).Duration() > _firstEstimate * TOLERANCE)
         {
             _firstEstimate = estimate;
-            _heldSince = now;
+            _heldSince = elapsed;
         }
         else if (words == Text)
         {
-            _heldSince = now;
+            _heldSince = elapsed;
         }
 
-        if (now - _heldSince >= _holdTime)
+        if (elapsed - _heldSince >= _holdTime)
         {
             Text = words;
-            _heldSince = now;
+            _heldSince = elapsed;
         }
     }
 

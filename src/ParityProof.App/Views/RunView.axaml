@@ -63,14 +63,6 @@
                 <Setter Property="Margin" Value="0,8,0,0"/>
             </Style>
         </ContainerQuery>
-        <Style Selector="ScrollViewer#DriveList">
-            <Setter Property="MaxHeight" Value="140"/>
-        </Style>
-        <ContainerQuery Name="layout" Query="max-height:880">
-            <Style Selector="ScrollViewer#DriveList">
-                <Setter Property="MaxHeight" Value="70"/>
-            </Style>
-        </ContainerQuery>
     </UserControl.Styles>
 
     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="24">
@@ -127,11 +119,12 @@
 
         <StackPanel x:Name="Details" Grid.Row="5" Grid.ColumnSpan="2" Spacing="8" Margin="0,12,0,0"
                     IsVisible="{Binding Run.AreDetailsShown}">
-            <ScrollViewer x:Name="DriveList" IsVisible="{Binding Run.Drives.Count}">
+            <!-- Room for seven drives. More of them scroll, and the scroll bar needs the margin on the right. -->
+            <ScrollViewer x:Name="DriveList" MaxHeight="140" IsVisible="{Binding Run.Drives.Count}">
                 <ItemsControl ItemsSource="{Binding Run.Drives}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:DriveActivityViewModel">
-                            <Grid ColumnDefinitions="*,*,90" ColumnSpacing="12" Margin="0,2">
+                            <Grid ColumnDefinitions="*,*,90" ColumnSpacing="12" Margin="0,2,16,2">
                                 <TextBlock Text="{Binding Name}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"
                                            TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Grid.Column="1" Text="{Binding ActivityText}" Classes="supporting" FontFeatures="tnum"

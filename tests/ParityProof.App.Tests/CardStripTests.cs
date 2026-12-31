@@ -107,7 +107,7 @@ public sealed class CardStripTests : MainWindowTest
                 new ParityStripProgress("Backup 2", 0, 0) { IsResultHidden = true }
             ],
             FindStrip(app).Progress!);
-        Assert.Equal(["Results are hidden during the duplicate scan"], ShownLegend(app));
+        Assert.Equal(["Not shown during the duplicate scan"], ShownLegend(app));
         Assert.Equal(height, FindStrip(app).Bounds.Height);
 
         app.ViewModel.ConfirmCancelCommand.Execute(null);

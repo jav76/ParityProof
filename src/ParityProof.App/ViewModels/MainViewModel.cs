@@ -1348,6 +1348,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Notice = new Notice(
                 NoticeSeverity.Warning,
                 "Inputs changed during verification. Results were discarded; check again before formatting.");
+            Run.ExpectNoResult();
             return;
         }
 
@@ -1620,6 +1621,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Notice = new Notice(
                 NoticeSeverity.Warning,
                 "Inputs changed during the duplicate scan. Results were discarded; scan again.");
+            Run.ExpectNoResult();
             return;
         }
 

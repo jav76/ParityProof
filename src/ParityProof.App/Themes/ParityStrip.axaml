@@ -34,7 +34,7 @@
                                    AutomationProperties.AccessibilityView="Content"/>
                     </StackPanel>
                     <controls:StatusMark x:Name="NotChecked" IsVisible="False" Status="NotChecked"/>
-                    <TextBlock x:Name="ResultHidden" IsVisible="False" Text="Results are hidden during the duplicate scan"
+                    <TextBlock x:Name="ResultHidden" IsVisible="False" Text="Not shown during the duplicate scan"
                                FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource TextPrimary}"
                                AutomationProperties.AccessibilityView="Content"/>
                 </WrapPanel>

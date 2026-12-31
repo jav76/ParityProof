@@ -237,12 +237,14 @@ public sealed partial class MainViewModel
         if (wanted.FirstOrDefault(backup => backup.BlockedReason.Length > 0) is { } blocked)
         {
             ShowInputProblem(blocked.BlockedReason);
+            Run.ExpectNoResult();
             return null;
         }
 
         if (wanted.Any(backup => backup.Availability != BackupAvailability.Connected))
         {
             BackupQuestion = AskAbout(wanted, turnedOff, start);
+            Run.ExpectNoResult();
             return null;
         }
 

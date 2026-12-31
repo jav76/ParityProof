@@ -184,10 +184,10 @@ into words. There is exactly one progress bar for the operation.
 | | Rule |
 | :--- | :--- |
 | Refresh | At once for a new state or phase, otherwise at most every 250 ms. Speeds at most once per second |
-| Time left | Shown once the estimate stayed within 25% for 5 seconds. Other words replace it after they were true for 5 seconds |
+| Time left | Shown once the estimate stayed within 25% for 5 seconds. Other words replace it after they were true for 5 seconds. Pauses do not count |
 | Slowest drive | Named once its measured speed was at most half of the next slowest for 5 seconds. Never when only one drive is measured |
 | Details | Closed at first. The choice is kept until the app closes |
-| Screen readers | One polite live region: start, pause, resume, cancel and end. In between, each quarter of the files, at most every 30 seconds |
+| Screen readers | One polite live region: start, pause, resume, cancel and end. A run without a result ends with "not done". In between, each quarter of the files, at most every 30 seconds |
 
 The live region is in `VerdictView`, because `RunView` is hidden when the end is announced.
 
@@ -195,9 +195,9 @@ The live region is in `VerdictView`, because `RunView` is hidden when the end is
 
 | Operation | Strips |
 | :--- | :--- |
-| Check | All lanes fill together, because the engine finishes a file on all backups at once |
+| Check | All lanes fill together, because the engine finishes a file on all backups at once. They stay full while the check looks for duplicates |
 | Copy | "Not checked": the backups are changing |
-| Duplicate scan | Empty lanes with "Results are hidden during the duplicate scan". The result comes back at the end. Without a result: "Not checked" |
+| Duplicate scan | Empty lanes with "Not shown during the duplicate scan". The result comes back at the end. Without a result: "Not checked" |
 
 `DesignTimeData` has a scripted moment of every state for the previewer and the tests.
 

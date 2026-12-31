@@ -32,6 +32,7 @@ public sealed class MainViewModelBackupTests
         Run(async (harness, vm, nas) =>
         {
             Directory.Delete(nas, recursive: true);
+            List<string> announcements = RecordAnnouncements(vm);
 
             await vm.VerifyCommand.ExecuteAsync(null);
 
@@ -39,6 +40,7 @@ public sealed class MainViewModelBackupTests
             Assert.False(vm.HasResults);
             Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
             Assert.Null(vm.CheckFacts);
+            Assert.Equal(["Check started.", "Check not done."], announcements);
             Assert.Equal("nas is not connected.", vm.BackupQuestion?.Message);
             Assert.Equal(
                 "Connect it to continue. You can also turn it off for this run. The result will say so.",
@@ -46,6 +48,7 @@ public sealed class MainViewModelBackupTests
 
             await vm.TurnOffForThisRunCommand.ExecuteAsync(null);
 
+            Assert.Equal("Check ended.", vm.Run.Announcement);
             Assert.False(vm.HasBackupQuestion);
             Assert.Equal(SafetyVerdictKind.NotFullyChecked, vm.Verdict.Kind);
             Assert.Equal("Not every backup was checked", vm.Verdict.Headline);
@@ -217,6 +220,7 @@ public sealed class MainViewModelBackupTests
 
             harness.AssertVerdictCleared();
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Inputs changed during verification.");
+            Assert.Equal("Check not done.", vm.Run.Announcement);
         });
     }
 
@@ -449,6 +453,7 @@ public sealed class MainViewModelBackupTests
 
             Assert.Equal("nas is on a different drive now, so the last result no longer applies.", vm.Verdict.Explanation);
             Assert.Equal("Nothing was copied. nas is on a different drive than before.", vm.BackupQuestion?.Message);
+            Assert.Equal("Copy not done.", vm.Run.Announcement);
 
             await UnplugAsync(vm, nas);
 
@@ -735,6 +740,19 @@ public sealed class MainViewModelBackupTests
         await BackupReadings.WaitAsync(harness.ViewModel);
         await test(harness, harness.ViewModel, nas);
     });
+
+    private static List<string> RecordAnnouncements(MainViewModel vm)
+    {
+        List<string> announcements = [];
+        vm.Run.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RunViewModel.Announcement))
+            {
+                announcements.Add(vm.Run.Announcement);
+            }
+        };
+        return announcements;
+    }
 
     private static Task StartAsync(MainViewModel vm, string operation) =>
         (operation == "verify" ? vm.VerifyCommand : vm.ScanDuplicatesCommand).ExecuteAsync(null);

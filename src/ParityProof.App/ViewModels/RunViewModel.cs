@@ -36,6 +36,7 @@ public sealed partial class RunViewModel : ViewModelBase
     private TimeSpan _speedsReadAt;
     private TimeSpan _announcedAt;
     private int _announcedSteps;
+    private bool _hasNoResult;
 
     public RunViewModel(TimeProvider? timeProvider = null)
     {
@@ -70,6 +71,12 @@ public sealed partial class RunViewModel : ViewModelBase
 
     public ObservableCollection<DriveActivityViewModel> Drives { get; } = [];
 
+    /// <summary>
+    /// The running operation will end without a result, for example because a backup is not connected. The end is then
+    /// not announced like that of a complete run.
+    /// </summary>
+    public void ExpectNoResult() => _hasNoResult = true;
+
     public void Show(OperationSnapshot snapshot)
     {
         OperationSnapshot previous = _latest;
@@ -93,10 +100,17 @@ public sealed partial class RunViewModel : ViewModelBase
         {
             StripProgress = null;
             Drives.Clear();
+            _hasNoResult = false;
         }
 
         if (isNewPhase)
         {
+            if (!isNewStep)
+            {
+                // The last report of the part before, with all its files done, usually came too soon to be shown.
+                ShowInStrip(previous);
+            }
+
             _timeLeft = new TimeLeftText();
             _slowestDrive = new SlowestDrive();
             _announcedSteps = 0;
@@ -115,7 +129,7 @@ public sealed partial class RunViewModel : ViewModelBase
 
         if (snapshot.State == OperationState.Running)
         {
-            _timeLeft.Update(snapshot.Progress.TimeLeft, now);
+            _timeLeft.Update(snapshot.Progress.TimeLeft, snapshot.Elapsed);
         }
 
         ShowInStrip(snapshot);
@@ -135,8 +149,9 @@ public sealed partial class RunViewModel : ViewModelBase
         _ => "Check"
     };
 
-    private static string DescribeEnd(OperationState state) => state switch
+    private string DescribeEnd(OperationState state) => state switch
     {
+        OperationState.Completed when _hasNoResult => "not done",
         OperationState.Completed => "ended",
         OperationState.Cancelled => "cancelled",
         _ => "failed"

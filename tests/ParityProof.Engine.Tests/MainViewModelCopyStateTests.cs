@@ -342,14 +342,13 @@ public sealed class MainViewModelCopyStateTests
             harness.WriteBackedUpPhoto("IMG_0009.JPG");
             await VerifyCardWithMissingPhotosAsync(harness);
 
-            harness.Copier.Gate.Close();
-            Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
-            IProgress<CopyProgressInfo>? progress = await harness.Copier.Entered.WaitAsync(_timeout);
-            List<string> headlines = [];
+            HashSet<string> headlines = [];
             vm.Run.PropertyChanged += (_, _) => headlines.Add(vm.Run.Display.Headline);
-            harness.Copier.Gate.Open();
-            await copy.WaitAsync(_timeout);
+            await vm.CopyMissingCommand.ExecuteAsync(null).WaitAsync(_timeout);
 
+            // The card has four files, and one of them is protected already.
+            Assert.Contains("Copying 0 of 3 files", headlines);
+            Assert.DoesNotContain("Copying 0 of 4 files", headlines);
             Assert.Empty(Directory.GetFileSystemEntries(disabledBackup));
             Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
         });

@@ -153,6 +153,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
             Assert.False(harness.DuplicateAudit.Entered.IsCompleted);
+            Assert.Equal("Duplicate scan not done.", vm.Run.Announcement);
             Assert.Equal("ssd is not connected.", vm.BackupQuestion?.Message);
             Assert.False(vm.BackupQuestion?.CanTurnOff);
             AssertNoDuplicateResults(vm);
@@ -371,6 +372,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
 
             Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Inputs changed during the duplicate scan.");
+            Assert.Equal("Duplicate scan not done.", vm.Run.Announcement);
             AssertNoDuplicateResults(vm);
             harness.AssertVerdictCleared();
         });
