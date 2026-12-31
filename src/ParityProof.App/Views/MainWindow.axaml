@@ -498,7 +498,7 @@
 
             <!-- Right Media Grid Panel -->
             <Border Grid.Column="2" Classes="panel">
-                <Grid RowDefinitions="Auto,*">
+                <Grid RowDefinitions="Auto,Auto,*">
                     <!-- Filter Tabs & Search -->
                     <WrapPanel x:Name="FileToolbar" Grid.Row="0" ItemSpacing="16" LineSpacing="8" Margin="0,0,0,12"
                                TextElement.FontFamily="{StaticResource FontText}">
@@ -585,8 +585,17 @@
                         </StackPanel>
                     </WrapPanel>
 
+                    <!-- Range selected in the parity strip -->
+                    <WrapPanel x:Name="RangeBar" Grid.Row="1" ItemSpacing="12" LineSpacing="4" Margin="0,0,0,12"
+                               TextElement.FontFamily="{StaticResource FontText}" IsVisible="{Binding IsRangeShown}">
+                        <TextBlock Text="{Binding RangeText}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        <Button Content="Clear" Command="{Binding ClearRangeCommand}" Classes="secondary compact"
+                                AutomationProperties.Name="Clear Range"/>
+                        <TextBlock Text="Tab counts are for the whole card." Classes="caption" VerticalAlignment="Center"/>
+                    </WrapPanel>
+
                     <!-- Main Media View with Collapsible Inspector Drawer (Visible when not on Duplicates Tab) -->
-                    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" IsVisible="{Binding !IsDuplicatesTabActive}">
+                    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" IsVisible="{Binding !IsDuplicatesTabActive}">
                         <!-- Media Grid -->
                         <DataGrid x:Name="FileList" Grid.Column="0" ItemsSource="{Binding FilteredItems}" Classes="files"
                                   SelectedItem="{Binding SelectedMediaItem, Mode=TwoWay}"
@@ -665,6 +674,20 @@
                                 <DataGridTextColumn Header="Relative Path" Binding="{Binding RelativePath}" Width="*" MinWidth="94" IsVisible="{Binding ShowRelativePathColumn}"/>
                             </DataGrid.Columns>
                         </DataGrid>
+
+                        <!-- Over the empty list, below its column headers -->
+                        <Border x:Name="NoMatchingFiles" Grid.Column="0" Classes="panel" Padding="24" Margin="0,44,0,0"
+                                VerticalAlignment="Top" TextElement.FontFamily="{StaticResource FontText}"
+                                IsVisible="{Binding AreAllFilesHiddenByFilter}">
+                            <StackPanel Spacing="8" HorizontalAlignment="Center">
+                                <TextBlock Text="No files match this filter." Classes="heading"
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
+                                <TextBlock Text="{Binding HiddenFilesDetail}" Classes="supporting"
+                                           TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
+                                <Button Content="Clear filter" Command="{Binding ClearFileFiltersCommand}" Classes="secondary"
+                                        HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                            </StackPanel>
+                        </Border>
 
                         <!-- Details of the selected file, with a handle on the left edge to resize it -->
                         <Grid x:Name="Inspector" Grid.Column="1" ColumnDefinitions="Auto,*"
@@ -798,7 +821,7 @@
                     </Grid>
 
                     <!-- Duplicates Tab -->
-                    <Grid x:Name="DuplicatesView" Grid.Row="1" RowDefinitions="Auto,Auto,*"
+                    <Grid x:Name="DuplicatesView" Grid.Row="2" RowDefinitions="Auto,Auto,*"
                           TextElement.FontFamily="{StaticResource FontText}"
                           IsVisible="{Binding IsDuplicatesTabActive}">
                         <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="8" Margin="0,0,0,12" IsVisible="{Binding HasDuplicateScanResult}">

@@ -68,6 +68,10 @@ internal static class DesignTimeData
         viewModel.ApplyVerificationResults(
             summary,
             results,
+            ParityMap.Build(
+                results,
+                viewModel.Destinations.Select(backup => backup.ToModel()).ToList(),
+                MainViewModel.CARD_MAP_CELL_COUNT),
             scannedDuplicates: false,
             connectedBackupCount: 0,
             backupCount: 0);

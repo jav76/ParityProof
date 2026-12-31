@@ -133,6 +133,20 @@ public sealed class WindowThemeTests : MainWindowTest
         AssertAreaIsReadable(app, "DuplicatesView", minimumTexts: 13);
     }
 
+    [AvaloniaFact]
+    public async Task FileFilterTexts_AreReadable()
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 2);
+        app.Engine.Files = [MediaStatus.Verified, MediaStatus.Verified];
+        await app.VerifyAsync();
+        app.ViewModel.SelectedRange = new ParityMapRange(0, 1);
+        app.ViewModel.ActiveTab = "Missing";
+        app.Settle();
+
+        AssertAreaIsReadable(app, "RangeBar", minimumTexts: 3);
+        AssertAreaIsReadable(app, "NoMatchingFiles", minimumTexts: 3);
+    }
+
     [AvaloniaTheory]
     [InlineData("Text and Interface Scaling")]
     [InlineData("About ParityProof")]
