@@ -84,7 +84,7 @@ public sealed class PreferencesStoreTests : IDisposable
               "scanForDuplicates": "yes",
               "columns": ["Type"],
               "panelWidths": { "Setup": 320 },
-              "window": { "width": 1200, "height": 800, "x": "left" }
+              "window": "large"
             }
             """);
 
@@ -102,35 +102,136 @@ public sealed class PreferencesStoreTests : IDisposable
     }
 
     [Fact]
-    public void FileFromANewerVersion_KeepsItsVersionAndTheValuesThisVersionDoesNotKnow()
+    public void AWrongValueInAGroup_LeavesTheOthersOfTheGroup()
     {
-        WriteFile("""{ "version": 7, "textScale": 1.2, "theme": { "name": "light" } }""");
+        WriteFile("""
+            {
+              "columns": { "Size": false, "Type": "x", "Rating": { "stars": 5 }, "File": null, "Format": true },
+              "panelWidths": { "Setup": [320], "Inspector": 400 },
+              "window": { "width": 1200, "height": 800, "x": "left", "y": 40.5, "isMaximized": true }
+            }
+            """);
+
+        AppPreferences loaded = new PreferencesStore(_filePath).Load();
+
+        Assert.Equal(new Dictionary<string, bool> { ["Size"] = false, ["Format"] = true }, loaded.Columns);
+        Assert.Equal(new Dictionary<string, double> { ["Inspector"] = 400 }, loaded.PanelWidths);
+        Assert.Equal(new WindowPlacement(1200, 800, null, null, IsMaximized: true), loaded.Window);
+    }
+
+    // They are read as infinity, which JSON cannot hold.
+    [Fact]
+    public void NumbersThatAreTooLarge_AreIgnoredAndTheOthersKept()
+    {
+        WriteFile("""
+            {
+              "textScale": 1e999,
+              "verificationMode": "Full",
+              "panelWidths": { "Setup": -1e999, "Inspector": 400 },
+              "window": { "width": 1e999, "height": 800, "x": 99999999999 }
+            }
+            """);
         PreferencesStore store = new(_filePath);
 
         AppPreferences loaded = store.Load();
-        store.Save(loaded with { TextScale = 1.3 });
+        store.Save(new AppPreferences { FileFilter = "PhotosAndVideos" });
 
-        Assert.Equal(1.2, loaded.TextScale);
+        Assert.Null(loaded.TextScale);
+        Assert.Equal("Full", loaded.VerificationMode);
+        Assert.Equal(new Dictionary<string, double> { ["Inspector"] = 400 }, loaded.PanelWidths);
+        Assert.Equal(new WindowPlacement(null, 800, null, null, null), loaded.Window);
         AppPreferences saved = new PreferencesStore(_filePath).Load();
-        Assert.Equal(7, saved.Version);
-        Assert.Equal(1.3, saved.TextScale);
-        Assert.Equal("light", saved.UnknownValues?["theme"].GetProperty("name").GetString());
+        Assert.Equal(("Full", "PhotosAndVideos"), (saved.VerificationMode, saved.FileFilter));
+        Assert.Equal(["preferences.json"], FileNames());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FileThatCannotBeOpened_IsLeftAloneAndTheChangeIsSavedLater(bool hasChange)
+    {
+        const string CONTENT = """{ "version": 1, "verificationMode": "Full" }""";
+        WriteFile(CONTENT);
+        PreferencesStore store = new(_filePath);
+
+        using (File.Open(_filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.Equal(new AppPreferences(), store.Load());
+            store.Save(hasChange ? new AppPreferences { TextScale = 1.2 } : new AppPreferences());
+        }
+
+        Assert.Equal(CONTENT, File.ReadAllText(_filePath));
+        Assert.Equal(["preferences.json"], FileNames());
+
+        store.Save(new AppPreferences());
+        AppPreferences saved = new PreferencesStore(_filePath).Load();
+        Assert.Equal("Full", saved.VerificationMode);
+        Assert.Equal(hasChange ? 1.2 : null, saved.TextScale);
     }
 
     [Fact]
-    public void Save_WithoutAChange_KeepsWhatAnotherInstanceSaved()
+    public void FileFromANewerVersion_KeepsItsVersionAndTheValuesThisVersionDoesNotKnow()
     {
-        new PreferencesStore(_filePath).Save(new AppPreferences { TextScale = 1.0 });
+        WriteFile("""
+            {
+              "version": 7,
+              "textScale": 1.2,
+              "verificationMode": "Paranoid",
+              "columns": { "Rating": false, "Size": true },
+              "panelWidths": { "Strip": 80 },
+              "theme": { "name": "light" }
+            }
+            """);
+
+        new PreferencesStore(_filePath).Save(new AppPreferences
+        {
+            TextScale = 1.3,
+            Columns = new Dictionary<string, bool> { ["Size"] = false },
+            PanelWidths = new Dictionary<string, double> { ["Setup"] = 300 },
+        });
+
+        AppPreferences saved = new PreferencesStore(_filePath).Load();
+        Assert.Equal(7, saved.Version);
+        Assert.Equal(1.3, saved.TextScale);
+        Assert.Equal("Paranoid", saved.VerificationMode);
+        Assert.Equal(new Dictionary<string, bool> { ["Rating"] = false, ["Size"] = false }, saved.Columns);
+        Assert.Equal(new Dictionary<string, double> { ["Strip"] = 80, ["Setup"] = 300 }, saved.PanelWidths);
+        Assert.Equal("light", saved.UnknownValues?["theme"].GetProperty("name").GetString());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Save_KeepsWhatAnotherInstanceSaved(bool hasFile)
+    {
+        if (hasFile)
+        {
+            new PreferencesStore(_filePath).Save(new AppPreferences { TextScale = 1.0 });
+        }
+
         PreferencesStore first = new(_filePath);
         PreferencesStore second = new(_filePath);
-        AppPreferences unchanged = first.Load();
-        second.Save(second.Load() with { TextScale = 1.5 });
+        first.Load();
+        second.Load();
+        second.Save(new AppPreferences { TextScale = 1.5 });
 
-        first.Save(unchanged);
+        first.Save(new AppPreferences());
         Assert.Equal(1.5, new PreferencesStore(_filePath).Load().TextScale);
 
-        first.Save(unchanged with { TextScale = 1.2 });
-        Assert.Equal(1.2, new PreferencesStore(_filePath).Load().TextScale);
+        first.Save(new AppPreferences { VerificationMode = "Full" });
+        second.Save(new AppPreferences { VerificationMode = "SuperFast" });
+        first.Save(new AppPreferences { FileFilter = "PhotosAndVideos" });
+
+        AppPreferences saved = new PreferencesStore(_filePath).Load();
+        Assert.Equal((1.5, "SuperFast", "PhotosAndVideos"), (saved.TextScale, saved.VerificationMode, saved.FileFilter));
+    }
+
+    [Fact]
+    public void Save_WithoutChanges_CreatesNothing()
+    {
+        new PreferencesStore(_filePath).Save(new AppPreferences());
+
+        Assert.False(Directory.Exists(Path.Combine(_rootDir, "data")));
     }
 
     [FolderPermissionTheory]

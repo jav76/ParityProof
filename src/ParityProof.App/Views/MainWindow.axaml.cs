@@ -168,8 +168,7 @@ public partial class MainWindow : Window
         {
             Point current = e.GetPosition(this);
             double delta = current.X - _dragStartPoint.X;
-            double maxAllowed = Math.Max(260, Bounds.Width - 600);
-            vm.SidebarWidth = Math.Clamp(_dragStartWidth + delta, 240, Math.Min(500, maxAllowed));
+            vm.SidebarWidth = PanelWidthLimits.LimitSetup(_dragStartWidth + delta, Bounds.Width);
             e.Handled = true;
         }
     }
@@ -202,8 +201,7 @@ public partial class MainWindow : Window
         {
             Point current = e.GetPosition(this);
             double delta = _dragStartPoint.X - current.X;
-            double maxAllowed = Math.Max(280, Bounds.Width - (vm.SidebarWidth + 400));
-            vm.InspectorWidth = Math.Clamp(_dragStartWidth + delta, 280, Math.Min(600, maxAllowed));
+            vm.InspectorWidth = PanelWidthLimits.LimitInspector(_dragStartWidth + delta, Bounds.Width, vm.SidebarWidth);
             e.Handled = true;
         }
     }

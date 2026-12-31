@@ -44,7 +44,7 @@ public sealed class PreferencesTests : IDisposable
             vm.ShowRelativePathColumn = false;
             vm.SidebarWidth = 300;
             vm.InspectorWidth = 450;
-            window.Width = 1100;
+            window.Width = 1200;
             window.Height = 720;
             window.Position = new PixelPoint(150, 90);
         });
@@ -60,7 +60,7 @@ public sealed class PreferencesTests : IDisposable
                 (true, true, true, true, true),
                 (vm.ShowTypeColumn, vm.ShowFileColumn, vm.ShowSizeColumn, vm.ShowStatusColumn, vm.ShowDestinationsColumn));
             Assert.Equal((300, 450), (vm.SidebarWidth, vm.InspectorWidth));
-            Assert.Equal(new Size(1100, 720), window.ClientSize);
+            Assert.Equal(new Size(1200, 720), window.ClientSize);
             Assert.Equal(new PixelPoint(150, 90), window.Position);
             Assert.Equal(WindowState.Normal, window.WindowState);
         });
@@ -73,13 +73,14 @@ public sealed class PreferencesTests : IDisposable
         {
             vm.SelectedMode = VerificationMode.SuperFast;
             vm.SelectedPreset = FilterPreset.PhotosAndVideos;
+            vm.ShowRelativePathColumn = false;
         });
 
         string saved = File.ReadAllText(_preferencesPath);
         Assert.Contains("\"version\": 1", saved);
         Assert.Contains("\"verificationMode\": \"SuperFast\"", saved);
         Assert.Contains("\"fileFilter\": \"PhotosAndVideos\"", saved);
-        Assert.Contains("\"RelativePath\": true", saved);
+        Assert.Contains("\"RelativePath\": false", saved);
     }
 
     // The app can also end without closing its window, for example when the computer loses power.
@@ -200,9 +201,131 @@ public sealed class PreferencesTests : IDisposable
         {
             Assert.True(window.IsVisible);
             Assert.Equal(1.0, vm.TextScale);
+            vm.TextScale = 1.3;
         });
 
-        Assert.Contains("\"textScale\": 1,", File.ReadAllText(_preferencesPath));
+        Assert.Contains("\"textScale\": 1.3", File.ReadAllText(_preferencesPath));
+        await RunAppAsync((_, vm) => Assert.Equal(1.3, vm.TextScale));
+    }
+
+    // A backup or virus scanner can have the file open for a moment.
+    [Fact]
+    public async Task FileThatIsInUseAtTheStart_KeepsItsPreferences()
+    {
+        await RunAppAsync((_, vm) =>
+        {
+            vm.SelectedMode = VerificationMode.Full;
+            vm.TextScale = 1.2;
+        });
+
+        FileStream lockedFile = File.Open(_preferencesPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        await RunAppAsync((window, vm) =>
+        {
+            Assert.Equal(VerificationMode.Quick, vm.SelectedMode);
+            lockedFile.Dispose();
+            vm.TextScale = 1.4;
+            window.Position = new PixelPoint(150, 90);
+        });
+
+        await RunAppAsync((window, vm) =>
+        {
+            Assert.Equal(VerificationMode.Full, vm.SelectedMode);
+            Assert.Equal(1.4, vm.TextScale);
+            Assert.Equal(new PixelPoint(150, 90), window.Position);
+        });
+    }
+
+    [Fact]
+    public async Task FileThatIsInUseTheWholeTime_StaysUnchanged()
+    {
+        await RunAppAsync((_, vm) => vm.SelectedMode = VerificationMode.Full);
+        string saved = File.ReadAllText(_preferencesPath);
+
+        using (File.Open(_preferencesPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await RunAppAsync((window, _) => window.Position = new PixelPoint(150, 90));
+        }
+
+        Assert.Equal(saved, File.ReadAllText(_preferencesPath));
+        Assert.Equal(["preferences.json"], Directory.GetFiles(Path.GetDirectoryName(_preferencesPath)!).Select(Path.GetFileName));
+    }
+
+    // A window can move without the user, so only the changed values may be written.
+    [Fact]
+    public async Task WhatAnotherWindowOfTheAppSaved_IsKeptOnExit()
+    {
+        await RunAppAsync((window, vm) =>
+        {
+            WritePreferences("""{ "version": 1, "textScale": 1.5, "columns": { "Size": false } }""");
+            window.Position = new PixelPoint(150, 90);
+            vm.ShowTypeColumn = false;
+        });
+
+        await RunAppAsync((window, vm) =>
+        {
+            Assert.Equal(1.5, vm.TextScale);
+            Assert.Equal((false, false), (vm.ShowSizeColumn, vm.ShowTypeColumn));
+            Assert.Equal(new PixelPoint(150, 90), window.Position);
+        });
+    }
+
+    [Fact]
+    public async Task ChoicesOfANewerVersion_StayUntilTheUserChangesThem()
+    {
+        WritePreferences("""
+            {
+              "version": 2, "verificationMode": "Paranoid", "fileFilter": "Everything",
+              "columns": { "Rating": false }, "panelWidths": { "Strip": 80 }, "theme": "light"
+            }
+            """);
+
+        await RunAppAsync((window, vm) =>
+        {
+            Assert.Equal(VerificationMode.Quick, vm.SelectedMode);
+            window.Position = new PixelPoint(150, 90);
+            vm.SelectedPreset = FilterPreset.PhotosAndVideos;
+        });
+
+        string saved = File.ReadAllText(_preferencesPath);
+        Assert.Contains("\"version\": 2", saved);
+        Assert.Contains("\"verificationMode\": \"Paranoid\"", saved);
+        Assert.Contains("\"fileFilter\": \"PhotosAndVideos\"", saved);
+        Assert.Contains("\"Rating\": false", saved);
+        Assert.Contains("\"Strip\": 80", saved);
+        Assert.Contains("\"theme\": \"light\"", saved);
+
+        await RunAppAsync((window, _) => ClickReset(window));
+        Assert.Contains("\"verificationMode\": \"Quick\"", File.ReadAllText(_preferencesPath));
+    }
+
+    [Theory]
+    [InlineData(960, false, 360, 360)]
+    [InlineData(1300, false, 500, 400)]
+    [InlineData(1600, false, 500, 600)]
+    [InlineData(960, true, 500, 600)]
+    public async Task WidePanels_AreRestoredOnlyAsWideAsTheWindowAllows(
+        double windowWidth,
+        bool isMaximized,
+        double expectedSetup,
+        double expectedInspector)
+    {
+        WritePreferences($$"""
+            {
+              "panelWidths": { "Setup": 500, "Inspector": 600 },
+              "window": { "width": {{windowWidth}}, "height": 650, "isMaximized": {{(isMaximized ? "true" : "false")}} }
+            }
+            """);
+
+        await RunAppAsync((_, vm) =>
+        {
+            Assert.Equal((expectedSetup, expectedInspector), (vm.SidebarWidth, vm.InspectorWidth));
+            vm.TextScale = 1.1;
+        });
+
+        // The next start can be with a larger window.
+        string saved = File.ReadAllText(_preferencesPath);
+        Assert.Contains("\"Setup\": 500", saved);
+        Assert.Contains("\"Inspector\": 600", saved);
     }
 
     [Fact]

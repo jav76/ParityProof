@@ -20,47 +20,23 @@ internal sealed class PreferencesStore
     private static readonly ILogger _logger = AppLogger.ForContext<PreferencesStore>();
 
     private readonly string _filePath;
-    private string? _storedText;
+    private AppPreferences _unsaved = new();
 
     public PreferencesStore(string filePath)
     {
         _filePath = filePath;
     }
 
-    public AppPreferences Load()
-    {
-        try
-        {
-            if (!File.Exists(_filePath))
-            {
-                return new AppPreferences();
-            }
-
-            AppPreferences preferences =
-                JsonSerializer.Deserialize(ReadText(), PreferencesJsonContext.Default.AppPreferences) ??
-                throw new JsonException("The file has no content.");
-            _storedText = ToText(preferences);
-            return preferences;
-        }
-        catch (Exception ex)
-        {
-            _logger.Warning(ex, "Could not read the preferences in {FilePath}. Starting with the defaults", _filePath);
-            SetAside();
-            return new AppPreferences();
-        }
-    }
+    public AppPreferences Load() => ReadFile() ?? new AppPreferences();
 
     /// <summary>
-    /// Does nothing if this instance already stored the same values, so that an instance without changes does not
-    /// overwrite those of another one.
+    /// Stores the given values. The file keeps all its other values, which can come from another running instance or
+    /// from a newer version of the app. Changes that cannot be stored are stored with the next ones.
     /// </summary>
-    public void Save(AppPreferences preferences)
+    public void Save(AppPreferences changes)
     {
-        string text = ToText(preferences with
-        {
-            Version = Math.Max(preferences.Version ?? CURRENT_VERSION, CURRENT_VERSION),
-        });
-        if (text == _storedText)
+        _unsaved = _unsaved.With(changes);
+        if (_unsaved == new AppPreferences() || ReadFile() is not { } stored)
         {
             return;
         }
@@ -69,6 +45,9 @@ internal sealed class PreferencesStore
         string tempPath = $"{_filePath}.{Environment.ProcessId}.tmp";
         try
         {
+            string text = JsonSerializer.Serialize(
+                stored.With(_unsaved) with { Version = Math.Max(stored.Version ?? CURRENT_VERSION, CURRENT_VERSION) },
+                PreferencesJsonContext.Default.AppPreferences);
             Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
             using (FileStream stream = File.Create(tempPath))
             {
@@ -77,12 +56,45 @@ internal sealed class PreferencesStore
             }
 
             File.Move(tempPath, _filePath, overwrite: true);
-            _storedText = text;
+            _unsaved = new AppPreferences();
         }
         catch (Exception ex)
         {
             _logger.Warning(ex, "Could not save the preferences to {FilePath}", _filePath);
             DeleteTempFile(tempPath);
+        }
+    }
+
+    // Null means that the file cannot be read now, for example because another program has it open. Its content can
+    // still be good, so it must not be replaced.
+    private AppPreferences? ReadFile()
+    {
+        string text;
+        try
+        {
+            if (!File.Exists(_filePath))
+            {
+                return new AppPreferences();
+            }
+
+            text = ReadText();
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "Could not open the preferences in {FilePath}. The file stays as it is", _filePath);
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize(text, PreferencesJsonContext.Default.AppPreferences) ??
+                throw new JsonException("The file has no content.");
+        }
+        catch (Exception ex)
+        {
+            _logger.Warning(ex, "The preferences in {FilePath} are damaged", _filePath);
+            SetAside();
+            return new AppPreferences();
         }
     }
 
@@ -98,20 +110,17 @@ internal sealed class PreferencesStore
         return reader.ReadToEnd();
     }
 
-    private static string ToText(AppPreferences preferences) =>
-        JsonSerializer.Serialize(preferences, PreferencesJsonContext.Default.AppPreferences);
-
     private void SetAside()
     {
         string asidePath = Path.ChangeExtension(_filePath, ".damaged.json");
         try
         {
             File.Move(_filePath, asidePath, overwrite: true);
-            _logger.Warning("Kept the unreadable preferences as {FilePath}", asidePath);
+            _logger.Warning("Kept the damaged preferences as {FilePath}", asidePath);
         }
         catch (Exception ex)
         {
-            _logger.Warning(ex, "Could not keep a copy of the unreadable preferences in {FilePath}", _filePath);
+            _logger.Warning(ex, "Could not keep a copy of the damaged preferences in {FilePath}", _filePath);
         }
     }
 

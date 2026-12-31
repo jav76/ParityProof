@@ -52,9 +52,13 @@ internal sealed class WindowPlacementKeeper : IDisposable
         }
     }
 
-    public void Restore(WindowPlacement placement)
+    /// <summary>
+    /// Returns the width that the window gets.
+    /// </summary>
+    public double Restore(WindowPlacement placement)
     {
         Screen? screen = FindScreenWithTitleBar(placement);
+        double windowWidth = Default.Width!.Value;
         if (screen is not null)
         {
             _window.Position = new PixelPoint(placement.X!.Value, placement.Y!.Value);
@@ -76,6 +80,7 @@ internal sealed class WindowPlacementKeeper : IDisposable
                 screen ?? _window.Screens.Primary);
             _window.Width = size.Width;
             _window.Height = size.Height;
+            windowWidth = size.Width;
         }
         else
         {
@@ -85,9 +90,13 @@ internal sealed class WindowPlacementKeeper : IDisposable
         if (placement.IsMaximized == true)
         {
             _window.WindowState = WindowState.Maximized;
+            windowWidth = (screen ?? _window.Screens.Primary) is { } maximizedOn
+                ? maximizedOn.WorkingArea.Width / maximizedOn.Scaling
+                : windowWidth;
         }
 
         _current = placement;
+        return windowWidth;
     }
 
     public void Dispose()

@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using ParityProof.App.ViewModels;
+using ParityProof.App.Views;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 
@@ -37,11 +38,25 @@ internal sealed class PreferencesKeeper : IDisposable
         new("RelativePath", nameof(MainViewModel.ShowRelativePathColumn), vm => vm.ShowRelativePathColumn, (vm, value) => vm.ShowRelativePathColumn = value),
     ];
 
-    // The limits are those of the splitters in MainWindow.
+    // The setup panel comes first, because the limit of the inspector depends on it.
     private static readonly Panel[] _panels =
     [
-        new("Setup", nameof(MainViewModel.SidebarWidth), 240, 500, vm => vm.SidebarWidth, (vm, value) => vm.SidebarWidth = value),
-        new("Inspector", nameof(MainViewModel.InspectorWidth), 280, 600, vm => vm.InspectorWidth, (vm, value) => vm.InspectorWidth = value),
+        new(
+            "Setup",
+            nameof(MainViewModel.SidebarWidth),
+            PanelWidthLimits.MIN_SETUP_WIDTH,
+            PanelWidthLimits.MAX_SETUP_WIDTH,
+            vm => vm.SidebarWidth,
+            (vm, value) => vm.SidebarWidth = value,
+            (_, width, windowWidth) => PanelWidthLimits.LimitSetup(width, windowWidth)),
+        new(
+            "Inspector",
+            nameof(MainViewModel.InspectorWidth),
+            PanelWidthLimits.MIN_INSPECTOR_WIDTH,
+            PanelWidthLimits.MAX_INSPECTOR_WIDTH,
+            vm => vm.InspectorWidth,
+            (vm, value) => vm.InspectorWidth = value,
+            (vm, width, windowWidth) => PanelWidthLimits.LimitInspector(width, windowWidth, vm.SidebarWidth)),
     ];
 
     private static readonly HashSet<string?> _savedProperties =
@@ -58,8 +73,8 @@ internal sealed class PreferencesKeeper : IDisposable
     private readonly MainViewModel _viewModel;
     private readonly WindowPlacementKeeper _placement;
     private readonly DispatcherTimer _saveTimer;
-    private readonly AppPreferences _loaded;
     private readonly AppPreferences _defaults;
+    private AppPreferences _lastCaptured;
     private Task _lastSave = Task.CompletedTask;
 
     private sealed record Column(
@@ -74,16 +89,17 @@ internal sealed class PreferencesKeeper : IDisposable
         double MinWidth,
         double MaxWidth,
         Func<MainViewModel, double> Get,
-        Action<MainViewModel, double> Set);
+        Action<MainViewModel, double> Set,
+        Func<MainViewModel, double, double, double> LimitToWindow);
 
     public PreferencesKeeper(PreferencesStore store, MainViewModel viewModel, Window window)
     {
         _store = store;
         _viewModel = viewModel;
         _placement = new WindowPlacementKeeper(window);
-        _loaded = store.Load();
         _defaults = Capture();
-        Apply(_loaded);
+        Apply(store.Load());
+        _lastCaptured = Capture();
 
         _saveTimer = new DispatcherTimer { Interval = _saveDelay };
         _saveTimer.Tick += OnSaveTimerTick;
@@ -106,7 +122,7 @@ internal sealed class PreferencesKeeper : IDisposable
         _placement.Dispose();
     }
 
-    private AppPreferences Capture() => _loaded with
+    private AppPreferences Capture() => new()
     {
         TextScale = _viewModel.TextScale,
         VerificationMode = _viewModel.SelectedMode.ToString(),
@@ -154,23 +170,30 @@ internal sealed class PreferencesKeeper : IDisposable
             }
         }
 
+        double windowWidth = preferences.Window is { } placement
+            ? _placement.Restore(placement)
+            : _placement.Default.Width!.Value;
         foreach (Panel panel in _panels)
         {
             if (preferences.PanelWidths?.TryGetValue(panel.Name, out double width) == true &&
                 width >= panel.MinWidth &&
                 width <= panel.MaxWidth)
             {
-                panel.Set(_viewModel, width);
+                // The app starts with the default width in a window of any size, so a saved width can be that wide too.
+                double smallest = Math.Min(width, _defaults.PanelWidths![panel.Name]);
+                panel.Set(_viewModel, Math.Max(smallest, panel.LimitToWindow(_viewModel, width, windowWidth)));
             }
-        }
-
-        if (preferences.Window is { } placement)
-        {
-            _placement.Restore(placement);
         }
     }
 
-    private void OnResetRequested(object? sender, EventArgs e) => Apply(_defaults);
+    private void OnResetRequested(object? sender, EventArgs e)
+    {
+        Apply(_defaults);
+
+        // Saves every value, because the file can hold one that this version does not know or could not read.
+        _lastCaptured = new AppPreferences();
+        SaveSoon();
+    }
 
     private void OnPlacementChanged(object? sender, EventArgs e) => SaveSoon();
 
@@ -197,7 +220,9 @@ internal sealed class PreferencesKeeper : IDisposable
     // One after the other, so that an older save cannot overwrite a newer one.
     private void SaveInBackground()
     {
-        AppPreferences preferences = Capture();
-        _lastSave = _lastSave.ContinueWith(_ => _store.Save(preferences), TaskScheduler.Default);
+        AppPreferences current = Capture();
+        AppPreferences changes = current.ChangesSince(_lastCaptured);
+        _lastCaptured = current;
+        _lastSave = _lastSave.ContinueWith(_ => _store.Save(changes), TaskScheduler.Default);
     }
 }
