@@ -7,6 +7,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
 using ParityProof.App.Controls;
+using ParityProof.App.Operations;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
 using Xunit;
@@ -123,6 +124,43 @@ public sealed class LiveFileListTests : MainWindowTest
         Assert.Equal(
             [new ParityStripProgress("Backup 1"), new ParityStripProgress("Backup 2")],
             app.Find<ParityStrip>("Card by backup").Progress!);
+    }
+
+    [AvaloniaFact]
+    public async Task ACheckAfterACopy_StartsWithoutRowsAndSaysThatProblemsWillBeListed()
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 2);
+
+        Task copy = await app.StartCopyingAsync();
+        while (app.ViewModel.StripProgress is not { Count: > 0 } || app.ViewModel.AllItems.Count > 0)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        while (app.ViewModel.Run.Drives.Count == 0)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        app.Settle();
+        Assert.False(copy.IsCompleted);
+        Assert.False(FindList(app).IsEffectivelyVisible);
+        app.AssertFullyVisible(FindText(
+            app,
+            "Problems are listed here as soon as they are found. All files are listed after the check."));
+    }
+
+    [AvaloniaFact]
+    public async Task TheFilesOfAFinishedCheck_AreNeverMixedWithLiveOnes()
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 2);
+        app.Engine.Files = [MediaStatus.Verified, MediaStatus.Missing];
+        await app.VerifyAsync();
+
+        app.ShowSnapshot(DesignTimeData.CreateCheck(OperationState.Running));
+
+        Assert.Equal(["IMG_0002.CR3", "IMG_0001.CR3"], ShownFiles(app));
+        Assert.False(app.ViewModel.IsFileListLive);
     }
 
     // The list goes away, and the keyboard focus must not go with it.

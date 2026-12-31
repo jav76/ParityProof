@@ -446,14 +446,22 @@ public sealed class RunViewModelTests
             for (int file = 0; file < 4; file++)
             {
                 Finish(results, file);
-                _clock.Advance(TimeSpan.FromSeconds(1));
-                _run.Show(Check(0, 4, results));
+                _clock.Advance(TimeSpan.FromSeconds(31));
+                _run.Show(Check(file + 1, 4, results));
             }
 
             _run.Show(Check(4, 4) with { State = OperationState.Completed });
         }
 
-        string[] expected = ["Check started.", "First problem found. The check is not finished.", "Check ended."];
+        string[] expected =
+        [
+            "Check started.",
+            "Checking 1 of 4 files.",
+            "Checking 2 of 4 files.",
+            "First problem found. The check is not finished.",
+            "Checking 4 of 4 files.",
+            "Check ended."
+        ];
         Assert.Equal([.. expected, .. expected], _announcements);
     }
 
