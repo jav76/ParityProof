@@ -7,12 +7,17 @@ on:
     workflows: [ Release ]
     types: [ completed ]
   workflow_dispatch:
+    inputs:
+      allow_key_change:
+        description: Publish with a new signing key. Installed apps stop updating.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
-# Deployments never overlap. A pending run may be replaced by a newer one, because each run publishes
-# every release again. Runs that the "select" job ignores get their own group so they cannot replace one.
+# Deployments never overlap. A pending run may be replaced by a newer one, because each new run
+# publishes every release again. Runs that the "select" job ignores get their own group so they cannot replace one.
 concurrency:
   group: >-
     ${{
@@ -41,6 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       plan: ${{ steps.select.outputs.plan }}
+      attempt: ${{ github.run_attempt }}
     steps:
       - name: Require the Main Branch
         run: |
@@ -120,6 +126,7 @@ jobs:
         if: env.HAS_SIGNING_KEY == 'true'
         env:
           FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+          ALLOW_KEY_CHANGE: ${{ inputs.allow_key_change }}
         run: |
           GPG_HOME=$(mktemp -d "$RUNNER_TEMP/gnupg-XXXXXX")
           trap 'gpgconf --homedir "$GPG_HOME" --kill all; rm -rf "$GPG_HOME"' EXIT
@@ -137,7 +144,7 @@ jobs:
 
   deploy:
     name: Deploy to GitHub Pages
-    needs: build
+    needs: [ select, build ]
     if: needs.build.outputs.built == 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -147,6 +154,16 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # "Re-run failed jobs" keeps the old selection, which could replace a newer release.
+      - name: Require a Fresh Selection
+        env:
+          SELECT_ATTEMPT: ${{ needs.select.outputs.attempt }}
+        run: |
+          if [[ "$SELECT_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]]; then
+            echo "::error::The releases were selected in an earlier attempt and may be outdated. Start a new run of this workflow instead."
+            exit 1
+          fi
+
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

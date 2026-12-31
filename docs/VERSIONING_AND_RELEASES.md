@@ -111,9 +111,13 @@ Every run rebuilds the whole repository from the `.flatpak` files of the publish
 - If a release has no bundle for one architecture, that architecture keeps its last version, with a warning.
 - If no release has a bundle, nothing is published.
 - If `FLATPAK_GPG_PRIVATE_KEY` is not set, nothing is published and the run shows a warning.
+- If `FLATPAK_GPG_PRIVATE_KEY` holds a different key than the published site, the run fails.
+- If a run fails, start a new one instead of re-running it. The deploy step refuses "Re-run failed jobs", because its release selection may be outdated.
 - To withdraw a bad release, publish a newer version. Deleting the release does not move users back, because Flatpak refuses older builds.
 
 [flatpak-repo-check.yml](../.github/workflows/flatpak-repo-check.yml) tests the scripts on pull requests that change them. Run the same test locally with `./packaging/linux/test-flatpak-repo.sh`.
+
+A copy installed from a downloaded `.flatpak` file does not get updates, and the repository cannot replace it. Users have to remove it with `flatpak uninstall io.github.jav76.ParityProof` before they install from the repository. Their settings are kept.
 
 #### One-time setup
 1. In **Settings > Pages**, set **Source** to **GitHub Actions**.
@@ -133,12 +137,16 @@ Every run rebuilds the whole repository from the `.flatpak` files of the publish
 6. Publish the repository: `gh workflow run flatpak-repo.yml --ref main`.
 
 #### If the key is lost or changed
-Installed apps trust only the key they were installed with. After a key change they stop updating, and `flatpak update` may only say "Nothing to do". Each user has to add the repository again:
+Installed apps trust only the key they were installed with. After a key change they stop updating, and `flatpak update` may only say "Nothing to do". Restore the key from your backup if you can.
+
+To publish with a new key anyway, run `gh workflow run flatpak-repo.yml --ref main -f allow_key_change=true`. Each user then has to install again, which keeps their settings:
 ```bash
-flatpak remote-delete --user --force parityproof
-flatpak remote-add --user parityproof https://jav76.github.io/ParityProof/parityproof.flatpakrepo
-flatpak update --user
+flatpak uninstall --user io.github.jav76.ParityProof
+flatpak remote-delete --user parityproof
+flatpak install --user https://jav76.github.io/ParityProof/parityproof.flatpakref
 ```
+Beta users install `parityproof-beta.flatpakref` instead. The second command may say that the remote was not found. That is fine: those users chose not to keep it, and it was removed with the app.
+
 If the key leaks, change it anyway: whoever has it can sign updates that users' computers accept.
 
 ---

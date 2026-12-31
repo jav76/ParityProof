@@ -10,6 +10,7 @@ set -euo pipefail
 #   gpg_home     GnuPG folder with exactly one secret key, without a passphrase
 #
 # Set SITE_URL to build for another address.
+# Set ALLOW_KEY_CHANGE=true to replace a published site that was signed with another key.
 BUNDLES_DIR="${1:?Bundles directory required}"
 OUTPUT_DIR="${2:?Output directory required}"
 GPG_HOME="${3:?GnuPG home directory required}"
@@ -43,6 +44,28 @@ init_repo() {
     printf '[core]\nrepo_version=1\nmode=archive-z2\n' > "$1/config"
 }
 
+# Installed apps trust only the key they were installed with, so a different key would silently end their updates.
+check_published_key() {
+    local published="$WORK_DIR/published.flatpakrepo" status published_key
+    status=$(curl -sSL --retry 3 --max-time 60 -o "$published" -w '%{http_code}' "$SITE_URL/parityproof.flatpakrepo") ||
+        fail "$SITE_URL cannot be reached, so its signing key was not checked."
+    if [ "$status" = 404 ]; then
+        echo "$SITE_URL has no repository yet."
+        return
+    fi
+    [ "$status" = 200 ] || fail "$SITE_URL answered with HTTP $status, so its signing key was not checked."
+
+    published_key=$(sed -n 's/^GPGKey=//p' "$published" | base64 -d |
+        gpg --homedir "$GPG_HOME" --batch --with-colons --show-keys |
+        awk -F: '$1 == "fpr" && !found { print $10; found = 1 }') || published_key=""
+    [ "$published_key" != "$KEY_ID" ] || return 0
+
+    local change="The published site uses signing key ${published_key:-(unreadable)}, not $KEY_ID"
+    [ "${ALLOW_KEY_CHANGE:-}" = "true" ] || fail "$change. Installed apps would stop updating."
+    echo "::warning::$change. Installed apps stop updating until users install again." >&2
+}
+
+check_published_key
 init_repo "$REPO_DIR"
 
 # Checks one bundle and adds it, signed, to the repository.
@@ -160,7 +183,10 @@ cat << EOF > "$SITE_DIR/index.html"
 <body>
 <h1>ParityProof for Flatpak</h1>
 <p>Run one of these commands to install <a href="$HOMEPAGE">ParityProof</a>.</p>
-$INSTALL_HTML<h2>Update</h2>
+$INSTALL_HTML<h2>Installed from a downloaded .flatpak file?</h2>
+<p>That copy does not get updates. Remove it, then run an install command above. Your settings are kept.</p>
+<pre>flatpak uninstall $APP_ID</pre>
+<h2>Update</h2>
 <pre>flatpak update $APP_ID</pre>
 </body>
 </html>

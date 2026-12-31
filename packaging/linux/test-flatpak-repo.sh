@@ -199,11 +199,30 @@ for ARCH in x86_64 aarch64; do
     done
 done
 
-echo "== A repository with the wrong signature"
+echo "== A copy installed from a downloaded bundle"
+rm -rf "$FLATPAK_USER_DIR"
+ASSET_ARCH="x64"
+[ "$HOST_ARCH" = "x86_64" ] || ASSET_ARCH="arm64"
+client install "$WORK_DIR/releases/v1.0.0-beta.10/ParityProof-v1.0.0-beta.10-linux-$ASSET_ARCH.flatpak" \
+    > "$CLIENT_LOG" 2>&1 || fail "The bundle install failed."
+expect_failure "The repository cannot replace it" "already installed" \
+    client install "$SITE_URL/parityproof-beta.flatpakref"
+grep -q "flatpak uninstall $APP_ID" "$WEB_DIR/ParityProof/index.html" || fail "The website does not say how to switch."
+mkdir -p "$HOME/.var/app/$APP_ID/data"
+touch "$HOME/.var/app/$APP_ID/data/settings"
+flatpak uninstall --user --noninteractive "$APP_ID" > "$CLIENT_LOG" 2>&1 || fail "The uninstall failed."
+client install "$SITE_URL/parityproof-beta.flatpakref" > "$CLIENT_LOG" 2>&1 || fail "The install after it failed."
+expect_equal "It installs after the downloaded copy is removed" "1.0.0" "$(installed_version beta)"
+[ -e "$HOME/.var/app/$APP_ID/data/settings" ] || fail "Removing the downloaded copy deleted its settings."
+pass "The settings are kept"
+
+echo "== Another signing key"
+client install "$SITE_URL/parityproof.flatpakref" > "$CLIENT_LOG" 2>&1 || fail "The stable install failed."
 reset_bundles
 use_release 1.0.0 stable
 use_release 1.1.0-beta.1 beta
-publish other
+expect_failure "The published key is not replaced by accident" "Installed apps would stop updating" build_site other
+ALLOW_KEY_CHANGE=true publish other
 expect_failure "A repository signed with another key is rejected" "signature" \
     client install parityproof "$APP_ID//beta"
 
@@ -211,6 +230,17 @@ find "$WEB_DIR/ParityProof/repo" \( -name '*.sig' -o -name '*.commitmeta' \) -de
 expect_failure "An unsigned repository is rejected" "signature" \
     client install parityproof "$APP_ID//beta"
 expect_equal "The installed version is untouched" "1.0.0" "$(installed_version stable)"
+
+ALLOW_KEY_CHANGE=true publish other
+flatpak uninstall --user --noninteractive "$APP_ID//stable" "$APP_ID//beta" > "$CLIENT_LOG" 2>&1 || fail "The uninstall failed."
+flatpak remote-delete --user parityproof
+client install "$SITE_URL/parityproof-beta.flatpakref" > "$CLIENT_LOG" 2>&1 || fail "The install with the new key failed."
+expect_equal "Installing again accepts the new key" "1.1.0-beta.1" "$(installed_version beta)"
+
+printf 'not a repository file\n' > "$WEB_DIR/ParityProof/parityproof.flatpakrepo"
+expect_failure "An unreadable published key" "(unreadable)" build_site
+SITE_URL="http://127.0.0.1:1" expect_failure "A site that cannot be reached" "cannot be reached" build_site
+rm -rf "$WEB_DIR/ParityProof"
 
 echo "== Bundles that must not be signed"
 reset_bundles
