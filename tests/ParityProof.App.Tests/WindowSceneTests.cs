@@ -47,7 +47,8 @@ public sealed class WindowSceneTests : MainWindowTest
                     checks.FindTooFewFiles(view),
                     checks.FindCutOffTexts(),
                     checks.FindKeyboardFaults(),
-                    checks.FindFalseSuccesses()
+                    checks.FindFalseSuccesses(),
+                    checks.FindWrongResults()
                 }
                 .SelectMany(found => found)
                 .Select(fault => $"{view.Description}: {fault}"));

@@ -21,6 +21,8 @@ internal static class WindowScenes
     public const string SCAN = "Scan for duplicates (Ctrl+D)";
     public const string SCAN_AGAIN = "Scan for duplicates again (Ctrl+D)";
     public const string CLEAR_FILTER = "Clear filter";
+    public const string LIVE_LIST = "Problems found so far. The check is not finished. All files are listed at the end.";
+    public const string OLD_LIST = "This list is from the last check, before the copy.";
 
     private const string CHECK = "Check backups (Ctrl+R)";
     private const string CHECK_AGAIN = "Check again (Ctrl+R)";
@@ -28,6 +30,7 @@ internal static class WindowScenes
     private const string PAUSE = "Pause or Resume Current Operation (Ctrl+P)";
     private const string CANCEL = "Cancel Active Operation";
     private const string NOT_CHECKED = "Not checked yet";
+    private const string FACTS = "Quick check of 1,169 files (51.17 GB) in 41 s.";
     private const string DUPLICATES_FOUND = "Duplicate scan complete: 2 duplicates found. 89.6 MB reclaimable.";
 
     private const int FILE_COUNT = 1169;
@@ -36,7 +39,11 @@ internal static class WindowScenes
 
     public static IReadOnlyList<WindowScene> All { get; } =
     [
-        new("first-run", "First run: no card and no backups yet", NOT_CHECKED, ShowFirstRunAsync) { PrimaryAction = CHECK },
+        new("first-run", "First run: no card and no backups yet", NOT_CHECKED, ShowFirstRunAsync)
+        {
+            PrimaryAction = CHECK,
+            Strips = StripContent.None
+        },
         new("ready", "Ready: a card and two backups, not checked yet", NOT_CHECKED, _ => Task.CompletedTask)
         {
             PrimaryAction = CHECK
@@ -47,39 +54,51 @@ internal static class WindowScenes
         },
         new("running", "A check without problems so far", "Checking 412 of 1,169 files", ShowCheckWithoutProblemsAsync)
         {
-            Actions = [PAUSE, CANCEL]
+            Actions = [PAUSE, CANCEL],
+            Strips = StripContent.Live
         },
         new("live-problems", "A check that has found problems", "Checking 412 of 1,169 files", app => ShowCheckAsync(app, OperationState.Running))
         {
             Actions = [PAUSE, CANCEL],
-            ListsFiles = true
+            ListsFiles = true,
+            Strips = StripContent.Live,
+            ListNote = LIVE_LIST
         },
         new("paused", "A paused check", "Check paused", app => ShowCheckAsync(app, OperationState.Paused))
         {
             Actions = [PAUSE, CANCEL],
-            ListsFiles = true
+            ListsFiles = true,
+            Strips = StripContent.Live,
+            ListNote = LIVE_LIST
         },
         new("cancel-question", "The question before a check is cancelled", "Checking 412 of 1,169 files", ShowCancelQuestionAsync)
         {
             PrimaryAction = "Yes, Cancel",
             Actions = ["Keep Running"],
-            ListsFiles = true
+            ListsFiles = true,
+            Strips = StripContent.Live,
+            ListNote = LIVE_LIST
         },
         new("cancelling", "A check that is being cancelled", "Cancelling the check", app => ShowCheckAsync(app, OperationState.Cancelling))
         {
-            Actions = [PAUSE, CANCEL],
-            ListsFiles = true
+            Actions = [CANCEL],
+            DisabledActions = [PAUSE],
+            ListsFiles = true,
+            Strips = StripContent.Live,
+            ListNote = LIVE_LIST
         },
         new("copying", "Missing files are copied to the backups", "Copying 12 of 177 files", ShowCopyAsync)
         {
             Actions = [PAUSE, CANCEL],
-            ListsFiles = true
+            ListsFiles = true,
+            ListNote = OLD_LIST
         },
         new("copy-stopped", "A copy was stopped, so the list is from before it", "Check this card again before you format it", StopCopyAsync)
         {
             PrimaryAction = CHECK_AGAIN,
             Actions = ["Copy 180 files to the backups (Ctrl+Shift+C)"],
-            ListsFiles = true
+            ListsFiles = true,
+            ListNote = OLD_LIST
         },
         new("safe", "Every file is on every backup", "This card is safe to format", CheckSafeCardAsync)
         {
@@ -90,7 +109,10 @@ internal static class WindowScenes
             [
                 "This card is safe to format",
                 "All 1,169 files have a good copy on every backup. Checked 2 backups: Studio SSD and Travel drive."
-            ]
+            ],
+            Strips = StripContent.Final,
+            Counts = ["All 1,169", "Verified 1,169", "Missing 0", "Partial 0", "Corrupt 0"],
+            Facts = FACTS
         },
         new("not-fully-checked", "The file filter left out videos", "Not every file on this card was checked", CheckWithSkippedVideosAsync)
         {
@@ -102,7 +124,10 @@ internal static class WindowScenes
                 "All 1,169 checked files have a good copy on every backup. The file filter left out 12 files that were not " +
                 "checked (.MP4). Checked 2 backups: Studio SSD and Travel drive. Choose a wider filter and check again " +
                 "before you format the card."
-            ]
+            ],
+            Strips = StripContent.Final,
+            Counts = ["All 1,169", "Verified 1,169", "Missing 0", "Partial 0", "Corrupt 0"],
+            Facts = FACTS
         },
         new("partial", "One backup has every file, the other one does not", "Some backups are missing files", CheckPartialCardAsync)
         {
@@ -113,17 +138,24 @@ internal static class WindowScenes
             [
                 "Every file is on at least one backup, but 177 files are not on all of them. Checked 2 backups: Studio SSD " +
                 "and Travel drive."
-            ]
+            ],
+            Strips = StripContent.Final,
+            Counts = ["All 1,169", "Verified 992", "Missing 0", "Partial 177", "Corrupt 0"],
+            Facts = FACTS
         },
         new("unsafe", "Files are missing, partly missing and damaged", "Do not format this card", CheckUnsafeCardAsync)
         {
             PrimaryAction = "Copy 180 files to the backups (Ctrl+Shift+C)",
             Actions = [CHECK_AGAIN, EXPORT],
-            ListsFiles = true
+            ListsFiles = true,
+            Strips = StripContent.Final,
+            Counts = ["All 1,169", "Verified 989", "Missing 20", "Partial 159", "Corrupt 1"],
+            Facts = FACTS
         },
         new("no-media", "The card has no photos or videos", "No photos or videos found", CheckEmptyCardAsync)
         {
-            PrimaryAction = CHECK_AGAIN
+            PrimaryAction = CHECK_AGAIN,
+            Counts = ["All 0", "Verified 0", "Missing 0", "Partial 0", "Corrupt 0"]
         },
         new("inputs-changed", "The check depth changed after a safe result", "Check this card again before you format it", ChangeInputsAsync)
         {
@@ -143,19 +175,23 @@ internal static class WindowScenes
         new("duplicates-scanning", "A duplicate scan after a safe result", "Looking for duplicates", ScanAfterSafeResultAsync)
         {
             Actions = [PAUSE, CANCEL],
-            ListsFiles = true
+            ListsFiles = true,
+            Strips = StripContent.Hidden,
+            Counts = ["All 1,169", "Verified 1,169", "Missing 0", "Partial 0", "Corrupt 0"]
         },
         new("duplicates-found", "Duplicates that a scan has found", NOT_CHECKED, FindDuplicatesAsync)
         {
             PrimaryAction = CHECK,
             Actions = [SCAN_AGAIN],
-            Successes = [DUPLICATES_FOUND]
+            Successes = [DUPLICATES_FOUND],
+            Counts = ["Duplicates 2"]
         },
         new("duplicates-hidden", "Duplicates that a search hides", NOT_CHECKED, HideDuplicatesAsync)
         {
             PrimaryAction = CHECK,
             Actions = [SCAN_AGAIN, CLEAR_FILTER],
-            Successes = [DUPLICATES_FOUND]
+            Successes = [DUPLICATES_FOUND],
+            Counts = ["Duplicates 2"]
         },
         new("duplicates-none", "A scan that has found no duplicates", NOT_CHECKED, FindNoDuplicatesAsync)
         {

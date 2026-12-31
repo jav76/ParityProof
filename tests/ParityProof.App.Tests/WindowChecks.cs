@@ -25,7 +25,6 @@ internal sealed partial class WindowChecks(MainWindowHarness app, WindowScene sc
     private const int MINIMUM_ROWS = 5;
     private const int MAX_TAB_STOPS = 200;
     private const double ROUNDING = 0.5;
-    private const string LIVE_LABEL = "Check not finished, results so far:";
 
     // Only for screen readers, so it is drawn outside its box on purpose.
     private const string ANNOUNCEMENT = "Announcement";
@@ -36,14 +35,19 @@ internal sealed partial class WindowChecks(MainWindowHarness app, WindowScene sc
     public IEnumerable<string> FindActionsOutOfSight(WindowView view)
     {
         Button[] buttons = Visible<Button>().ToArray();
-        string[] expected = scene.PrimaryAction is null ? [.. scene.Actions] : [scene.PrimaryAction, .. scene.Actions];
-        foreach (string action in expected)
+        string[] usable = scene.PrimaryAction is null ? [.. scene.Actions] : [scene.PrimaryAction, .. scene.Actions];
+        foreach (string action in usable.Concat(scene.DisabledActions))
         {
             Button? button = buttons.SingleOrDefault(candidate => GetName(candidate) == action);
             if (button is null)
             {
                 yield return $"\"{action}\" is not there";
                 continue;
+            }
+
+            if (button.IsEffectivelyEnabled != usable.Contains(action))
+            {
+                yield return $"\"{action}\" can {(button.IsEffectivelyEnabled ? "be used" : "not be used")}";
             }
 
             string? fault = app.DescribeCutOff(button);
@@ -196,11 +200,57 @@ internal sealed partial class WindowChecks(MainWindowHarness app, WindowScene sc
         {
             yield return "The color of the verdict is wrong";
         }
+    }
 
-        bool isLive = Visible<ParityStrip>().Any(strip => strip.Progress?.Any(lane => lane.Cells is not null) == true);
-        if (isLive && !texts.Contains(LIVE_LABEL))
+    /// <summary>
+    /// The strips, the numbers on the tabs and the facts below the verdict show a result only while it applies. Live and old
+    /// results say what they are.
+    /// </summary>
+    public IEnumerable<string> FindWrongResults()
+    {
+        StripContent[] strips = Visible<ParityStrip>().SelectMany(ReadLanes).Distinct().DefaultIfEmpty(StripContent.None).ToArray();
+        if (strips is not [StripContent strip] || strip != scene.Strips)
         {
-            yield return "The strips do not say that the check is not finished";
+            yield return $"The strips show {string.Join(" and ", strips)}. Expected: {scene.Strips}";
+        }
+
+        string legend = JoinTexts(Visible<ParityStrip>());
+        string expectedLegend = scene.Strips switch
+        {
+            StripContent.NotChecked => "Not checked",
+            StripContent.Live => "Check not finished, results so far: Verified Missing Corrupt Not checked",
+            StripContent.Hidden => "Not shown during the duplicate scan",
+            StripContent.Final => "Verified Missing Corrupt",
+            _ => string.Empty
+        };
+        if (legend != expectedLegend)
+        {
+            yield return $"The legend of the strips is \"{legend}\". Expected: \"{expectedLegend}\"";
+        }
+
+        string counts = string.Join(", ", Visible<RadioButton>()
+            .Where(tab => tab.GroupName == "FileTabs")
+            .Select(tab => JoinTexts([tab]))
+            .Where(text => text.Any(char.IsDigit)));
+        if (counts != string.Join(", ", scene.Counts))
+        {
+            yield return $"The numbers on the tabs are \"{counts}\". Expected: \"{string.Join(", ", scene.Counts)}\"";
+        }
+
+        string? facts = Visible<TextBlock>().SingleOrDefault(text => text.Name == "Facts")?.Text;
+        if (facts != scene.Facts)
+        {
+            yield return $"The facts are \"{facts}\". Expected: \"{scene.Facts}\"";
+        }
+
+        string[] notes = Visible<TextBlock>()
+            .Select(text => text.Text)
+            .Where(text => text is WindowScenes.LIVE_LIST or WindowScenes.OLD_LIST)
+            .OfType<string>()
+            .ToArray();
+        if (!notes.SequenceEqual(scene.ListNote is null ? [] : [scene.ListNote]))
+        {
+            yield return $"The list says \"{string.Join(" ", notes)}\". Expected: \"{scene.ListNote}\"";
         }
     }
 
@@ -248,6 +298,20 @@ internal sealed partial class WindowChecks(MainWindowHarness app, WindowScene sc
         return fault;
     }
 
+    private static string JoinTexts(IEnumerable<Control> controls) => string.Join(" ", controls
+        .SelectMany(control => control.GetVisualDescendants())
+        .OfType<TextBlock>()
+        .Where(text => text.IsEffectivelyVisible)
+        .Select(text => text.Text));
+
+    private static IEnumerable<StripContent> ReadLanes(ParityStrip strip) =>
+        strip.Progress?.Select(lane => lane switch
+        {
+            { Cells: not null } => StripContent.Live,
+            { IsResultHidden: true } => StripContent.Hidden,
+            _ => StripContent.NotChecked
+        }) ?? strip.Map?.Rows.Select(_ => StripContent.Final) ?? [];
+
     private static string GetName(Control control) => ControlAutomationPeer.CreatePeerForElement(control).GetName();
 
     private static string Describe(Control control) => $"{control.GetType().Name} \"{GetName(control)}\"";
@@ -257,11 +321,13 @@ internal sealed partial class WindowChecks(MainWindowHarness app, WindowScene sc
             (ToolTip.GetTip(control) as string)?.Contains(content, StringComparison.Ordinal) == true);
 
     // The parts of a scroll bar or a text field belong to it and are not used on their own. The same goes for the cells of the
-    // file list, where the arrow keys move from row to row.
+    // file list, where the arrow keys move from row to row. A control that cannot take the focus by mistake counts too.
     private static bool IsInteractive(Control control) =>
         control.IsEffectivelyEnabled &&
         control is not (Window or ScrollViewer or DataGridCell) &&
-        (control.Focusable || (control is Button && control.TemplatedParent is null));
+        (control.Focusable ||
+            (control is Button or TextBox or ComboBox or ListBox or DataGrid or ParityStrip or GridSplitter &&
+                control.TemplatedParent is null));
 
     private static bool IsInSameList(Control tabStop, Control control) =>
         control.FindAncestorOfType<SelectingItemsControl>(includeSelf: true) is { } list &&
