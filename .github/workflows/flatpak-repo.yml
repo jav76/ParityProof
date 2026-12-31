@@ -1,0 +1,169 @@
+name: Flatpak Repository
+
+on:
+  # Releases made with GITHUB_TOKEN do not start "release" workflows, so follow the Release workflow instead.
+  # This runs the copy of this file on main, whatever the release tag contains.
+  workflow_run:
+    workflows: [ Release ]
+    types: [ completed ]
+  workflow_dispatch:
+    inputs:
+      allow_key_change:
+        description: Publish with a new signing key. Installed apps stop updating.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Deployments never overlap. A pending run may be replaced by a newer one, because each new run
+# publishes every release again. Runs that the "select" job ignores get their own group so they cannot replace one.
+concurrency:
+  group: >-
+    ${{
+    (github.event_name == 'workflow_dispatch' || (
+    github.event.workflow_run.conclusion == 'success' &&
+    github.event.workflow_run.event == 'push' &&
+    github.event.workflow_run.head_repository.full_name == github.repository))
+    && 'flatpak-repo' || format('flatpak-repo-ignored-{0}', github.run_id)
+    }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  select:
+    name: Select Releases
+    # A pull request can rename any workflow to "Release" and trigger this one. Only a push to this
+    # repository counts, and nothing from the triggering run is checked out, downloaded or read.
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      plan: ${{ steps.select.outputs.plan }}
+      attempt: ${{ github.run_attempt }}
+    steps:
+      - name: Require the Main Branch
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::Run this workflow from main. Ref: $GITHUB_REF."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Select a Release for Each Branch
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PLAN=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[]' |
+            python3 .github/scripts/select-flatpak-releases.py)
+          if [[ -z "$PLAN" ]]; then
+            echo "::notice::No published release has a Flatpak bundle, so nothing was published."
+          fi
+          echo "$PLAN"
+          {
+            echo "plan<<END_OF_PLAN"
+            echo "$PLAN"
+            echo "END_OF_PLAN"
+          } >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build & Sign Repository
+    needs: select
+    if: needs.select.outputs.plan != ''
+    runs-on: ubuntu-latest
+    # Holds the signing key. deployment: false keeps the job out of the deployment history.
+    environment:
+      name: github-pages
+      deployment: false
+    outputs:
+      built: ${{ steps.build.outputs.built }}
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY != '' }}
+    steps:
+      - name: Warn About Missing Signing Key
+        if: env.HAS_SIGNING_KEY != 'true'
+        run: echo "::warning::FLATPAK_GPG_PRIVATE_KEY is not set on the 'github-pages' environment, so the Flatpak repository was not published."
+
+      - name: Checkout repository
+        if: env.HAS_SIGNING_KEY == 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Install Flatpak
+        if: env.HAS_SIGNING_KEY == 'true'
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*chrome* || true
+          sudo apt-get update -o Acquire::Retries=3 || true
+          sudo apt-get install -y --no-install-recommends flatpak
+
+      - name: Download Release Bundles
+        if: env.HAS_SIGNING_KEY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAN: ${{ needs.select.outputs.plan }}
+        run: |
+          while IFS=$'\t' read -r BRANCH ARCH TAG ASSET; do
+            echo "$BRANCH $ARCH: $ASSET"
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+              --dir "$RUNNER_TEMP/bundles/$BRANCH/$ARCH" \
+              --pattern "$ASSET" --pattern checksums-sha256.txt < /dev/null
+          done <<< "$PLAN"
+
+      - name: Build & Sign Repository
+        id: build
+        if: env.HAS_SIGNING_KEY == 'true'
+        env:
+          FLATPAK_GPG_PRIVATE_KEY: ${{ secrets.FLATPAK_GPG_PRIVATE_KEY }}
+          ALLOW_KEY_CHANGE: ${{ inputs.allow_key_change }}
+        run: |
+          GPG_HOME=$(mktemp -d "$RUNNER_TEMP/gnupg-XXXXXX")
+          trap 'gpgconf --homedir "$GPG_HOME" --kill all; rm -rf "$GPG_HOME"' EXIT
+          gpg --homedir "$GPG_HOME" --batch --quiet --import <<< "$FLATPAK_GPG_PRIVATE_KEY"
+          unset FLATPAK_GPG_PRIVATE_KEY
+
+          packaging/linux/build-flatpak-repo.sh "$RUNNER_TEMP/bundles" "$RUNNER_TEMP/site" "$GPG_HOME"
+          echo "built=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Website
+        if: env.HAS_SIGNING_KEY == 'true'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: [ select, build ]
+    if: needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # "Re-run failed jobs" keeps the old selection, which could replace a newer release.
+      - name: Require a Fresh Selection
+        env:
+          SELECT_ATTEMPT: ${{ needs.select.outputs.attempt }}
+        run: |
+          if [[ "$SELECT_ATTEMPT" != "$GITHUB_RUN_ATTEMPT" ]]; then
+            echo "::error::The releases were selected in an earlier attempt and may be outdated. Start a new run of this workflow instead."
+            exit 1
+          fi
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -110,6 +110,61 @@ To check a download on Windows, run this in PowerShell. `Status` should be `Vali
 Get-AuthenticodeSignature .\ParityProof-v1.0.0-win-x64.msi
 ```
 
+### Flatpak Repository
+[flatpak-repo.yml](../.github/workflows/flatpak-repo.yml) publishes a signed Flatpak repository to `https://jav76.github.io/ParityProof/`, so installed apps get new versions with `flatpak update`. It runs after each successful `release.yml` run that a tag push started. After a manual release run, start it by hand.
+
+Every run rebuilds the whole repository from the `.flatpak` files of the published releases:
+
+| Branch | Version |
+| :--- | :--- |
+| `stable` | The newest release that is not a prerelease |
+| `beta` | The newest release of any kind, so beta users also get a newer stable version |
+
+- "Newest" means the highest version number, not the latest date.
+- Each bundle must match its release's `checksums-sha256.txt` and have the expected app ID, architecture and branch. If not, the run fails and the published site stays as it was.
+- If a release has no bundle for one architecture, that architecture keeps its last version, with a warning.
+- If no release has a bundle, nothing is published.
+- If `FLATPAK_GPG_PRIVATE_KEY` is not set, nothing is published and the run shows a warning.
+- If `FLATPAK_GPG_PRIVATE_KEY` holds a different key than the published site, the run fails.
+- If a run fails, start a new one instead of re-running it. The deploy step refuses "Re-run failed jobs", because its release selection may be outdated.
+- To withdraw a bad release, publish a newer version. Deleting the release does not move users back, because Flatpak refuses older builds.
+
+[flatpak-repo-check.yml](../.github/workflows/flatpak-repo-check.yml) tests the scripts on pull requests that change them. Run the same test locally with `./packaging/linux/test-flatpak-repo.sh`.
+
+A copy installed from a downloaded `.flatpak` file does not get updates, and the repository cannot replace it. Users have to remove it with `flatpak uninstall io.github.jav76.ParityProof` before they install from the repository. Their settings are kept.
+
+The same applies to switching between `stable` and `beta`. Flatpak installs them side by side, and with both installed ParityProof refuses every folder the user picks.
+
+#### One-time setup
+1. In **Settings > Pages**, set **Source** to **GitHub Actions**.
+2. In **Settings > Environments**, open `github-pages`, or create it if it is missing. Under **Deployment branches and tags**, allow only `main`. This keeps other branches away from the signing key.
+3. Create a signing key that is used for nothing else. It needs no passphrase, because CI cannot type one:
+   ```bash
+   export GNUPGHOME="$(mktemp -d)"
+   gpg --batch --passphrase '' --quick-generate-key "ParityProof Flatpak Repository" rsa4096 sign never
+   gpg --armor --export-secret-keys > "$GNUPGHOME/signing-key.asc"
+   ```
+4. Copy `signing-key.asc` to a safe place, such as a password manager. GitHub never shows a secret again.
+5. Store the key, then remove the local copy:
+   ```bash
+   gh secret set FLATPAK_GPG_PRIVATE_KEY --env github-pages < "$GNUPGHOME/signing-key.asc"
+   gpgconf --kill all && rm -rf "$GNUPGHOME" && unset GNUPGHOME
+   ```
+6. Publish the repository: `gh workflow run flatpak-repo.yml --ref main`.
+
+#### If the key is lost or changed
+Installed apps trust only the key they were installed with. After a key change they stop updating, and `flatpak update` may only say "Nothing to do". Restore the key from your backup if you can.
+
+To publish with a new key anyway, run `gh workflow run flatpak-repo.yml --ref main -f allow_key_change=true`. Each user then has to install again, which keeps their settings:
+```bash
+flatpak uninstall --user io.github.jav76.ParityProof
+flatpak remote-delete --user parityproof
+flatpak install --user https://jav76.github.io/ParityProof/parityproof.flatpakref
+```
+Beta users install `parityproof-beta.flatpakref` instead. The second command may say that the remote was not found. That is fine: those users chose not to keep it, and it was removed with the app.
+
+If the key leaks, change it anyway: whoever has it can sign updates that users' computers accept.
+
 ---
 
 ## 4. How to Cut a Release
