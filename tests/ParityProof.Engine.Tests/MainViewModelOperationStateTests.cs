@@ -205,14 +205,13 @@ public sealed class MainViewModelOperationStateTests
     }
 
     [Theory]
-    [InlineData("verify", "Verification paused", "Verification in progress", "#0369A1")]
-    [InlineData("duplicate-audit", DUPLICATE_SCAN_PAUSED, DUPLICATE_SCAN_RUNNING, "#B45309")]
-    [InlineData("copy", "Backup copy paused", "Backup copy in progress", "#0369A1")]
+    [InlineData("verify", "Verification paused", "Verification in progress")]
+    [InlineData("duplicate-audit", DUPLICATE_SCAN_PAUSED, DUPLICATE_SCAN_RUNNING)]
+    [InlineData("copy", "Backup copy paused", "Backup copy in progress")]
     public void PausingAnOperation_ReachesPausedStateAndResumesToCompletion(
         string operation,
         string pausedHeadline,
-        string runningHeadline,
-        string runningColor)
+        string runningHeadline)
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -247,7 +246,8 @@ public sealed class MainViewModelOperationStateTests
 
             Assert.Equal("RUNNING", vm.StateBadgeText);
             Assert.Equal(runningHeadline, vm.OperationHeadline);
-            Assert.Equal(runningColor, vm.BannerColor);
+            Assert.True(vm.IsOperationActive);
+            Assert.False(vm.IsPaused);
             Assert.Equal(PAUSE_BUTTON_TEXT, vm.PauseResumeButtonText);
 
             await run.WaitAsync(_completionTimeout);

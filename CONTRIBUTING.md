@@ -18,7 +18,7 @@ Run both commands before you open a pull request. CI runs them on every pull req
 
 ## Add a window test
 
-Window tests open the real `MainWindow` without a display. A scripted engine replaces verification, and the cache is a temporary file, so tests never touch your data.
+Window tests open the real `MainWindow` without a display. A scripted engine and scripted drives replace verification and drive detection, and there is no cache, so tests never touch your data.
 
 1. Derive the test class from `MainWindowTest` and mark the test with `[AvaloniaFact]` or `[AvaloniaTheory]`.
 2. Call `Open(width, height, backupCount)`.

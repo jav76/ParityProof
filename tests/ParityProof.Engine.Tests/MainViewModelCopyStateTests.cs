@@ -496,11 +496,7 @@ public sealed class MainViewModelCopyStateTests
     }
 
     private static void RemoveCard(VerdictTestHarness harness) =>
-        harness.ViewModel.ApplyDriveNotification(new DriveNotificationEventArgs(
-            harness.CardDir,
-            "EOS_DIGITAL",
-            isRemovable: true,
-            DriveEventType.Removed));
+        harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
 
     private static void AssertCopyEndedWithoutVerification(VerdictTestHarness harness)
     {

@@ -4,7 +4,6 @@ using System.IO;
 using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
-using ParityProof.Core.Models;
 using Xunit;
 
 namespace ParityProof.Engine.Tests;
@@ -32,14 +31,13 @@ public sealed class MainViewModelNoticeTests
             vm.AddDestination(harness.BackupDir);
             await vm.VerifyCommand.ExecuteAsync(null);
             SafetyVerdict verdict = vm.Verdict;
-            string color = vm.BannerColor;
             Assert.Equal(SafetyVerdictKind.Unsafe, verdict.Kind);
 
-            Notify(vm, OTHER_DRIVE, eventType);
+            harness.ChangeDrive(OTHER_DRIVE, eventType);
 
             Assert.Equal(new Notice(NoticeSeverity.Info, message), vm.Notice);
             Assert.Equal(verdict, vm.Verdict);
-            Assert.Equal(color, vm.BannerColor);
+            Assert.False(vm.IsOperationActive);
         });
     }
 
@@ -52,7 +50,7 @@ public sealed class MainViewModelNoticeTests
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
 
-            Notify(vm, harness.CardDir, DriveEventType.Removed);
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
 
             Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
             Assert.Equal("Source drive was removed, so the last result no longer applies.", vm.Verdict.Explanation);
@@ -106,7 +104,7 @@ public sealed class MainViewModelNoticeTests
             harness.Engine.Gate.FailureToThrow = new IOException("Drive went offline");
             await vm.VerifyCommand.ExecuteAsync(null);
 
-            Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
+            harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
 
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Verification failed: Drive went offline");
         });
@@ -118,8 +116,8 @@ public sealed class MainViewModelNoticeTests
         using VerdictTestHarness harness = new();
         MainViewModel vm = harness.ViewModel;
 
-        Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
-        Notify(vm, "/media/third-drive", DriveEventType.Removed);
+        harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
+        harness.ChangeDrive("/media/third-drive", DriveEventType.Removed);
 
         VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Drive removed: /media/third-drive");
     }
@@ -136,7 +134,7 @@ public sealed class MainViewModelNoticeTests
             await vm.VerifyCommand.ExecuteAsync(null);
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Please select a valid source directory.");
 
-            Notify(vm, harness.CardDir, DriveEventType.Inserted);
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Inserted);
 
             Assert.Equal(harness.CardDir, vm.SourcePath);
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Removable media detected: ");
@@ -172,7 +170,7 @@ public sealed class MainViewModelNoticeTests
             MainViewModel vm = harness.ViewModel;
             harness.DuplicateAudit.Gate.Close();
             Task run = vm.ScanDuplicatesCommand.ExecuteAsync(null);
-            Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
+            harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
 
             vm.SelectedPreset = vm.FilterPresets[1];
 
@@ -186,7 +184,7 @@ public sealed class MainViewModelNoticeTests
     // the verification believes it checked.
     [Theory]
     [InlineData(nameof(MainViewModel.Verdict))]
-    [InlineData(nameof(MainViewModel.BannerColor))]
+    [InlineData(nameof(MainViewModel.IsOperationActive))]
     [InlineData(nameof(MainViewModel.HasResults))]
     [InlineData(nameof(MainViewModel.DuplicateState))]
     public void BackupAddedWhileAVerificationStarts_IsNotReportedAsChecked(string announcedProperty)
@@ -226,13 +224,13 @@ public sealed class MainViewModelNoticeTests
             vm.AddDestination(harness.BackupDir);
             vm.AddDestination(harness.BackupDir);
 
-            Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
+            harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Destination path has already been added.");
 
             vm.DismissNoticeCommand.Execute(null);
             Assert.False(vm.HasNotice);
 
-            Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
+            harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
             Assert.True(vm.HasNotice);
             return Task.CompletedTask;
         });
@@ -251,7 +249,7 @@ public sealed class MainViewModelNoticeTests
             harness.Copier.UnwritableDestination = harness.BackupDir;
             await vm.CopyMissingCommand.ExecuteAsync(null);
 
-            Notify(vm, harness.CardDir, DriveEventType.Removed);
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
 
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Copy incomplete: ");
             Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
@@ -272,7 +270,7 @@ public sealed class MainViewModelNoticeTests
 
             Task run = vm.VerifyCommand.ExecuteAsync(null);
             Assert.False(vm.HasNotice);
-            Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
+            harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
             Assert.Equal("Verification in progress", vm.OperationHeadline);
             harness.Engine.Gate.Open();
             await run.WaitAsync(_timeout);
@@ -295,7 +293,7 @@ public sealed class MainViewModelNoticeTests
             harness.Copier.Gate.Close();
 
             Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
-            Notify(vm, OTHER_DRIVE, DriveEventType.Removed);
+            harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
             harness.Copier.Gate.Open();
             await copy.WaitAsync(_timeout);
 
@@ -338,7 +336,7 @@ public sealed class MainViewModelNoticeTests
             harness.Engine.Gate.Close();
             Task run = vm.VerifyCommand.ExecuteAsync(null);
 
-            Notify(vm, harness.CardDir, DriveEventType.Removed);
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
             vm.ConfirmCancelCommand.Execute(null);
             await run.WaitAsync(_timeout);
 
@@ -347,43 +345,44 @@ public sealed class MainViewModelNoticeTests
         });
     }
 
-    // While anything runs, the banner belongs to the operation, whatever the last verdict was.
+    // The window hides the verdict exactly while an operation is active, so it must stay active for the whole run.
+    // BannerTests checks the window itself.
     [Theory]
     [InlineData("verify")]
     [InlineData("duplicate-audit")]
-    public void SafeColor_IsNotShownWhileAnOperationRuns(string operation)
+    public void SafeVerdict_IsNotShownWhileAnOperationRuns(string operation)
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
-            List<string> colorsWhileRunning = new();
-            vm.PropertyChanged += (_, _) =>
+            List<bool> activeChanges = new();
+            vm.PropertyChanged += (_, e) =>
             {
-                if (vm.IsOperationActive)
+                if (e.PropertyName == nameof(MainViewModel.IsOperationActive))
                 {
-                    colorsWhileRunning.Add(vm.BannerColor);
+                    activeChanges.Add(vm.IsOperationActive);
                 }
             };
 
             await (operation == "verify" ? vm.VerifyCommand : vm.ScanDuplicatesCommand).ExecuteAsync(null);
 
-            Assert.NotEmpty(colorsWhileRunning);
-            Assert.DoesNotContain(VerdictTestHarness.COLOR_SAFE, colorsWhileRunning);
-            Assert.Equal(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
+            Assert.Equal([true, false], activeChanges);
+            VerdictTestHarness.AssertSafeIsShown(vm);
         });
     }
 
     [Fact]
-    public void VerdictAndBannerColor_AreAnnouncedWhenTheyChange()
+    public void VerdictAndOperationState_AreAnnouncedWhenTheyChange()
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             SafetyVerdictKind announcedKind = vm.Verdict.Kind;
-            string announcedColor = vm.BannerColor;
+            bool isActiveAnnounced = vm.IsOperationActive;
+            bool isCancellingAnnounced = vm.IsCancelling;
             vm.PropertyChanged += (_, e) =>
             {
                 switch (e.PropertyName)
@@ -391,45 +390,57 @@ public sealed class MainViewModelNoticeTests
                     case nameof(MainViewModel.Verdict):
                         announcedKind = vm.Verdict.Kind;
                         break;
-                    case nameof(MainViewModel.BannerColor):
-                        announcedColor = vm.BannerColor;
+                    case nameof(MainViewModel.IsOperationActive):
+                        isActiveAnnounced = vm.IsOperationActive;
+                        break;
+                    case nameof(MainViewModel.IsCancelling):
+                        isCancellingAnnounced = vm.IsCancelling;
                         break;
                 }
             };
 
             await harness.VerifySafeCardAsync();
             Assert.Equal(SafetyVerdictKind.Safe, announcedKind);
-            Assert.Equal(VerdictTestHarness.COLOR_SAFE, announcedColor);
+            Assert.False(isActiveAnnounced);
 
             vm.SelectedPreset = vm.FilterPresets[1];
             Assert.Equal(SafetyVerdictKind.InputsChanged, announcedKind);
-            Assert.Equal(vm.BannerColor, announcedColor);
-            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, announcedColor);
+            Assert.False(isActiveAnnounced);
 
             harness.Engine.Gate.Close();
             Task run = vm.VerifyCommand.ExecuteAsync(null);
-            Assert.Equal(vm.BannerColor, announcedColor);
+            Assert.True(isActiveAnnounced);
+            Assert.False(isCancellingAnnounced);
             vm.ConfirmCancelCommand.Execute(null);
-            Assert.Equal(VerdictTestHarness.COLOR_CANCELLING, announcedColor);
+            Assert.True(isActiveAnnounced);
+            Assert.True(isCancellingAnnounced);
             await run.WaitAsync(_timeout);
-            Assert.Equal(vm.BannerColor, announcedColor);
+            Assert.False(isActiveAnnounced);
+            Assert.False(isCancellingAnnounced);
+            Assert.Equal(SafetyVerdictKind.NotChecked, announcedKind);
         });
     }
 
     [Fact]
-    public void PausedOperation_IsAnnouncedInTheAttentionColor()
+    public void PausedOperation_IsAnnounced()
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
-            string? announcedColor = null;
+            bool isPausedAnnounced = false;
+            string? announcedHeadline = null;
             vm.PropertyChanged += (_, e) =>
             {
-                if (e.PropertyName == nameof(MainViewModel.BannerColor))
+                switch (e.PropertyName)
                 {
-                    announcedColor = vm.BannerColor;
+                    case nameof(MainViewModel.IsPaused):
+                        isPausedAnnounced = vm.IsPaused;
+                        break;
+                    case nameof(MainViewModel.OperationHeadline):
+                        announcedHeadline = vm.OperationHeadline;
+                        break;
                 }
             };
 
@@ -439,12 +450,10 @@ public sealed class MainViewModelNoticeTests
                 () => Task.CompletedTask,
                 () => vm.VerifyCommand.ExecuteAsync(null));
 
-            Assert.Equal(VerdictTestHarness.COLOR_ATTENTION, announcedColor);
+            Assert.True(isPausedAnnounced);
+            Assert.Equal("Verification paused", announcedHeadline);
             vm.ConfirmCancelCommand.Execute(null);
             await run.WaitAsync(_timeout);
         });
     }
-
-    private static void Notify(MainViewModel vm, string drivePath, DriveEventType eventType) =>
-        vm.ApplyDriveNotification(new DriveNotificationEventArgs(drivePath, "OTHER", isRemovable: true, eventType));
 }

@@ -58,6 +58,11 @@ public sealed class ParityMap
         return new ParityMap(files, rows, BuildAxisLabels(files, cellStarts));
     }
 
+    /// <summary>
+    /// Returns the digits at the end of the file's name, or an empty string if it does not end with a number.
+    /// </summary>
+    public string GetFrameNumber(int fileIndex) => FrameOrder.GetFrameNumber(Files[fileIndex].SourceFile.RelativePath);
+
     private static int[] GetCellStarts(int fileCount, int cellCount)
     {
         int usedCells = Math.Min(Math.Max(cellCount, 1), fileCount);
@@ -168,6 +173,12 @@ public readonly record struct ParityMapCell(
         _ => MediaStatus.Pending
     };
 }
+
+/// <summary>
+/// A run of neighboring files in <see cref="ParityMap.Files"/>. It stays valid when the same files are divided into
+/// another number of cells.
+/// </summary>
+public readonly record struct ParityMapRange(int FirstFileIndex, int FileCount);
 
 /// <param name="FrameNumber">As written in the file name, with its leading zeros.</param>
 public sealed record ParityMapLabel(int CellIndex, string FrameNumber);

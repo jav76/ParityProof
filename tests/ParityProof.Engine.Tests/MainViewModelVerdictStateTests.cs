@@ -25,7 +25,7 @@ public sealed class MainViewModelVerdictStateTests
     }
 
     [Fact]
-    public void VideoLeftOutByTheDefaultFilter_TurnsTheBannerYellowUntilItIsChecked()
+    public void VideoLeftOutByTheDefaultFilter_IsReportedAsNotFullyCheckedUntilItIsChecked()
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -37,13 +37,12 @@ public sealed class MainViewModelVerdictStateTests
             await vm.VerifyCommand.ExecuteAsync(null);
 
             Assert.Equal(SafetyVerdictKind.NotFullyChecked, vm.Verdict.Kind);
-            Assert.Equal(VerdictTestHarness.COLOR_ATTENTION, vm.BannerColor);
+            Assert.False(vm.IsOperationActive);
 
             vm.SelectedPreset = FilterPreset.PhotosAndVideos;
             await vm.VerifyCommand.ExecuteAsync(null);
 
-            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
-            Assert.Equal(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
+            VerdictTestHarness.AssertSafeIsShown(vm);
         });
     }
 
@@ -175,20 +174,12 @@ public sealed class MainViewModelVerdictStateTests
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
 
-            vm.ApplyDriveNotification(new DriveNotificationEventArgs(
-                harness.CardDir,
-                "EOS_DIGITAL",
-                isRemovable: true,
-                DriveEventType.Removed));
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
 
             File.Delete(Path.Combine(harness.CardDir, "IMG_0001.JPG"));
             harness.WritePhoto(harness.CardDir, "IMG_9001.JPG");
 
-            vm.ApplyDriveNotification(new DriveNotificationEventArgs(
-                harness.CardDir,
-                "EOS_DIGITAL",
-                isRemovable: true,
-                DriveEventType.Inserted));
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Inserted);
 
             Assert.Equal(harness.CardDir, vm.SourcePath);
             harness.AssertVerdictCleared();
@@ -214,11 +205,7 @@ public sealed class MainViewModelVerdictStateTests
             await vm.VerifyCommand.ExecuteAsync(null);
             Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
 
-            vm.ApplyDriveNotification(new DriveNotificationEventArgs(
-                harness.CardDir,
-                "EOS_DIGITAL",
-                isRemovable: true,
-                eventType));
+            harness.ChangeDrive(harness.CardDir, eventType);
 
             Assert.Equal(dcimDir, vm.SourcePath);
             harness.AssertVerdictCleared();
@@ -236,11 +223,7 @@ public sealed class MainViewModelVerdictStateTests
             vm.LastExportedReportPath = Path.Combine(harness.RootDir, "ParityProof_Audit.html");
             Assert.True(vm.HasExportedReport);
 
-            vm.ApplyDriveNotification(new DriveNotificationEventArgs(
-                harness.CardDir,
-                "EOS_DIGITAL",
-                isRemovable: true,
-                DriveEventType.Removed));
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
 
             harness.AssertVerdictCleared();
             Assert.Null(vm.LastExportedReportPath);
@@ -307,11 +290,7 @@ public sealed class MainViewModelVerdictStateTests
             using VerdictTestHarness harness = new();
             await harness.VerifySafeCardAsync();
 
-            harness.ViewModel.ApplyDriveNotification(new DriveNotificationEventArgs(
-                harness.CreateDirectory("OTHER_CARD"),
-                "OTHER_CARD",
-                isRemovable: true,
-                DriveEventType.Removed));
+            harness.ChangeDrive(harness.CreateDirectory("OTHER_CARD"), DriveEventType.Removed);
 
             Assert.True(harness.ViewModel.HasResults);
             Assert.Equal(SafetyVerdictKind.Safe, harness.ViewModel.Verdict.Kind);
@@ -333,11 +312,7 @@ public sealed class MainViewModelVerdictStateTests
             Task run = vm.VerifyCommand.ExecuteAsync(null);
             Assert.True(vm.IsOperationActive);
 
-            vm.ApplyDriveNotification(new DriveNotificationEventArgs(
-                harness.CardDir,
-                "EOS_DIGITAL",
-                isRemovable: true,
-                DriveEventType.Removed));
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
             harness.Engine.Gate.Open();
             await run;
 
@@ -368,7 +343,7 @@ public sealed class MainViewModelVerdictStateTests
     }
 
     [Fact]
-    public void DuplicateAudit_AfterUnsafeVerdict_DoesNotPaintBannerGreen()
+    public void DuplicateAudit_AfterUnsafeVerdict_DoesNotReportSafe()
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -381,13 +356,11 @@ public sealed class MainViewModelVerdictStateTests
 
             await vm.VerifyCommand.ExecuteAsync(null);
             Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
-            string unsafeColor = vm.BannerColor;
 
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
             Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
-            Assert.Equal(unsafeColor, vm.BannerColor);
+            Assert.False(vm.IsOperationActive);
             Assert.True(vm.HasResults);
         });
     }
@@ -420,8 +393,7 @@ public sealed class MainViewModelVerdictStateTests
                 VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Duplicate scan failed: ");
             }
 
-            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
-            Assert.Equal(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
+            VerdictTestHarness.AssertSafeIsShown(vm);
             Assert.True(vm.HasResults);
             Assert.NotNull(vm.LastVerificationSummary);
             Assert.True(vm.ExportReportCommand.CanExecute("html"));
@@ -429,7 +401,7 @@ public sealed class MainViewModelVerdictStateTests
     }
 
     [Fact]
-    public void DuplicateAudit_WithoutVerification_DoesNotPaintBannerGreen()
+    public void DuplicateAudit_WithoutVerification_DoesNotReportSafe()
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -441,7 +413,6 @@ public sealed class MainViewModelVerdictStateTests
 
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
             Assert.NotEqual(SafetyVerdictKind.Safe, vm.Verdict.Kind);
             Assert.False(vm.ExportReportCommand.CanExecute("html"));
         });
