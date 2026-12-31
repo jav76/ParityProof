@@ -7,6 +7,7 @@ One place decides how the app looks: `src/ParityProof.App/Themes`.
 - `StatusMark.axaml`: shape, color and wording of every status.
 
 `ThemeTests` checks every rule on this page that can be measured. `WindowThemeTests` checks the text in the window.
+`ColorLiteralTests` fails when a color is written anywhere in the app outside `Themes`. `Transparent` is allowed.
 
 ## Rules
 
@@ -64,7 +65,7 @@ A mid gray for `StatusNotChecked` does not work: `#767672` is only 5.7 away from
 ## Status marks
 
 Show a status with the `StatusMark` control: `<controls:StatusMark Status="{Binding StatusKind}"/>`. Never choose a status
-color in a view model.
+color in a view model: report the state there and let a style class pick the color.
 
 | Status | Shape |
 | :--- | :--- |

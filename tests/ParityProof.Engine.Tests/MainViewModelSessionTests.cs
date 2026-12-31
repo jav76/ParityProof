@@ -30,8 +30,7 @@ public sealed class MainViewModelSessionTests
             await Task.Yield();
 
             Assert.Empty(changes);
-            Assert.Equal(SafetyVerdictKind.Safe, harness.ViewModel.Verdict.Kind);
-            Assert.Equal(VerdictTestHarness.COLOR_SAFE, harness.ViewModel.BannerColor);
+            VerdictTestHarness.AssertSafeIsShown(harness.ViewModel);
         });
     }
 
@@ -168,7 +167,6 @@ public sealed class MainViewModelSessionTests
 
             Assert.True(vm.IsOperationActive);
             Assert.Equal("MEDIA VERIFICATION", vm.OperationTitle);
-            Assert.Equal("#38BDF8", vm.OperationAccentColor);
             Assert.Equal("Verification in progress", vm.OperationHeadline);
             Assert.Equal("Scanning source and destination directories...", vm.OperationStatusText);
             Assert.Equal("Scanning Source Directory...", vm.CurrentProgressPhase);

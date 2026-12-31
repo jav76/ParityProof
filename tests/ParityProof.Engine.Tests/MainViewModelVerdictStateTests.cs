@@ -25,7 +25,7 @@ public sealed class MainViewModelVerdictStateTests
     }
 
     [Fact]
-    public void VideoLeftOutByTheDefaultFilter_TurnsTheBannerYellowUntilItIsChecked()
+    public void VideoLeftOutByTheDefaultFilter_IsReportedAsNotFullyCheckedUntilItIsChecked()
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -37,13 +37,12 @@ public sealed class MainViewModelVerdictStateTests
             await vm.VerifyCommand.ExecuteAsync(null);
 
             Assert.Equal(SafetyVerdictKind.NotFullyChecked, vm.Verdict.Kind);
-            Assert.Equal(VerdictTestHarness.COLOR_ATTENTION, vm.BannerColor);
+            Assert.False(vm.IsOperationActive);
 
             vm.SelectedPreset = FilterPreset.PhotosAndVideos;
             await vm.VerifyCommand.ExecuteAsync(null);
 
-            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
-            Assert.Equal(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
+            VerdictTestHarness.AssertSafeIsShown(vm);
         });
     }
 
@@ -368,7 +367,7 @@ public sealed class MainViewModelVerdictStateTests
     }
 
     [Fact]
-    public void DuplicateAudit_AfterUnsafeVerdict_DoesNotPaintBannerGreen()
+    public void DuplicateAudit_AfterUnsafeVerdict_DoesNotReportSafe()
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -381,13 +380,11 @@ public sealed class MainViewModelVerdictStateTests
 
             await vm.VerifyCommand.ExecuteAsync(null);
             Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
-            string unsafeColor = vm.BannerColor;
 
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
             Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
-            Assert.Equal(unsafeColor, vm.BannerColor);
+            Assert.False(vm.IsOperationActive);
             Assert.True(vm.HasResults);
         });
     }
@@ -420,8 +417,7 @@ public sealed class MainViewModelVerdictStateTests
                 VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Error, "Duplicate scan failed: ");
             }
 
-            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
-            Assert.Equal(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
+            VerdictTestHarness.AssertSafeIsShown(vm);
             Assert.True(vm.HasResults);
             Assert.NotNull(vm.LastVerificationSummary);
             Assert.True(vm.ExportReportCommand.CanExecute("html"));
@@ -429,7 +425,7 @@ public sealed class MainViewModelVerdictStateTests
     }
 
     [Fact]
-    public void DuplicateAudit_WithoutVerification_DoesNotPaintBannerGreen()
+    public void DuplicateAudit_WithoutVerification_DoesNotReportSafe()
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -441,7 +437,6 @@ public sealed class MainViewModelVerdictStateTests
 
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            Assert.NotEqual(VerdictTestHarness.COLOR_SAFE, vm.BannerColor);
             Assert.NotEqual(SafetyVerdictKind.Safe, vm.Verdict.Kind);
             Assert.False(vm.ExportReportCommand.CanExecute("html"));
         });

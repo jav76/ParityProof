@@ -376,11 +376,6 @@ internal sealed class GatedMediaCopier : IMediaCopier
 /// </summary>
 internal sealed class VerdictTestHarness : IDisposable
 {
-    public const string COLOR_SAFE = "#047857";
-    public const string COLOR_UNSAFE = "#BE123C";
-    public const string COLOR_ATTENTION = "#B45309";
-    public const string COLOR_CANCELLING = "#7F1D1D";
-
     private const int PHOTO_SIZE_BYTES = 64 * 1024;
 
     private readonly Dictionary<string, byte[]> _photoContents = new(StringComparer.Ordinal);
@@ -445,8 +440,7 @@ internal sealed class VerdictTestHarness : IDisposable
 
         await ViewModel.VerifyCommand.ExecuteAsync(null);
 
-        Assert.Equal(SafetyVerdictKind.Safe, ViewModel.Verdict.Kind);
-        Assert.Equal(COLOR_SAFE, ViewModel.BannerColor);
+        AssertSafeIsShown(ViewModel);
         Assert.True(ViewModel.HasResults);
         Assert.True(ViewModel.ExportReportCommand.CanExecute("html"));
     }
@@ -458,6 +452,15 @@ internal sealed class VerdictTestHarness : IDisposable
     {
         WritePhoto(CardDir, $"{Guid.NewGuid():N}.JPG");
         await ViewModel.VerifyCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>
+    /// The window shows the operation in place of the verdict while one runs, so both are checked.
+    /// </summary>
+    public static void AssertSafeIsShown(MainViewModel vm)
+    {
+        Assert.False(vm.IsOperationActive);
+        Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
     }
 
     public static void AssertNotice(MainViewModel vm, NoticeSeverity severity, string messageStart)
@@ -474,7 +477,6 @@ internal sealed class VerdictTestHarness : IDisposable
         Assert.False(vm.HasUnprotectedFiles);
         Assert.False(vm.CanStartCopy);
         Assert.NotEqual(SafetyVerdictKind.Safe, vm.Verdict.Kind);
-        Assert.NotEqual(COLOR_SAFE, vm.BannerColor);
         Assert.Null(vm.LastVerificationSummary);
         Assert.Empty(vm.AllItems);
         Assert.Empty(vm.FilteredItems);
