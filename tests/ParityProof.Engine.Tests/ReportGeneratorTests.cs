@@ -68,7 +68,11 @@ public sealed class ReportGeneratorTests : IDisposable
         }
 
         string html = await File.ReadAllTextAsync(Path.Combine(_testDir, "report.html"));
-        Assert.Contains("UNSAFE TO FORMAT - 0 MISSING, 0 CORRUPT, 3 UNREADABLE FOLDERS", html);
+        AssertVerdict(
+            html,
+            "unsafe",
+            "Do not format this card",
+            "The folder /card and 2 others could not be read completely, so some files may not have been checked.");
         Assert.Contains("<li><code>/card</code></li>", html);
         Assert.Contains("<li><code>DCIM/&lt;101&gt;</code></li>", html);
 
@@ -102,8 +106,12 @@ public sealed class ReportGeneratorTests : IDisposable
         }
 
         string html = await File.ReadAllTextAsync(Path.Combine(_testDir, "report.html"));
-        Assert.Contains($">NOT FULLY CHECKED - ATTENTION REQUIRED, {1202:N0} FILES NOT CHECKED<", html);
-        Assert.Contains("<div class=\"hero-badge\" style=\"background: #d97706;", html);
+        AssertVerdict(
+            html,
+            "partial",
+            "Not every file on this card was checked",
+            "All 5 checked files have a good copy on every backup. The file filter left out 1202 files that were not " +
+            "checked (.mp4, .&lt;b&gt;, no extension). Choose a wider filter and verify again before you format the card.");
         Assert.Contains($"<li><code>.mp4</code>: {1200:N0}</li>", html);
         Assert.Contains("<li><code>.&lt;b&gt;</code>: 1</li>", html);
 
@@ -123,20 +131,56 @@ public sealed class ReportGeneratorTests : IDisposable
     }
 
     [Theory]
-    [InlineData(OverallSafetyStatus.SafeToFormat, ">SAFE TO FORMAT - ALL MEDIA VERIFIED, 1 FILE NOT CHECKED<")]
-    [InlineData(OverallSafetyStatus.NoMediaFound, ">NO FILES MATCH THE FILTER - DO NOT FORMAT, 1 FILE NOT CHECKED<")]
-    public async Task HtmlReport_WithOneLeftOutIndexFile_KeepsTheResult(OverallSafetyStatus status, string badge)
+    [InlineData(
+        OverallSafetyStatus.SafeToFormat,
+        "safe",
+        "This card is safe to format",
+        "All 2 checked files have a good copy on every backup. The file filter left out 1 file that was not checked (.ctg).")]
+    [InlineData(
+        OverallSafetyStatus.PartiallyBackedUp,
+        "partial",
+        "Some backups are missing files",
+        "Every file is on at least one backup, but 1 file is not on all of them. " +
+        "The file filter left out 1 file that was not checked (.ctg).")]
+    [InlineData(
+        OverallSafetyStatus.NoMediaFound,
+        "",
+        "No files match the file filter",
+        "Nothing was checked, so do not format this card. Check the folder and the file filter. " +
+        "The file filter left out 1 file that was not checked (.ctg).")]
+    [InlineData(
+        (OverallSafetyStatus)99,
+        "unsafe",
+        "Do not format this card",
+        "The verification could not confirm every file. Another 1 file is on only some of the backups. " +
+        "The file filter left out 1 file that was not checked (.ctg).")]
+    public async Task HtmlReport_WithOneLeftOutIndexFile_KeepsTheVerdict(
+        OverallSafetyStatus status,
+        string colorClass,
+        string headline,
+        string explanation)
     {
-        VerificationSummary summary = new(
-            DateTime.UtcNow, "/card", VerificationMode.Quick, 0, 0, 0, 0, 0, 0, status, TimeSpan.Zero)
+        VerificationSummary summary = CreateSummary(2, 1, 1, 0, 0, status) with { SkippedFileTypes = [new(".ctg", 1)] };
+
+        string html = await GenerateAsync(new HtmlReportGenerator(), summary, [], "report.html");
+
+        AssertVerdict(html, colorClass, headline, explanation);
+    }
+
+    [Fact]
+    public async Task HtmlReport_SaysWhenTheCheckStarted()
+    {
+        VerificationSummary summary = CreateSummary(1, 1, 0, 0, 0, OverallSafetyStatus.SafeToFormat) with
         {
-            SkippedFileTypes = [new(".ctg", 1)]
+            TimestampUtc = new DateTime(2026, 12, 30, 14, 2, 11, DateTimeKind.Utc)
         };
-        string path = Path.Combine(_testDir, "report.html");
 
-        await new HtmlReportGenerator().GenerateReportAsync(summary, [], path);
+        string html = await GenerateAsync(new HtmlReportGenerator(), summary, [], "report.html");
 
-        Assert.Contains(badge, await File.ReadAllTextAsync(path));
+        Assert.Contains(
+            ">ParityProof started this check at 2026-12-30 14:02:11 UTC. " +
+            "Later changes to the card or the backups are not covered.<",
+            html);
     }
 
     [Fact]
@@ -151,7 +195,11 @@ public sealed class ReportGeneratorTests : IDisposable
 
         await new HtmlReportGenerator().GenerateReportAsync(summary, [], path);
 
-        Assert.Contains(", 1 UNREADABLE FOLDER<", await File.ReadAllTextAsync(path));
+        AssertVerdict(
+            await File.ReadAllTextAsync(path),
+            "unsafe",
+            "Do not format this card",
+            "The folder DCIM could not be read completely, so some files may not have been checked.");
     }
 
     [Fact]
@@ -201,7 +249,11 @@ public sealed class ReportGeneratorTests : IDisposable
         Assert.True(File.Exists(htmlPath));
         Assert.True(new FileInfo(htmlPath).Length > 0);
         string htmlContent = await File.ReadAllTextAsync(htmlPath);
-        Assert.Contains("SAFE TO FORMAT", htmlContent);
+        AssertVerdict(
+            htmlContent,
+            "safe",
+            "This card is safe to format",
+            "The only file has a good copy on every backup.");
         Assert.DoesNotContain("unreadable", htmlContent, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("could not be read", htmlContent, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Checksum (xxHash)", htmlContent);
@@ -302,6 +354,22 @@ public sealed class ReportGeneratorTests : IDisposable
     }
 
     [Fact]
+    public async Task Html_FileTable_TellsMissingPartialAndVerifiedFilesApart()
+    {
+        VerificationResultItem[] results =
+        {
+            CreateItem("DCIM/IMG_0001.CR3", ("/mnt/T7", MediaStatus.Missing), ("/mnt/NAS", MediaStatus.Missing)),
+            CreateItem("DCIM/IMG_0002.CR3", ("/mnt/T7", MediaStatus.Verified), ("/mnt/NAS", MediaStatus.Missing)),
+            CreateItem("DCIM/IMG_0003.CR3", ("/mnt/T7", MediaStatus.Verified), ("/mnt/NAS", MediaStatus.Verified)),
+        };
+        VerificationSummary summary = CreateSummary(3, 1, 1, 1, 0, OverallSafetyStatus.UnsafeToFormat);
+
+        string html = await GenerateAsync(new HtmlReportGenerator(), summary, results, "missing.html");
+
+        Assert.Equal(["Missing", "Partial", "Verified"], GetFileStatuses(html));
+    }
+
+    [Fact]
     public async Task HtmlAndCsv_CorruptBackups_ReportedAsCorruptWithCountsMatchingEngineSummary()
     {
         VerificationResultItem allVerified = CreateItem(
@@ -330,16 +398,14 @@ public sealed class ReportGeneratorTests : IDisposable
         string csvPath = Path.Combine(_testDir, "corrupt.csv");
         await new CsvReportGenerator().GenerateReportAsync(summary, results, csvPath);
 
-        Assert.DoesNotContain("badge-err\">Missing", html);
-        Assert.Equal(2, Regex.Matches(html, Regex.Escape("<span class=\"badge badge-err\">Corrupt</span>")).Count);
-        Assert.DoesNotContain("MISSING MEDIA", html);
-        Assert.Contains("UNSAFE TO FORMAT - 0 MISSING, 2 CORRUPT", html);
+        Assert.Equal(["Verified", "Corrupt", "Corrupt"], GetFileStatuses(html));
+        AssertVerdict(html, "unsafe", "Do not format this card", "2 files have a corrupt or unreadable copy.");
         Assert.Matches("<div>Verified</div><div class=\"val\"[^>]*>1</div>", html);
         Assert.Matches("<div>Partial</div><div class=\"val\"[^>]*>0</div>", html);
         Assert.Matches("<div>Missing</div><div class=\"val\"[^>]*>0</div>", html);
         Assert.Matches("<div>Corrupt</div><div class=\"val\"[^>]*>2</div>", html);
-        AssertDestinationRow(html, "/mnt/T7", verified: 2, missing: 0, corrupt: 1);
-        AssertDestinationRow(html, "/mnt/NAS", verified: 1, missing: 0, corrupt: 2);
+        AssertDestination(html, "/mnt/T7", "2 verified, 1 corrupt");
+        AssertDestination(html, "/mnt/NAS", "1 verified, 2 corrupt");
 
         List<string[]> rows = ParseCsv(csvPath);
         Assert.Equal("Verified", rows[1][CSV_OVERALL_STATUS_COLUMN]);
@@ -378,8 +444,8 @@ public sealed class ReportGeneratorTests : IDisposable
         Assert.True(destinationsStart >= 0, "HTML report is missing the Backup Destinations section.");
         Assert.True(detailsStart > destinationsStart);
         string destinationsSection = html[destinationsStart..detailsStart];
-        AssertDestinationRow(destinationsSection, "/mnt/T7", verified: 1, missing: 0, corrupt: 0);
-        AssertDestinationRow(destinationsSection, "/mnt/NAS &lt;&amp;&gt;", verified: 0, missing: 1, corrupt: 0);
+        AssertDestination(destinationsSection, "/mnt/T7", "1 verified");
+        AssertDestination(destinationsSection, "/mnt/NAS &lt;&amp;&gt;", "1 missing");
 
         string csv = await File.ReadAllTextAsync(csvPath);
         Assert.DoesNotContain("dest_", csv);
@@ -452,8 +518,8 @@ public sealed class ReportGeneratorTests : IDisposable
         Assert.Contains(
             DestinationLine("archive-01", MediaStatus.Verified) + DestinationLine("archive-02", MediaStatus.Missing),
             html);
-        AssertDestinationRow(html, "archive-01", verified: 1, missing: 0, corrupt: 0);
-        AssertDestinationRow(html, "archive-02", verified: 0, missing: 1, corrupt: 0);
+        AssertDestination(html, "archive-01", "1 verified");
+        AssertDestination(html, "archive-02", "1 missing");
 
         List<string[]> rows = ParseCsv(csvPath);
         Assert.Equal("archive-01:Verified;archive-02:Missing", rows[1][CSV_DESTINATION_STATUSES_COLUMN]);
@@ -713,11 +779,26 @@ public sealed class ReportGeneratorTests : IDisposable
         return new VerificationResultItem(template.SourceFile, statusesById);
     }
 
-    private static void AssertDestinationRow(string html, string encodedLabel, int verified, int missing, int corrupt)
+    private static void AssertVerdict(string html, string colorClass, string headline, string encodedExplanation)
     {
-        string pattern = $"<td[^>]*>{Regex.Escape(encodedLabel)}</td>\\s*<td>{verified}</td>\\s*<td>{missing}</td>"
-            + $"\\s*<td>{corrupt}</td>";
+        string classes = $"verdict {colorClass}".TrimEnd();
+        string pattern = $"<div class=\"{classes}\">\\s*<h1>{Regex.Escape(headline)}</h1>\\s*"
+            + $"<p>{Regex.Escape(encodedExplanation)}</p>";
         Assert.Matches(pattern, html);
+    }
+
+    private static string[] GetFileStatuses(string html) =>
+        Regex.Matches(html, "<td class=\"status\"><svg class=\"mark ([a-z-]+)\".*?</svg>([^<]+)</td>")
+            .Select(match =>
+            {
+                Assert.Equal(match.Groups[1].Value, match.Groups[2].Value, ignoreCase: true);
+                return match.Groups[2].Value;
+            })
+            .ToArray();
+
+    private static void AssertDestination(string html, string encodedLabel, string counts)
+    {
+        Assert.Matches($"<h3>{Regex.Escape(encodedLabel)}</h3>\\s*<p>{counts}</p>", html);
     }
 
     private static string DestinationLine(string encodedLabel, MediaStatus status) =>

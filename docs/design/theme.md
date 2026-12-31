@@ -97,6 +97,16 @@ color in a view model: report the state there and let a style class pick the col
 - **Sorting:** the first click puts problems first: corrupt, missing, not checked, verified.
 - **No result:** a file without a result for a backup shows "Not checked".
 
+## HTML report
+
+The HTML report must work as a single file, so it has its own copy of the theme in `src/ParityProof.Engine/Reporting`:
+
+- `ReportStyles.cs`: the color tokens as CSS variables with the same names, and white paper colors for printing.
+- `ReportMark.cs`: shape and wording of every status. On paper, each mark has a dark edge, because the status colors are
+  too light for white.
+
+`HtmlReportThemeTests` fails when a color, shape or word differs from the app. Change both places together.
+
 ## Parity strip
 
 `ParityStrip` draws a `ParityMap`: one lane per backup, in the order the files were shot. It uses the shapes and colors

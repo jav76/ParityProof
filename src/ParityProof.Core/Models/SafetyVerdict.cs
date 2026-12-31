@@ -1,9 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
 using ParityProof.Core.Enums;
-using ParityProof.Core.Models;
 
-namespace ParityProof.App.ViewModels;
+namespace ParityProof.Core.Models;
 
 /// <summary>
 /// Answers one question: can this card be formatted? It is always worked out from a verification summary, or from the

@@ -111,6 +111,53 @@ public sealed class MainViewModelExportStateTests
         });
     }
 
+    // The results are kept so the copy can be repeated, but a report would state the withdrawn verdict as current.
+    [Theory]
+    [InlineData("cancel")]
+    [InlineData("fail")]
+    public void ExportReport_AfterAStoppedCopy_IsRefusedUntilTheNextVerification(string outcome)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = new();
+            await harness.VerifySafeCardAsync();
+            MainViewModel vm = harness.ViewModel;
+            vm.AddDestination(harness.CreateDirectory("BACKUP_B"));
+            await vm.VerifyCommand.ExecuteAsync(null);
+            Assert.Equal(SafetyVerdictKind.Partial, vm.Verdict.Kind);
+            Assert.True(vm.ExportReportCommand.CanExecute("html"));
+            bool? announcedCanExecute = null;
+            vm.ExportReportCommand.CanExecuteChanged += (_, _) =>
+                announcedCanExecute = vm.ExportReportCommand.CanExecute("html");
+
+            if (outcome == "cancel")
+            {
+                harness.Copier.Gate.Close();
+                Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
+                vm.ConfirmCancelCommand.Execute(null);
+                await copy;
+            }
+            else
+            {
+                harness.Copier.Gate.FailureToThrow = new IOException("Drive went offline");
+                await vm.CopyMissingCommand.ExecuteAsync(null);
+            }
+
+            Assert.Equal(SafetyVerdictKind.InputsChanged, vm.Verdict.Kind);
+            Assert.True(vm.CanStartCopy);
+            Assert.False(vm.ExportReportCommand.CanExecute("html"));
+            Assert.False(vm.ExportReportCommand.CanExecute("csv"));
+            Assert.False(vm.ExportReportCommand.CanExecute("json"));
+            Assert.False(announcedCanExecute);
+
+            await vm.VerifyCommand.ExecuteAsync(null);
+
+            Assert.Equal(SafetyVerdictKind.Partial, vm.Verdict.Kind);
+            Assert.True(vm.ExportReportCommand.CanExecute("html"));
+            Assert.True(announcedCanExecute);
+        });
+    }
+
     [Fact]
     public void ExportReport_WhileDuplicateAuditRuns_IsRefusedUntilItFinishes()
     {

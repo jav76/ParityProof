@@ -2010,7 +2010,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    // A report states the verdict of the last verification, so there is none to export once that no longer applies.
     private bool HasReportContent =>
+        InputsChangedReason is null &&
         LastVerificationSummary is { } summary && (_lastResults.Count > 0 || summary.UnreadableFolders.Count > 0);
 
     private bool CanExportReport() => HasReportContent && !IsOperationActive;
@@ -2077,7 +2079,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             outputPath = Path.Combine(docsDir, fileName);
         }
 
-        if (!ReferenceEquals(summary, LastVerificationSummary))
+        if (!ReferenceEquals(summary, LastVerificationSummary) || InputsChangedReason is not null)
         {
             Notice = new Notice(
                 NoticeSeverity.Warning,
