@@ -44,4 +44,26 @@ After changing the view model or simulating input, call `Settle()` so layout cat
 
 When a window test fails, a screenshot is saved to `failed-windows` in the test output folder. CI adds it to the `test-and-coverage-results-Linux` or `test-and-coverage-results-Windows` artifact.
 
+## See every state of the window
+
+`WindowScenes.cs` describes every state of the main window once. `WindowSceneTests` checks each of them at 960 x 650, 1440 x 900 and 1920 x 1080, with text at 100% and 160%:
+
+1. The buttons that apply now are fully visible, and only the most important one is highlighted.
+2. At least five files are visible whenever files are listed.
+3. No text is cut off without an ellipsis or a tooltip.
+4. Everything that can be used has an accessible name and can be reached with Tab.
+5. Nothing says that something is fine without a finished check.
+
+When you add a state, add it to `WindowScenes.All`. What needs scrolling at a size is listed with its reason in `KnownLimit.cs`. Everything else must be fixed.
+
+To save a picture of each state and a page that shows them side by side, name a folder:
+
+```bash
+PARITYPROOF_SCREENSHOTS=/tmp/window-screenshots dotnet test tests/ParityProof.App.Tests --filter "FullyQualifiedName~WindowSceneTests"
+```
+
+Then open `index.html` in that folder. On every pull request, CI adds the same pictures as the artifact `window-screenshots`, also when a test fails.
+
+## What window tests do not cover
+
 These tests do not cover native window behavior, file dialogs or GPU rendering.

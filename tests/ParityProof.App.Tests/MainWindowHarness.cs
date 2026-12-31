@@ -31,9 +31,10 @@ internal sealed class MainWindowHarness : IDisposable
 
     private OperationSnapshot? _scriptedSnapshot;
 
-    public MainWindowHarness(double width, double height, int backupCount)
+    /// <param name="rootDir">A new folder for the card and the backups. Their paths are shown in the window.</param>
+    public MainWindowHarness(double width, double height, int backupCount, string? rootDir = null)
     {
-        _rootDir = Path.Combine(Path.GetTempPath(), "ParityProof_Window_" + Guid.NewGuid().ToString("N"));
+        _rootDir = rootDir ?? Path.Combine(Path.GetTempPath(), "ParityProof_Window_" + Guid.NewGuid().ToString("N"));
         CardDir = CreateDirectory("EOS_DIGITAL");
         ViewModel = new MainViewModel(
             Engine,
@@ -244,20 +245,32 @@ internal sealed class MainWindowHarness : IDisposable
     /// Fails unless the whole control is shown: not hidden, not empty, and not cut off by the window or by any
     /// container that clips or scrolls.
     /// </summary>
-    public void AssertFullyVisible(Control control)
+    public void AssertFullyVisible(Control control) => Assert.Null(DescribeCutOff(control));
+
+    /// <summary>
+    /// Says why a control is not fully visible, or returns null when it is.
+    /// </summary>
+    public string? DescribeCutOff(Control control)
     {
         string name = AutomationProperties.GetName(control) ?? control.GetType().Name;
-        Assert.True(control.IsEffectivelyVisible, $"{name} is hidden");
+        if (!control.IsEffectivelyVisible)
+        {
+            return $"{name} is hidden";
+        }
+
         Rect bounds = BoundsInWindow(control);
-        Assert.True(bounds.Width > 0 && bounds.Height > 0, $"{name} has no size: {bounds}");
+        if (bounds.Width <= 0 || bounds.Height <= 0)
+        {
+            return $"{name} has no size: {bounds}";
+        }
 
         // Layout rounds edges to whole pixels before text scaling enlarges them.
         double tolerance = ViewModel.TextScale;
-        foreach (Visual container in ClippingContainers(control))
-        {
-            Rect visibleArea = BoundsInWindow(container).Inflate(tolerance);
-            Assert.True(visibleArea.Contains(bounds), $"{name} at {bounds} is cut off by {container.GetType().Name} at {visibleArea}");
-        }
+        return ClippingContainers(control)
+            .Select(container => (Container: container, VisibleArea: BoundsInWindow(container).Inflate(tolerance)))
+            .Where(clip => !clip.VisibleArea.Contains(bounds))
+            .Select(clip => $"{name} at {bounds} is cut off by {clip.Container.GetType().Name} at {clip.VisibleArea}")
+            .FirstOrDefault();
     }
 
     /// <summary>
@@ -271,7 +284,7 @@ internal sealed class MainWindowHarness : IDisposable
     public void SaveScreenshot(string path)
     {
         Settle();
-        using WriteableBitmap? frame = Window.CaptureRenderedFrame();
+        using WriteableBitmap? frame = Window.GetLastRenderedFrame();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         frame?.Save(path, new PngBitmapEncoderOptions());
     }

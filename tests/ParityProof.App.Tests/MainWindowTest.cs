@@ -12,10 +12,10 @@ public abstract class MainWindowTest : IDisposable
 {
     private MainWindowHarness? _harness;
 
-    internal MainWindowHarness Open(double width, double height, int backupCount)
+    internal MainWindowHarness Open(double width, double height, int backupCount, string? rootDir = null)
     {
         Assert.Null(_harness);
-        _harness = new MainWindowHarness(width, height, backupCount);
+        _harness = new MainWindowHarness(width, height, backupCount, rootDir);
         return _harness;
     }
 

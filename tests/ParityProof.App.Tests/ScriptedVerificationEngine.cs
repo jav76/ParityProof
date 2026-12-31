@@ -46,6 +46,11 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
     /// </summary>
     public OverallSafetyStatus? SafetyStatus { get; set; }
 
+    /// <summary>
+    /// Ends the check with this error instead of a result.
+    /// </summary>
+    public Exception? Failure { get; set; }
+
     public IReadOnlyList<SkippedFileType> SkippedFileTypes { get; set; } = [];
 
     public IReadOnlyList<string> UnreadableFolders { get; set; } = [];
@@ -90,6 +95,11 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
             };
             progress?.Report(report);
             await _finish.Task.WaitAsync(cancellationToken);
+        }
+
+        if (Failure is not null)
+        {
+            throw Failure;
         }
 
         results ??= CreateResults(sourcePath, destinations);
