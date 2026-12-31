@@ -177,6 +177,23 @@ public sealed class PanelSplitterTests : MainWindowTest
         Assert.Equal(410, WidthOf(app, "Inspector"));
     }
 
+    [AvaloniaFact]
+    public void MovingTheFocusDuringADrag_KeepsTheWidthThatIsShown()
+    {
+        MainWindowHarness app = OpenWithInspector(1440, 900);
+        Point start = app.BoundsInWindow(app.Find<PanelSplitter>(SETUP)).Center;
+
+        app.Window.MouseDown(start, MouseButton.Left);
+        app.Window.MouseMove(start + new Point(50, 0));
+        app.Settle();
+        app.Find<Button>("Check ").Focus();
+        app.Settle();
+        app.Window.MouseUp(start + new Point(50, 0), MouseButton.Left);
+        app.Settle();
+
+        Assert.Equal((350, 350), (app.ViewModel.SidebarWidth, WidthOf(app, "SetupColumn")));
+    }
+
     // Both panels start with this width in a window of any size.
     [AvaloniaFact]
     public void AWidthAboveTheLimit_StaysUntilTheEdgeIsMoved()
