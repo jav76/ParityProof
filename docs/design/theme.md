@@ -24,23 +24,37 @@ One place decides how the app looks: `src/ParityProof.App/Themes`.
 - No text below 12 px.
 - Use `DynamicResource` for colors, so that they follow a change of theme. Fonts and sizes can use `StaticResource`.
 
-## Colors (dark)
+## Dark and light
 
-| Token | Value | Use |
-| :--- | :--- | :--- |
-| `SurfaceWindow` | `#161616` | Window background |
-| `SurfacePanel` | `#1D1D1D` | Panels |
-| `SurfaceRaised` | `#282828` | Hovered items, menus, empty slots |
-| `Line` | `#3A3A3A` | Borders and dividers |
-| `TextPrimary` | `#F2F2F0` | Main text |
-| `TextSecondary` | `#B4B4B0` | Supporting text |
-| `TextMuted` | `#949490` | Captions and disabled text |
-| `StatusVerified` | `#3D9A74` | Every backup has the file |
-| `StatusPartial` | `#D6A32A` | Some backups have the file |
-| `StatusMissing` | `#E4572E` | No backup has the file |
-| `StatusCorrupt` | `#B07BE8` | A backup differs from the card |
-| `StatusNotChecked` | `#C8C8C4` | Not checked yet, or left out |
-| `ControlAccent` | `#767672` | Check boxes and other stock controls |
+The app follows the system, also while it is open. In the `Aa` menu, the user can choose System, Light or Dark instead.
+`MainViewModel.Theme` holds the choice, and the preferences save it by name.
+
+A Linux desktop reports its theme shortly after the app starts. With the choice System, the app waits for it before it
+shows the window, but at most 250 ms. A slower desktop shows a light window first.
+
+- `Tokens.axaml` has one set of values per theme. When you add a color, give it a value in both.
+- Choose a light value for light surfaces and measure it. Do not invert the dark one.
+- The stock controls get their colors from the two palettes in `App.axaml`. The light set in `Tokens.axaml` also
+  replaces a few stock colors that are too faint on light surfaces.
+- Code that draws with theme colors must draw again when the theme changes, like `ParityStrip`.
+
+## Colors
+
+| Token | Dark | Light | Use |
+| :--- | :--- | :--- | :--- |
+| `SurfaceWindow` | `#161616` | `#F4F4F2` | Window background |
+| `SurfacePanel` | `#1D1D1D` | `#FFFFFF` | Panels |
+| `SurfaceRaised` | `#282828` | `#E8E8E6` | Hovered items, menus, empty slots |
+| `Line` | `#3A3A3A` | `#D8D8D6` | Borders and dividers, selected row |
+| `TextPrimary` | `#F2F2F0` | `#1A1A19` | Main text |
+| `TextSecondary` | `#B4B4B0` | `#4C4C49` | Supporting text |
+| `TextMuted` | `#949490` | `#5E5E5A` | Captions and disabled text |
+| `StatusVerified` | `#3D9A74` | `#0A6852` | Every backup has the file |
+| `StatusPartial` | `#D6A32A` | `#977300` | Some backups have the file |
+| `StatusMissing` | `#E4572E` | `#AB1116` | No backup has the file |
+| `StatusCorrupt` | `#B07BE8` | `#7F50C8` | A backup differs from the card |
+| `StatusNotChecked` | `#C8C8C4` | `#2A2A28` | Not checked yet, or left out |
+| `ControlAccent` | `#767672` | `#6E6E6A` | Check boxes and other stock controls |
 
 The `Action...` tokens belong to the button classes.
 
@@ -48,14 +62,16 @@ The `Action...` tokens belong to the button classes.
 
 Lowest text contrast on the three surfaces (at least 4.5 is required):
 
-| Text | Contrast |
-| :--- | :--- |
-| `TextPrimary` | 13.15 |
-| `TextSecondary` | 7.09 |
-| `TextMuted` | 4.84 |
+| Text | Dark | Light |
+| :--- | :--- | :--- |
+| `TextPrimary` | 13.15 | 14.20 |
+| `TextSecondary` | 7.09 | 7.02 |
+| `TextMuted` | 4.84 | 5.31 |
 
 Distance between status colors, in OKLab times 100. Each cell shows full color vision, then the lower of red and green
-color blindness (at least 15 and 8 are required):
+color blindness (at least 15 and 8 are required).
+
+Dark:
 
 | | Partial | Missing | Corrupt | Not checked |
 | :--- | :--- | :--- | :--- | :--- |
@@ -65,6 +81,18 @@ color blindness (at least 15 and 8 are required):
 | **Corrupt** | | | | 22.6 / 21.1 |
 
 A mid gray for `StatusNotChecked` does not work: `#767672` is only 5.7 away from `StatusVerified` with color blindness.
+
+Light:
+
+| | Partial | Missing | Corrupt | Not checked |
+| :--- | :--- | :--- | :--- | :--- |
+| **Verified** | 18.0 / 11.1 | 26.0 / 9.4 | 25.6 / 18.1 | 19.7 / 17.6 |
+| **Partial** | | 19.1 / 9.8 | 28.8 / 27.8 | 31.3 / 29.1 |
+| **Missing** | | | 26.4 / 25.6 | 26.3 / 10.6 |
+| **Corrupt** | | | | 31.7 / 29.4 |
+
+Every status color also has a contrast of at least 3 on the selected row. That is why the light ones are dark:
+`StatusPartial` has 3.09.
 
 ## Status marks
 
@@ -125,7 +153,7 @@ icon set.
 
 The HTML report must work as a single file, so it has its own copy of the theme in `src/ParityProof.Engine/Reporting`:
 
-- `ReportStyles.cs`: the color tokens as CSS variables with the same names, and white paper colors for printing.
+- `ReportStyles.cs`: the dark color tokens as CSS variables with the same names, and white paper colors for printing.
 - `ReportMark.cs`: shape and wording of every status. On paper, each mark has a dark edge, because the status colors are
   too light for white.
 
@@ -144,8 +172,8 @@ of `StatusMark`.
   stretches the old map.
 - **Selection:** `Selection` holds file positions, so it stays valid when the number of cells changes. Clear it when
   the map gets other files.
-- **Current cell or name:** the strip marks it itself while the keyboard is used, with a white outline around a cell or
-  a white line under a name. The usual focus frame is off, because it would cover names and cells.
+- **Current cell or name:** the strip marks it itself while the keyboard is used, with an outline in the text color
+  around a cell or a line under a name. The usual focus frame is off, because it would cover names and cells.
 - **Marked file:** `HighlightedFile` puts a small arrow above its cell.
 
 | Input | Effect |
@@ -191,7 +219,7 @@ Barlow has no Cyrillic, Greek or Asian letters. File names with those letters us
 | `operation` | `ProgressBar` | Progress of a running operation |
 | `capacity` | `ProgressBar` | Used space of a drive: add `low` or `critical` |
 | `tab` | `RadioButton` | One of several views of the same list |
-| `choices` | `ListBox` | A short list with one choice, drawn as radio buttons |
+| `choices` | `ChoiceList` | A short list with one choice, drawn as radio buttons |
 | `files` | `DataGrid` | A table of files |
 | `heading` | `TextBlock` | Headings. Add `verdict` for the verdict |
 | `supporting` | `TextBlock` | Supporting sentences |

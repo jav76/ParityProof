@@ -28,6 +28,11 @@ internal static class ColorMeasurements
     /// </summary>
     public static double Contrast(Color first, Color second)
     {
+        if (first.A != byte.MaxValue || second.A != byte.MaxValue)
+        {
+            throw new ArgumentException($"{first} or {second} is partly transparent, so what shows depends on what is behind it");
+        }
+
         double firstLuminance = Luminance(first);
         double secondLuminance = Luminance(second);
         return (Math.Max(firstLuminance, secondLuminance) + 0.05) / (Math.Min(firstLuminance, secondLuminance) + 0.05);

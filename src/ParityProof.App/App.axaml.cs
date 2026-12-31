@@ -1,7 +1,10 @@
+using System;
 using System.IO;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform;
+using Avalonia.Threading;
 using ParityProof.App.Preferences;
 using ParityProof.App.ViewModels;
 using ParityProof.App.Views;
@@ -16,6 +19,8 @@ namespace ParityProof.App;
 
 public partial class App : Application
 {
+    private static readonly TimeSpan _systemThemeTimeout = TimeSpan.FromMilliseconds(250);
+
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
@@ -58,6 +63,11 @@ public partial class App : Application
             DataContext = viewModel,
         };
         PreferencesKeeper preferences = new(preferencesStore, viewModel, window);
+        if (OperatingSystem.IsLinux() && viewModel.Theme == ThemeChoice.System)
+        {
+            WaitForSystemTheme(Current!.PlatformSettings!);
+        }
+
         desktop.MainWindow = window;
 
         // What uses the others goes first.
@@ -70,5 +80,21 @@ public partial class App : Application
         };
 
         driveDetector.Start();
+    }
+
+    // A Linux desktop reports its theme only while the app already handles events. Without the wait, the window would
+    // be light at first on a dark desktop. A desktop that reports nothing must not keep the app from starting.
+    private static void WaitForSystemTheme(IPlatformSettings settings)
+    {
+        DispatcherFrame frame = new();
+        settings.ColorValuesChanged += OnColorValuesChanged;
+        using (DispatcherTimer.RunOnce(() => frame.Continue = false, _systemThemeTimeout))
+        {
+            Dispatcher.UIThread.PushFrame(frame);
+        }
+
+        settings.ColorValuesChanged -= OnColorValuesChanged;
+
+        void OnColorValuesChanged(object? sender, PlatformColorValues colors) => frame.Continue = false;
     }
 }
