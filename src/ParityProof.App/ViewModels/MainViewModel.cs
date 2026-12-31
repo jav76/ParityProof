@@ -166,6 +166,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    internal event EventHandler? PreferencesResetRequested;
+
+    // Not while an operation runs: another mode or file filter would discard its results.
+    [RelayCommand(CanExecute = nameof(CanStartOperation))]
+    private void ResetPreferences() => PreferencesResetRequested?.Invoke(this, EventArgs.Empty);
+
     [ObservableProperty]
     private string _sourcePath = string.Empty;
 
@@ -229,6 +235,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyCanExecuteChangedFor(nameof(VerifyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ScanDuplicatesCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyMissingCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResetPreferencesCommand))]
     private bool _isOperationActive;
 
     [ObservableProperty]

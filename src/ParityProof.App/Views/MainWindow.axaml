@@ -133,6 +133,14 @@
                                     <Button Content="Reset to Default (100%)" Command="{Binding ResetTextScaleCommand}" Classes="secondary compact"
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                                     <TextBlock Text="Shortcuts: Ctrl++ / Ctrl+- / Ctrl+0" Classes="caption" HorizontalAlignment="Center"/>
+                                    <Separator Background="{DynamicResource Line}" Height="1"/>
+                                    <StackPanel Spacing="6">
+                                        <Button Content="Reset all preferences" Command="{Binding ResetPreferencesCommand}" Classes="secondary compact"
+                                                AutomationProperties.HelpText="{Binding #ResetExplanation.Text}"
+                                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+                                        <TextBlock x:Name="ResetExplanation" Classes="caption" TextWrapping="Wrap"
+                                                   Text="Resets the text size, check settings, columns, panel widths and window size. Your card and backups stay selected."/>
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
                         </Flyout>

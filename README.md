@@ -89,6 +89,14 @@ To make a Full check read the drive, eject and reconnect the drive **before the 
 
 ---
 
+## Your Settings
+
+ParityProof remembers the check mode, the file filter, the duplicate option, the text size, the columns, the panel widths and the window size and position. It never saves a verdict: check the card again after each start.
+
+They are in `preferences.json` in the app's data folder: `%LOCALAPPDATA%\ParityProof` on Windows, `~/Library/Application Support/ParityProof` on macOS and `~/.local/share/ParityProof` on Linux. To go back to the defaults, click **Aa** at the top of the window, then **Reset all preferences**.
+
+---
+
 ## Quick Start: 3 Simple Steps
 
 1. **Select Source**: Choose your camera card or card reader drive. (ParityProof auto-detects newly inserted cards).

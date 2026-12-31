@@ -1,0 +1,198 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.Versioning;
+using ParityProof.App.Preferences;
+using Xunit;
+
+namespace ParityProof.Engine.Tests;
+
+public sealed class PreferencesStoreTests : IDisposable
+{
+    private readonly string _rootDir = Directory.CreateTempSubdirectory("ParityProof_Preferences_").FullName;
+    private readonly string _filePath;
+
+    public PreferencesStoreTests()
+    {
+        _filePath = Path.Combine(_rootDir, "data", "preferences.json");
+    }
+
+    [Fact]
+    public void Save_ThenLoad_ReturnsEveryValue()
+    {
+        new PreferencesStore(_filePath).Save(new AppPreferences
+        {
+            TextScale = 1.25,
+            VerificationMode = "Deep",
+            FileFilter = "PhotosAndVideos",
+            ScanForDuplicates = true,
+            Columns = new Dictionary<string, bool> { ["Type"] = false, ["Size"] = true },
+            PanelWidths = new Dictionary<string, double> { ["Setup"] = 300.5 },
+            Window = new WindowPlacement(1200, 800.5, -1800, 40, IsMaximized: true),
+        });
+
+        AppPreferences loaded = new PreferencesStore(_filePath).Load();
+
+        Assert.Equal(1, loaded.Version);
+        Assert.Equal(1.25, loaded.TextScale);
+        Assert.Equal("Deep", loaded.VerificationMode);
+        Assert.Equal("PhotosAndVideos", loaded.FileFilter);
+        Assert.True(loaded.ScanForDuplicates);
+        Assert.Equal(new Dictionary<string, bool> { ["Type"] = false, ["Size"] = true }, loaded.Columns);
+        Assert.Equal(new Dictionary<string, double> { ["Setup"] = 300.5 }, loaded.PanelWidths);
+        Assert.Equal(new WindowPlacement(1200, 800.5, -1800, 40, IsMaximized: true), loaded.Window);
+        Assert.Equal(["preferences.json"], FileNames());
+    }
+
+    [Fact]
+    public void Load_WithoutAFile_ReturnsDefaultsAndCreatesNothing()
+    {
+        AppPreferences loaded = new PreferencesStore(_filePath).Load();
+
+        Assert.Equal(new AppPreferences(), loaded);
+        Assert.False(Directory.Exists(Path.Combine(_rootDir, "data")));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("{\"textScale\": 1.2")]
+    [InlineData("\0\0\0\0")]
+    public void DamagedFile_IsKeptAsideAndReplaced(string content)
+    {
+        WriteFile(content);
+        PreferencesStore store = new(_filePath);
+
+        Assert.Equal(new AppPreferences(), store.Load());
+        store.Save(new AppPreferences { TextScale = 1.1 });
+
+        Assert.Equal(1.1, new PreferencesStore(_filePath).Load().TextScale);
+        Assert.Equal(["preferences.damaged.json", "preferences.json"], FileNames());
+        Assert.Equal(content, File.ReadAllText(Path.Combine(_rootDir, "data", "preferences.damaged.json")));
+    }
+
+    [Fact]
+    public void ValuesOfTheWrongType_AreIgnoredAndTheOthersKept()
+    {
+        WriteFile("""
+            {
+              "version": "one",
+              "textScale": "large",
+              "verificationMode": 2,
+              "fileFilter": { "name": "PhotosOnly" },
+              "scanForDuplicates": "yes",
+              "columns": ["Type"],
+              "panelWidths": { "Setup": 320 },
+              "window": { "width": 1200, "height": 800, "x": "left" }
+            }
+            """);
+
+        AppPreferences loaded = new PreferencesStore(_filePath).Load();
+
+        Assert.Null(loaded.Version);
+        Assert.Null(loaded.TextScale);
+        Assert.Null(loaded.VerificationMode);
+        Assert.Null(loaded.FileFilter);
+        Assert.Null(loaded.ScanForDuplicates);
+        Assert.Null(loaded.Columns);
+        Assert.Equal(320, loaded.PanelWidths?["Setup"]);
+        Assert.Null(loaded.Window);
+        Assert.Equal(["preferences.json"], FileNames());
+    }
+
+    [Fact]
+    public void FileFromANewerVersion_KeepsItsVersionAndTheValuesThisVersionDoesNotKnow()
+    {
+        WriteFile("""{ "version": 7, "textScale": 1.2, "theme": { "name": "light" } }""");
+        PreferencesStore store = new(_filePath);
+
+        AppPreferences loaded = store.Load();
+        store.Save(loaded with { TextScale = 1.3 });
+
+        Assert.Equal(1.2, loaded.TextScale);
+        AppPreferences saved = new PreferencesStore(_filePath).Load();
+        Assert.Equal(7, saved.Version);
+        Assert.Equal(1.3, saved.TextScale);
+        Assert.Equal("light", saved.UnknownValues?["theme"].GetProperty("name").GetString());
+    }
+
+    [Fact]
+    public void Save_WithoutAChange_KeepsWhatAnotherInstanceSaved()
+    {
+        new PreferencesStore(_filePath).Save(new AppPreferences { TextScale = 1.0 });
+        PreferencesStore first = new(_filePath);
+        PreferencesStore second = new(_filePath);
+        AppPreferences unchanged = first.Load();
+        second.Save(second.Load() with { TextScale = 1.5 });
+
+        first.Save(unchanged);
+        Assert.Equal(1.5, new PreferencesStore(_filePath).Load().TextScale);
+
+        first.Save(unchanged with { TextScale = 1.2 });
+        Assert.Equal(1.2, new PreferencesStore(_filePath).Load().TextScale);
+    }
+
+    [FolderPermissionTheory]
+    [UnsupportedOSPlatform("windows")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadOnlyFolder_StillLoadsAndDoesNotFailToSave(bool hasFile)
+    {
+        string folder = Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!).FullName;
+        if (hasFile)
+        {
+            WriteFile("""{ "version": 1, "textScale": 1.2 }""");
+        }
+
+        double? expected = hasFile ? 1.2 : null;
+        PreferencesStore store = new(_filePath);
+        UnixFileMode mode = File.GetUnixFileMode(folder);
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            AppPreferences loaded = store.Load();
+            store.Save(loaded with { TextScale = 1.4 });
+
+            Assert.Equal(expected, loaded.TextScale);
+        }
+        finally
+        {
+            File.SetUnixFileMode(folder, mode);
+        }
+
+        Assert.Equal(expected, new PreferencesStore(_filePath).Load().TextScale);
+        store.Save(new AppPreferences { TextScale = 1.4 });
+        Assert.Equal(1.4, new PreferencesStore(_filePath).Load().TextScale);
+        Assert.Equal(["preferences.json"], FileNames());
+    }
+
+    [Fact]
+    public void DataFolderThatCannotBeCreated_DoesNotFail()
+    {
+        File.WriteAllText(Path.Combine(_rootDir, "data"), "A file where the folder should be.");
+        PreferencesStore store = new(_filePath);
+
+        Assert.Equal(new AppPreferences(), store.Load());
+        store.Save(new AppPreferences { TextScale = 1.4 });
+
+        Assert.Equal("A file where the folder should be.", File.ReadAllText(Path.Combine(_rootDir, "data")));
+    }
+
+    public void Dispose() => Directory.Delete(_rootDir, recursive: true);
+
+    private void WriteFile(string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(_filePath)!);
+        File.WriteAllText(_filePath, content);
+    }
+
+    private string[] FileNames()
+    {
+        string[] names = Array.ConvertAll(
+            Directory.GetFiles(Path.GetDirectoryName(_filePath)!),
+            path => Path.GetFileName(path));
+        Array.Sort(names, StringComparer.Ordinal);
+        return names;
+    }
+}

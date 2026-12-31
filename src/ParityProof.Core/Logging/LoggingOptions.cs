@@ -1,12 +1,12 @@
 using System;
 using System.IO;
+using ParityProof.Core.Utils;
 using Serilog.Events;
 
 namespace ParityProof.Core.Logging;
 
 public sealed class LoggingOptions
 {
-    private const string DEFAULT_APP_FOLDER = "ParityProof";
     private const string DEFAULT_LOG_SUBFOLDER = "logs";
     private const string DEFAULT_LOG_FILENAME = "parityproof-.log";
     private const string DEFAULT_DB_FILENAME = "logs.db";
@@ -46,8 +46,7 @@ public sealed class LoggingOptions
 
     public static string GetDefaultLogDirectory()
     {
-        string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(appData, DEFAULT_APP_FOLDER, DEFAULT_LOG_SUBFOLDER);
+        return Path.Combine(AppDataFolder.FullPath, DEFAULT_LOG_SUBFOLDER);
     }
 
     public static string GetDefaultLogFilePath()
@@ -58,8 +57,7 @@ public sealed class LoggingOptions
 
     public static string GetDefaultSqliteDbPath()
     {
-        string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        return Path.Combine(appData, DEFAULT_APP_FOLDER, DEFAULT_DB_FILENAME);
+        return Path.Combine(AppDataFolder.FullPath, DEFAULT_DB_FILENAME);
     }
 
     public static LoggingOptions Parse(string[]? args)
