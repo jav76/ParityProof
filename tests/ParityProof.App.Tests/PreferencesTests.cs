@@ -41,8 +41,8 @@ public sealed class PreferencesTests : IDisposable
             vm.SelectedMode = VerificationMode.Full;
             vm.SelectedPreset = FilterPreset.AllCameraMediaWithSidecars;
             vm.ScanDuplicatesDuringVerification = true;
-            vm.ShowFormatColumn = false;
-            vm.ShowRelativePathColumn = false;
+            vm.ShowBackupColumns = false;
+            vm.ShowFolderColumn = false;
             vm.SidebarWidth = 300;
             vm.InspectorWidth = 450;
             window.Width = 1200;
@@ -56,10 +56,10 @@ public sealed class PreferencesTests : IDisposable
             Assert.Equal(VerificationMode.Full, vm.SelectedMode);
             Assert.Same(FilterPreset.AllCameraMediaWithSidecars, vm.SelectedPreset);
             Assert.True(vm.ScanDuplicatesDuringVerification);
-            Assert.Equal((false, false), (vm.ShowFormatColumn, vm.ShowRelativePathColumn));
+            Assert.Equal((false, false), (vm.ShowBackupColumns, vm.ShowFolderColumn));
             Assert.Equal(
-                (true, true, true, true, true),
-                (vm.ShowTypeColumn, vm.ShowFileColumn, vm.ShowSizeColumn, vm.ShowStatusColumn, vm.ShowDestinationsColumn));
+                (true, true, true, true),
+                (vm.ShowTypeColumn, vm.ShowFileColumn, vm.ShowSizeColumn, vm.ShowStatusColumn));
             Assert.Equal((300, 450), (vm.SidebarWidth, vm.InspectorWidth));
             Assert.Equal(new Size(1200, 720), window.ClientSize);
             Assert.Equal(new PixelPoint(150, 90), window.Position);
@@ -74,14 +74,14 @@ public sealed class PreferencesTests : IDisposable
         {
             vm.SelectedMode = VerificationMode.SuperFast;
             vm.SelectedPreset = FilterPreset.PhotosAndVideos;
-            vm.ShowRelativePathColumn = false;
+            vm.ShowFolderColumn = false;
         });
 
         string saved = File.ReadAllText(_preferencesPath);
         Assert.Contains("\"version\": 1", saved);
         Assert.Contains("\"verificationMode\": \"SuperFast\"", saved);
         Assert.Contains("\"fileFilter\": \"PhotosAndVideos\"", saved);
-        Assert.Contains("\"RelativePath\": false", saved);
+        Assert.Contains("\"Folder\": false", saved);
     }
 
     // The app can also end without closing its window, for example when the computer loses power.

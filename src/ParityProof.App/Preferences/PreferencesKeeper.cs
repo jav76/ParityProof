@@ -31,11 +31,10 @@ internal sealed class PreferencesKeeper : IDisposable
     [
         new("Type", nameof(MainViewModel.ShowTypeColumn), vm => vm.ShowTypeColumn, (vm, value) => vm.ShowTypeColumn = value),
         new("File", nameof(MainViewModel.ShowFileColumn), vm => vm.ShowFileColumn, (vm, value) => vm.ShowFileColumn = value),
-        new("Format", nameof(MainViewModel.ShowFormatColumn), vm => vm.ShowFormatColumn, (vm, value) => vm.ShowFormatColumn = value),
         new("Size", nameof(MainViewModel.ShowSizeColumn), vm => vm.ShowSizeColumn, (vm, value) => vm.ShowSizeColumn = value),
         new("Status", nameof(MainViewModel.ShowStatusColumn), vm => vm.ShowStatusColumn, (vm, value) => vm.ShowStatusColumn = value),
-        new("Destinations", nameof(MainViewModel.ShowDestinationsColumn), vm => vm.ShowDestinationsColumn, (vm, value) => vm.ShowDestinationsColumn = value),
-        new("RelativePath", nameof(MainViewModel.ShowRelativePathColumn), vm => vm.ShowRelativePathColumn, (vm, value) => vm.ShowRelativePathColumn = value),
+        new("Backups", nameof(MainViewModel.ShowBackupColumns), vm => vm.ShowBackupColumns, (vm, value) => vm.ShowBackupColumns = value),
+        new("Folder", nameof(MainViewModel.ShowFolderColumn), vm => vm.ShowFolderColumn, (vm, value) => vm.ShowFolderColumn = value),
     ];
 
     // The setup panel comes first, because the limit of the inspector depends on it.
