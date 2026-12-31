@@ -63,6 +63,8 @@ public sealed class DestinationComparisonViewModel
     public bool HasMatchedFilePath => !string.IsNullOrEmpty(MatchedFilePath);
     public string? FailureReason { get; }
     public bool HasFailureReason => !string.IsNullOrEmpty(FailureReason);
+    public string? DifferingFilePath { get; }
+    public bool HasDifferingFile => !string.IsNullOrEmpty(DifferingFilePath);
 
     public string HeadHashHex { get; }
     public string TailHashHex { get; }
@@ -85,6 +87,7 @@ public sealed class DestinationComparisonViewModel
         Status = matchStatus.Status;
         MatchedFilePath = matchStatus.MatchedFilePath;
         FailureReason = matchStatus.FailureReason;
+        DifferingFilePath = matchStatus.DifferingFilePath;
 
         HeadHashHex = matchStatus.DestinationHeadHash.HasValue
             ? $"0x{matchStatus.DestinationHeadHash.Value:X16}"

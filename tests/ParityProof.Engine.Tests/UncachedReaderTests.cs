@@ -1,22 +1,26 @@
 using System;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using ParityProof.Engine.IO;
 using Xunit;
 
 namespace ParityProof.Engine.Tests;
 
-public sealed class UncachedHeadTailReaderTests : IDisposable
+public sealed class UncachedReaderTests : IDisposable
 {
     private const int SHORT_FILE_LENGTH = 1000;
     private const long CLAIMED_FILE_LENGTH = 200_000;
+    private const int LONGER_THAN_THE_WINDOW = 9_000_001;
 
     // Around the 64 KB chunk and sector-alignment boundaries, plus a length that is not a multiple of anything.
     private static readonly int[] _fileLengths = { 1, 4095, 65535, 65536, 65537, 131071, 131195, 1_000_003 };
 
     private readonly string _tempDirectory;
 
-    public UncachedHeadTailReaderTests()
+    public UncachedReaderTests()
     {
         _tempDirectory = Path.Combine(Path.GetTempPath(), "ParityProof_UncachedTests_" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_tempDirectory);
@@ -32,7 +36,7 @@ public sealed class UncachedHeadTailReaderTests : IDisposable
 
             Assert.Equal(
                 ChunkReader.ComputeHeadTailHash(handle, fileLength),
-                UncachedHeadTailReader.ComputeHeadTailHash(handle, fileLength));
+                UncachedReader.ComputeHeadTailHash(handle, fileLength));
         }
     }
 
@@ -48,7 +52,34 @@ public sealed class UncachedHeadTailReaderTests : IDisposable
             using SafeFileHandle handle = LinuxFileHandles.TryOpen(path, LinuxFileHandles.ReadOnlyDirectFlags)
                 ?? throw new IOException($"Could not open '{path}' with O_DIRECT.");
 
-            Assert.Equal(expected, UncachedHeadTailReader.ComputeHeadTailHash(handle, fileLength));
+            Assert.Equal(expected, UncachedReader.ComputeHeadTailHash(handle, fileLength));
+        }
+    }
+
+    [Fact]
+    public async Task ComputeFullHash_MatchesTheHashOfTheCheck()
+    {
+        foreach (int fileLength in _fileLengths.Append(LONGER_THAN_THE_WINDOW))
+        {
+            string path = WriteRandomFile(fileLength);
+            FileHashResult expected = await AsyncDoubleBufferedFileHasher.ComputeHashAsync(path);
+            using SafeFileHandle handle = File.OpenHandle(path);
+
+            Assert.Equal(expected.FullHash, UncachedReader.ComputeFullHash(handle, fileLength, CancellationToken.None));
+        }
+    }
+
+    [LinuxFact(requiresDirectIO: true)]
+    public async Task ComputeFullHash_DirectIOHandle_MatchesTheHashOfTheCheck()
+    {
+        foreach (int fileLength in _fileLengths.Append(LONGER_THAN_THE_WINDOW))
+        {
+            string path = WriteRandomFile(fileLength);
+            FileHashResult expected = await AsyncDoubleBufferedFileHasher.ComputeHashAsync(path);
+            using SafeFileHandle handle = LinuxFileHandles.TryOpen(path, LinuxFileHandles.ReadOnlyDirectFlags)
+                ?? throw new IOException($"Could not open '{path}' with O_DIRECT.");
+
+            Assert.Equal(expected.FullHash, UncachedReader.ComputeFullHash(handle, fileLength, CancellationToken.None));
         }
     }
 
@@ -58,7 +89,7 @@ public sealed class UncachedHeadTailReaderTests : IDisposable
         string path = WriteRandomFile(SHORT_FILE_LENGTH);
         using SafeFileHandle handle = File.OpenHandle(path);
 
-        Assert.Throws<IOException>(() => UncachedHeadTailReader.ComputeHeadTailHash(handle, CLAIMED_FILE_LENGTH));
+        Assert.Throws<IOException>(() => UncachedReader.ComputeHeadTailHash(handle, CLAIMED_FILE_LENGTH));
     }
 
     private string WriteRandomFile(int length)

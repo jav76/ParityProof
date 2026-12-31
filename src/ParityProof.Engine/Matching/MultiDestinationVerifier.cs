@@ -741,7 +741,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                                 await throttler.WaitAsync(ct).ConfigureAwait(false);
                                 try
                                 {
-                                    return await _matcher.MatchFileAsync(
+                                    FileMatchStatus match = await _matcher.MatchFileAsync(
                                         hydratedSource,
                                         dest,
                                         indexByLen,
@@ -752,6 +752,7 @@ public sealed class MultiDestinationVerifier : IVerificationEngine
                                         onDestBytesRead: bytes => driveBytesRead.AddOrUpdate(dest.Id, bytes, (_, cur) => cur + bytes),
                                         cancellationToken: ct,
                                         unreadableFiles: unreadableFiles).ConfigureAwait(false);
+                                    return ContentAddressedMatcher.WithDifferingFile(match, hydratedSource, indexByLen);
                                 }
                                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                                 {

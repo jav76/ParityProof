@@ -329,15 +329,17 @@ internal sealed class GatedMediaCopier : IMediaCopier
         string destinationRootPath,
         IProgress<CopyProgressInfo>? progress = null,
         CancellationToken cancellationToken = default,
-        PauseToken pauseToken = default) =>
-        CopyMissingFilesAsync(missingFiles, new[] { destinationRootPath }, progress, cancellationToken, pauseToken);
+        PauseToken pauseToken = default,
+        CheckFindings? findings = null) =>
+        CopyMissingFilesAsync(missingFiles, new[] { destinationRootPath }, progress, cancellationToken, pauseToken, findings);
 
     public async Task<CopyBatchResult> CopyMissingFilesAsync(
         IReadOnlyList<MediaFile> missingFiles,
         IReadOnlyList<string> destinationRootPaths,
         IProgress<CopyProgressInfo>? progress = null,
         CancellationToken cancellationToken = default,
-        PauseToken pauseToken = default)
+        PauseToken pauseToken = default,
+        CheckFindings? findings = null)
     {
         _entered.TrySetResult(progress);
         await Gate.PassAsync(cancellationToken).ConfigureAwait(false);
@@ -347,7 +349,8 @@ internal sealed class GatedMediaCopier : IMediaCopier
             destinationRootPaths.Where(path => path != UnwritableDestination).ToList(),
             progress,
             cancellationToken,
-            pauseToken).ConfigureAwait(false);
+            pauseToken,
+            findings).ConfigureAwait(false);
 
         _finishing.TrySetResult();
         await FinishGate.PassAsync(CancellationToken.None).ConfigureAwait(false);

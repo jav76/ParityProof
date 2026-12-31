@@ -59,7 +59,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string? _changeSinceCopyStart;
 
     // Belongs to the run that is active. Shown at its end, whatever becomes of the verification after the copy.
-    private string? _copyFailureText;
+    private string? _copyProblemText;
 
     private sealed record OperationTexts(OperationKind Kind, string CancelledMessage, string FailedMessagePrefix);
 
@@ -1181,12 +1181,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 break;
         }
 
-        if (_copyFailureText is not null)
+        if (_copyProblemText is not null)
         {
             Notice = new Notice(
                 Notice is { Severity: NoticeSeverity.Error } ? NoticeSeverity.Error : NoticeSeverity.Warning,
-                Notice is null ? _copyFailureText : $"{_copyFailureText} {Notice.Message}");
-            _copyFailureText = null;
+                Notice is null ? _copyProblemText : $"{_copyProblemText} {Notice.Message}");
+            _copyProblemText = null;
         }
 
         IsCancelling = false;
@@ -1358,6 +1358,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             .Where(r => !r.IsFullyVerified)
             .Select(r => r.SourceFile)
             .ToList();
+        CheckFindings findings = new(LastVerificationSummary.Mode, _lastResults);
 
         if (unprotectedFiles.Count == 0)
         {
@@ -1388,7 +1389,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     targetPaths,
                     step.Report<CopyProgressInfo>(report => OperationProgress.From(report, backupNames)),
                     step.CancellationToken,
-                    step.PauseToken).ConfigureAwait(false)).ConfigureAwait(true);
+                    step.PauseToken,
+                    findings).ConfigureAwait(false)).ConfigureAwait(true);
         if (copied is null)
         {
             // Nothing was copied, so the copy is not the reason.
@@ -1402,7 +1404,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        _copyFailureText = DescribeCopyFailures(copied, activeDestinations, unprotectedFiles.Count);
+        string?[] problems =
+        [
+            DescribeCopyFailures(copied, activeDestinations, unprotectedFiles.Count),
+            DescribeKeptFiles(copied.KeptFiles, backupNames)
+        ];
+        _copyProblemText = problems.Any(problem => problem is not null)
+            ? string.Join(" ", problems.Where(problem => problem is not null))
+            : null;
 
         // The backups are different now, so the old results must not survive if the verification cannot start.
         ClearVerificationResults("Backup copy finished");
@@ -1446,6 +1455,28 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             copied.SkippedCount,
             shortfalls);
         return $"Copy incomplete: {string.Join("; ", shortfalls)}.";
+    }
+
+    // The verdict is about the good copies, so without this nobody would hear of the files beside them.
+    private static string? DescribeKeptFiles(IReadOnlyList<KeptFile> files, IReadOnlyDictionary<string, string> backupNames)
+    {
+        if (files.Count == 0)
+        {
+            return null;
+        }
+
+        string firstCopy = files[0].CopyName;
+        if (files.Count == 1)
+        {
+            return $"{files[0].RelativePath} on '{backupNames[files[0].DestinationRootPath]}' differs from the card and may " +
+                $"be damaged. It was kept, and the new copy is next to it as {firstCopy}.";
+        }
+
+        IEnumerable<string> counts = files
+            .GroupBy(file => file.DestinationRootPath)
+            .Select(group => $"{FormatFileCount(group.Count())} on '{backupNames[group.Key]}'");
+        return $"{string.Join(" and ", counts)} differ from the card and may be damaged. They were kept, and the new " +
+            $"copies are next to them with a number in the name, for example {firstCopy}.";
     }
 
     [ObservableProperty]

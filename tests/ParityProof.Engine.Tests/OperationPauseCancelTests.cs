@@ -147,7 +147,7 @@ public sealed class OperationPauseCancelTests : IDisposable
         PauseTokenSource pauseSource = new();
         bool pausedReported = false;
 
-        Progress<CopyProgressInfo> progress = new(p =>
+        SynchronousProgress<CopyProgressInfo> progress = new(p =>
         {
             if (p.FilesCompleted == 1 && !pauseSource.IsPaused)
             {
