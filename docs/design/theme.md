@@ -92,7 +92,7 @@ color in a view model: report the state there and let a style class pick the col
   Without results there are no backup columns.
 - **Names:** backups with the same folder name also show parent folders: "Samsung T7/Photos". Use the names in
   `CheckedBackups` wherever results are shown.
-- **Little space:** all backup columns get the same width, from 108 px down to 42 px. Below 100 px, only the mark is
+- **Little space:** all backup columns get the same width, from 108 px down to 39 px. Below 100 px, only the mark is
   shown. The tooltip and the accessible name always say "backup: status".
 - **Sorting:** the first click puts problems first: corrupt, missing, not checked, verified.
 - **No result:** a file without a result for a backup shows "Not checked".

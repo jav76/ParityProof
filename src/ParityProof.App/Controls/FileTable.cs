@@ -19,7 +19,7 @@ namespace ParityProof.App.Controls;
 public sealed class FileTable : DataGrid
 {
     private const double LABELED_COLUMN_WIDTH = 108;
-    private const double MARK_COLUMN_WIDTH = 42;
+    private const double MARK_COLUMN_WIDTH = 39;
 
     public static readonly StyledProperty<IReadOnlyList<BackupDestination>?> BackupsProperty =
         AvaloniaProperty.Register<FileTable, IReadOnlyList<BackupDestination>?>(nameof(Backups));
@@ -69,10 +69,12 @@ public sealed class FileTable : DataGrid
         {
             _backupColumns.ForEach(column => column.IsVisible = ShowBackups);
         }
-        else if (change.Property == BoundsProperty)
-        {
-            FitBackupColumns();
-        }
+    }
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        FitBackupColumns(availableSize.Width);
+        return base.MeasureOverride(availableSize);
     }
 
     // Template columns copy nothing on their own.
@@ -107,7 +109,7 @@ public sealed class FileTable : DataGrid
     {
         if (e.Property == DataGridColumn.IsVisibleProperty)
         {
-            FitBackupColumns();
+            FitBackupColumns(Bounds.Width);
         }
     }
 
@@ -131,7 +133,7 @@ public sealed class FileTable : DataGrid
         _backupColumns.ForEach(column => Columns.Remove(column));
         _backupColumns.Clear();
         _backupColumns.AddRange(backups.Select(CreateBackupColumn));
-        FitBackupColumns();
+        FitBackupColumns(Bounds.Width);
         for (int index = 0; index < _backupColumns.Count; index++)
         {
             Columns.Insert(FirstBackupColumn + index, _backupColumns[index]);
@@ -167,7 +169,7 @@ public sealed class FileTable : DataGrid
 
     // All backup columns get the same share of the space, so that the marks have a label in all of them or in none.
     // The width stays as it is unless that share changes, because the user may have chosen another one.
-    private void FitBackupColumns()
+    private void FitBackupColumns(double tableWidth)
     {
         if (_backupColumns.Count == 0)
         {
@@ -177,7 +179,7 @@ public sealed class FileTable : DataGrid
         double otherColumns = Columns
             .Where(column => column.IsVisible && !_backupColumns.Contains(column))
             .Sum(column => column.MinWidth);
-        double freeWidth = Bounds.Width - BorderThickness.Left - BorderThickness.Right - otherColumns;
+        double freeWidth = tableWidth - BorderThickness.Left - BorderThickness.Right - otherColumns;
         double width = Math.Clamp(Math.Floor(freeWidth / _backupColumns.Count), MARK_COLUMN_WIDTH, LABELED_COLUMN_WIDTH);
         if (width == _backupColumnWidth)
         {

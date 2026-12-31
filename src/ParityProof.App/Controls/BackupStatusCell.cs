@@ -24,7 +24,7 @@ internal sealed class BackupStatusCell : Decorator
         Child = _mark;
     }
 
-    // Rows are used again for other files while the list scrolls.
+    // The same cell can get another file.
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);

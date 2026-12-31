@@ -11,10 +11,12 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
+using Avalonia.Layout;
 using Avalonia.VisualTree;
 using ParityProof.App.Controls;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
+using ParityProof.Core.Models;
 using Xunit;
 
 namespace ParityProof.App.Tests;
@@ -71,6 +73,23 @@ public sealed class BackupColumnTests : MainWindowTest
                 Assert.Equal([onFirst[file % 4], onSecond[file % 4]], GetMarks(app, row).Select(GetVisibleLabel));
             });
         }
+    }
+
+    [AvaloniaFact]
+    public void Cell_NeverKeepsTheStatusOfAnEarlierFile()
+    {
+        BackupStatusCell cell = new(new BackupDestination("dest_1", "Studio NAS", "/nas"));
+        Window window = new() { Content = cell, Width = 200, Height = 60 };
+        window.Show();
+
+        Assert.Equal("Studio NAS: Not checked", GetAnnouncedName(cell.Child!));
+        cell.DataContext = CreateFile(MediaStatus.Verified);
+        Assert.Equal("Studio NAS: Verified", GetAnnouncedName(cell.Child!));
+        cell.DataContext = CreateFile(MediaStatus.Missing);
+        Assert.Equal("Studio NAS: Missing", GetAnnouncedName(cell.Child!));
+        cell.DataContext = null;
+        Assert.Equal("Studio NAS: Not checked", GetAnnouncedName(cell.Child!));
+        window.Close();
     }
 
     [AvaloniaFact]
@@ -210,6 +229,7 @@ public sealed class BackupColumnTests : MainWindowTest
     [AvaloniaTheory]
     [InlineData(960, 650, 1, true)]
     [InlineData(960, 650, 2, false)]
+    [InlineData(960, 650, 3, false)]
     [InlineData(960, 650, 5, false)]
     [InlineData(1440, 900, 2, true)]
     [InlineData(1440, 900, 5, true)]
@@ -234,6 +254,9 @@ public sealed class BackupColumnTests : MainWindowTest
         app.Window.Width = 960;
         app.Settle();
         AssertStatusesAreReadable(app, backupCount: 3, hasLabels: false);
+        Assert.DoesNotContain(
+            FindList(app).GetVisualDescendants().OfType<ScrollBar>(),
+            bar => bar.Orientation == Orientation.Horizontal && bar.IsEffectivelyVisible);
 
         app.Window.Width = 1440;
         app.Settle();
@@ -271,6 +294,14 @@ public sealed class BackupColumnTests : MainWindowTest
             Assert.Equal(GetAnnouncedName(mark), ToolTip.GetTip(mark.FindAncestorOfType<BackupStatusCell>()!));
         });
         Assert.All(GetHeaders(app)[4..^1], header => Assert.StartsWith("Backup ", header));
+    }
+
+    private static MediaItemViewModel CreateFile(MediaStatus status)
+    {
+        MediaFile file = new("IMG_0001.CR3", "/card/IMG_0001.CR3", 1024, DateTime.UtcNow, MediaCategory.PhotoRaw);
+        return new MediaItemViewModel(new VerificationResultItem(
+            file,
+            new Dictionary<string, FileMatchStatus> { ["dest_1"] = new("dest_1", "/nas", status) }));
     }
 
     private static string AddBackup(MainWindowHarness app, params string[] folders)
