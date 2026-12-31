@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -184,8 +185,10 @@ public sealed class CardStripTests : MainWindowTest
     private static async Task WaitForCellsAsync(MainWindowHarness app)
     {
         ParityStrip strip = FindStrip(app);
+        Stopwatch waited = Stopwatch.StartNew();
         while (strip.Map!.CellCount != Math.Min(strip.CellCapacity, strip.Map.Files.Count))
         {
+            Assert.True(waited.Elapsed < TimeSpan.FromSeconds(10), "The strip was not divided to fit its width.");
             await Task.Delay(5, TestContext.Current.CancellationToken);
             Dispatcher.UIThread.RunJobs();
         }

@@ -158,6 +158,9 @@ public sealed class MainWindowLayoutTests : MainWindowTest
         app.AssertFullyVisible(app.Find<Button>("Copy 40 files"));
         app.AssertFullyVisible(app.Find<Button>("Export report"));
         app.AssertFullyVisible(app.Find<Button>("Check again"));
+
+        TextBlock facts = app.Window.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Name == "Facts");
+        Assert.Single(facts.TextLayout.TextLines);
     }
 
     // The list shrinks its columns to fit a narrow layout and never widens them again, so even one narrow layout pass

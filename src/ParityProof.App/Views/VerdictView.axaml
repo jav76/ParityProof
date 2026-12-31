@@ -103,7 +103,7 @@
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
-                        <Button x:Name="CopyButton" Content="{Binding CopyButtonText}" Command="{Binding CopyMissingCommand}"
+                        <Button Content="{Binding CopyButtonText}" Command="{Binding CopyMissingCommand}"
                                 AutomationProperties.Name="{Binding CopyButtonText, StringFormat='{}{0} to the backups (Ctrl+Shift+C)'}"
                                 ToolTip.Tip="Copies the files to every backup that needs them, then checks again (Ctrl+Shift+C)"
                                 IsVisible="{Binding HasUnprotectedFiles}"

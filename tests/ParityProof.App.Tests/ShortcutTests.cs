@@ -80,17 +80,19 @@ public sealed class ShortcutTests : MainWindowTest
         Assert.False(vm.IsInspectorOpen);
     }
 
-    [AvaloniaFact]
-    public void TextSizeShortcuts_StillWork()
+    [AvaloniaTheory]
+    [InlineData(PhysicalKey.Equal, PhysicalKey.Minus, PhysicalKey.Digit0)]
+    [InlineData(PhysicalKey.NumPadAdd, PhysicalKey.NumPadSubtract, PhysicalKey.NumPad0)]
+    public void TextSizeShortcuts_StillWork(PhysicalKey larger, PhysicalKey smaller, PhysicalKey reset)
     {
         MainWindowHarness app = Open(1280, 800, backupCount: 1);
 
-        Press(app, PhysicalKey.NumPadAdd, RawInputModifiers.Control);
+        Press(app, larger, RawInputModifiers.Control);
         Assert.Equal(1.1, app.ViewModel.TextScale);
-        Press(app, PhysicalKey.NumPadSubtract, RawInputModifiers.Control);
-        Press(app, PhysicalKey.NumPadSubtract, RawInputModifiers.Control);
+        Press(app, smaller, RawInputModifiers.Control);
+        Press(app, smaller, RawInputModifiers.Control);
         Assert.Equal(0.9, app.ViewModel.TextScale);
-        Press(app, PhysicalKey.Digit0, RawInputModifiers.Control);
+        Press(app, reset, RawInputModifiers.Control);
         Assert.Equal(1, app.ViewModel.TextScale);
     }
 

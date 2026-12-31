@@ -158,6 +158,7 @@ public sealed class NextActionTests : MainWindowTest
         AssertHighlighted(app, SafetyVerdictKind.InputsChanged, CHECK_AGAIN);
         Assert.True(FindCopy(app).IsEffectivelyVisible);
         Assert.False(app.Find<Button>("Export report").IsEffectivelyVisible);
+        Assert.Null(app.ViewModel.CheckFacts);
     }
 
     // The button hides itself and the one for the check is disabled, so the keyboard focus would be lost.
