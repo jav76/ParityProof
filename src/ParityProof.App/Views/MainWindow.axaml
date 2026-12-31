@@ -590,6 +590,7 @@
                                TextElement.FontFamily="{StaticResource FontText}" IsVisible="{Binding IsRangeShown}">
                         <TextBlock Text="{Binding RangeText}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
                         <Button Content="Clear" Command="{Binding ClearRangeCommand}" Classes="secondary compact"
+                                Click="OnClearFilterClicked"
                                 AutomationProperties.Name="Clear Range"/>
                         <TextBlock Text="Tab counts are for the whole card." Classes="caption" VerticalAlignment="Center"/>
                     </WrapPanel>
@@ -685,6 +686,7 @@
                                 <TextBlock Text="{Binding HiddenFilesDetail}" Classes="supporting"
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                                 <Button Content="Clear filter" Command="{Binding ClearFileFiltersCommand}" Classes="secondary"
+                                        Click="OnClearFilterClicked"
                                         HorizontalAlignment="Center" Margin="0,8,0,0"/>
                             </StackPanel>
                         </ScrollViewer>

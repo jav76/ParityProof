@@ -160,6 +160,12 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OnClearFilterClicked(object? sender, RoutedEventArgs e)
+    {
+        // The button hides itself, and the keyboard focus would be lost with it.
+        FileList.Focus();
+    }
+
     private void OnDataGridDoubleTapped(object? sender, TappedEventArgs e)
     {
         // Column headers and the empty area below the rows raise this event too.

@@ -1574,6 +1574,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             newItems.Add(new MediaItemViewModel(item, destNames));
         }
+
+        // A filter or sort chosen during the check could hide the problems. It must go while the list is empty.
+        ClearFileFilters();
         AllItems.ReplaceAll(newItems);
         CardMap = map;
 

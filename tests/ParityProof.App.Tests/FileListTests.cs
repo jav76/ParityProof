@@ -113,6 +113,38 @@ public sealed class FileListTests : MainWindowTest
         Assert.Equal(["IMG_0202.CR3", "IMG_0201.CR3", "IMG_0001.CR3"], ShownFiles(app).Take(3));
     }
 
+    [AvaloniaTheory]
+    [InlineData("tab")]
+    [InlineData("search")]
+    [InlineData("sort")]
+    public async Task UnsafeResult_StartsWithAProblem_WhateverWasChosenDuringTheCheck(string choice)
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 1);
+        app.Engine.Files = [.. Enumerable.Repeat(MediaStatus.Verified, 200), MediaStatus.Missing, MediaStatus.Corrupt];
+        await app.StartVerifyingAsync();
+
+        switch (choice)
+        {
+            case "tab":
+                app.ViewModel.SetActiveTabCommand.Execute("Verified");
+                break;
+            case "search":
+                app.ViewModel.SearchText = "IMG_0001";
+                break;
+            case "sort":
+                SortByFileName(app);
+                break;
+        }
+
+        app.Engine.Finish();
+        await app.WaitUntilOperationEndsAsync();
+
+        Assert.Equal(["IMG_0202.CR3", "IMG_0201.CR3", "IMG_0001.CR3"], ShownFiles(app).Take(3));
+        Assert.Equal(202, app.ViewModel.FilteredItems.Count);
+        Assert.Equal(string.Empty, app.ViewModel.SearchText);
+        AssertActiveTab(app, "All", "Filter All Media Files (Ctrl+1)");
+    }
+
     [AvaloniaFact]
     public async Task ColumnSort_StaysWhileFilesAreFiltered()
     {
@@ -225,6 +257,35 @@ public sealed class FileListTests : MainWindowTest
         Assert.Equal(["IMG_0003.CR3", "IMG_0001.CR3", "IMG_0002.CR3"], ShownFiles(app));
         Assert.False(FindArea(app, "NoMatchingFiles").IsVisible);
         AssertActiveTab(app, "All", "Filter All Media Files (Ctrl+1)");
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Clear", "All")]
+    [InlineData("Clear filter", "Missing")]
+    public async Task ClearingFromTheKeyboard_ContinuesInTheList(string buttonText, string activeTab)
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 1);
+        app.Engine.Files = [MediaStatus.Verified, MediaStatus.Verified, MediaStatus.Missing];
+        await app.VerifyAsync();
+        app.ViewModel.SelectedRange = new ParityMapRange(0, 2);
+        app.ViewModel.ActiveTab = activeTab;
+        app.Settle();
+        Button button = app.Window.GetVisualDescendants().OfType<Button>()
+            .Single(candidate => candidate.Content as string == buttonText && candidate.IsEffectivelyVisible);
+        Assert.True(button.Focus(NavigationMethod.Tab));
+
+        app.Window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        app.Window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        app.Settle();
+
+        Assert.False(button.IsEffectivelyVisible);
+        Assert.True(FindList(app).IsKeyboardFocusWithin);
+        Assert.Null(app.ViewModel.SelectedMediaItem);
+        Assert.False(app.ViewModel.IsInspectorOpen);
+
+        app.Window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+        app.Settle();
+        Assert.Equal("IMG_0003.CR3", app.ViewModel.SelectedMediaItem?.FileName);
     }
 
     [AvaloniaFact]
