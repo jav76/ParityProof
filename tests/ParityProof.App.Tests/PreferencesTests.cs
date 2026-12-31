@@ -103,6 +103,15 @@ public sealed class PreferencesTests : IDisposable
             }
 
             Assert.Contains("\"textScale\": 1.5", File.ReadAllText(_preferencesPath));
+
+            File.Delete(_preferencesPath);
+            vm.Theme = ThemeChoice.Dark;
+            while (!File.Exists(_preferencesPath))
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.Contains("\"theme\": \"Dark\"", File.ReadAllText(_preferencesPath));
             Assert.True(window.IsVisible);
         });
     }
