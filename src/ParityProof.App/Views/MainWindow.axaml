@@ -654,8 +654,8 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="File" Binding="{Binding FileName}" FontFamily="{StaticResource FontData}" FontSize="{StaticResource FontSizeSmall}" Width="180" MinWidth="120" IsVisible="{Binding ShowFileColumn}"/>
-                                <DataGridTemplateColumn Header="Size" Width="95" MinWidth="65" SortMemberPath="FileLength" IsVisible="{Binding ShowSizeColumn}">
+                                <DataGridTextColumn Header="File" Binding="{Binding FileName}" CustomSortComparer="{x:Static controls:FileComparer.Name}" FontFamily="{StaticResource FontData}" FontSize="{StaticResource FontSizeSmall}" Width="180" MinWidth="120" IsVisible="{Binding ShowFileColumn}"/>
+                                <DataGridTemplateColumn Header="Size" Width="95" MinWidth="65" CustomSortComparer="{x:Static controls:FileComparer.Size}" IsVisible="{Binding ShowSizeColumn}">
                                     <DataGridTemplateColumn.HeaderTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="Size" HorizontalAlignment="Right" Margin="0,0,8,0"/>
@@ -672,14 +672,14 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Status" Width="110" MinWidth="90" SortMemberPath="StatusText" IsVisible="{Binding ShowStatusColumn}">
+                                <DataGridTemplateColumn Header="Status" Width="110" MinWidth="90" CustomSortComparer="{x:Static controls:FileComparer.Status}" IsVisible="{Binding ShowStatusColumn}">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate x:DataType="vm:MediaItemViewModel">
                                             <controls:StatusMark Status="{Binding StatusKind}" Margin="12,0,0,0"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTemplateColumn Header="Folder" Width="*" MinWidth="94" SortMemberPath="Folder" ClipboardContentBinding="{Binding Folder, DataType=vm:MediaItemViewModel}" IsVisible="{Binding ShowFolderColumn}">
+                                <DataGridTemplateColumn Header="Folder" Width="*" MinWidth="94" CustomSortComparer="{x:Static controls:FileComparer.Folder}" ClipboardContentBinding="{Binding Folder, DataType=vm:MediaItemViewModel}" IsVisible="{Binding ShowFolderColumn}">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate x:DataType="vm:MediaItemViewModel">
                                             <TextBlock Text="{Binding Folder}"
