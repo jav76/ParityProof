@@ -9,7 +9,9 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
+using ParityProof.App.Controls;
 using ParityProof.Core.Enums;
+using ParityProof.Core.Models;
 using Xunit;
 
 namespace ParityProof.App.Tests;
@@ -32,11 +34,11 @@ public sealed class MainWindowLayoutTests : MainWindowTest
 
     [AvaloniaTheory]
     [MemberData(nameof(SupportedWindows))]
-    public void VerifyButton_IsFullyVisible(double width, double height, int backupCount)
+    public void CheckButton_IsFullyVisible(double width, double height, int backupCount)
     {
         MainWindowHarness app = Open(width, height, backupCount);
 
-        app.AssertFullyVisible(app.Find<Button>("Verify Backups"));
+        app.AssertFullyVisible(app.Find<Button>("Check "));
     }
 
     [AvaloniaTheory]
@@ -47,14 +49,18 @@ public sealed class MainWindowLayoutTests : MainWindowTest
         app.Engine.Files = Enumerable.Repeat(MediaStatus.Missing, 40).ToArray();
         await app.VerifyAsync();
 
-        app.AssertFullyVisible(app.Find<Button>("Verify Backups"));
-        app.AssertFullyVisible(app.Find<Button>("Scan for Duplicates"));
+        app.AssertFullyVisible(app.Find<Button>("Check "));
         if (backupCount > 0)
         {
-            app.AssertFullyVisible(app.Find<Button>("Copy Unprotected Files"));
+            app.AssertFullyVisible(app.Find<Button>("Copy 40 files"));
+            app.AssertFullyVisible(app.Find<Button>("Export report"));
+            app.AssertFullyVisible(app.Find<ParityStrip>("Card by backup"));
+            AssertFileListShowsEnoughRows(app);
         }
 
-        AssertFileListShowsEnoughRows(app);
+        app.ViewModel.ActiveTab = "Duplicates";
+        app.Settle();
+        app.AssertFullyVisible(app.Find<Button>("Scan for duplicates (Ctrl+D)"));
     }
 
     [AvaloniaTheory]
@@ -73,15 +79,98 @@ public sealed class MainWindowLayoutTests : MainWindowTest
         app.AssertFullyVisible(app.Find<Button>("Cancel Active Operation"));
         app.AssertFullyVisible(app.Window.GetVisualDescendants().OfType<ProgressBar>().Single(bar =>
             bar.IsEffectivelyVisible && AutomationProperties.GetName(bar) == "Overall Progress"));
+        AssertEmptyListHasRoom(app);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(960, 650, 2)]
+    [InlineData(960, 650, 5)]
+    [InlineData(960, 650, 9)]
+    [InlineData(1440, 900, 9)]
+    public async Task VerdictStripsAndActions_StayInPlaceWhileTheListScrollsAndIsFiltered(double width, double height, int backupCount)
+    {
+        MainWindowHarness app = Open(width, height, backupCount);
+        app.Engine.Files = Enumerable.Repeat(MediaStatus.Verified, 300).ToArray();
+        app.Engine.StatusOnBackup = (file, backup) => file < 8 && backup > 0 ? MediaStatus.Missing : MediaStatus.Verified;
+        app.Engine.SafetyStatus = OverallSafetyStatus.UnsafeToFormat;
+        await app.VerifyAsync();
+        TextBlock headline = app.Window.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "Do not format this card");
+        Rect before = app.BoundsInWindow(headline);
+        AssertAllVisible();
         AssertFileListShowsEnoughRows(app);
+
+        DataGrid list = app.Window.GetVisualDescendants().OfType<DataGrid>().Single();
+        list.ScrollIntoView(app.ViewModel.FilteredItems[^1], null);
+        app.Settle();
+        AssertAllVisible();
+
+        app.ViewModel.ActiveTab = "Verified";
+        app.ViewModel.SelectedRange = new ParityMapRange(100, 20);
+        app.Settle();
+        AssertAllVisible();
+
+        void AssertAllVisible()
+        {
+            Assert.Equal(before, app.BoundsInWindow(headline));
+            app.AssertFullyVisible(headline);
+            Assert.True(headline.FontSize >= 34, $"The headline is only {headline.FontSize} px");
+            app.AssertFullyVisible(app.Find<Button>("Copy 8 files"));
+            app.AssertFullyVisible(app.Find<Button>("Check again"));
+            Assert.True(app.VisibleHeight(app.Find<ParityStrip>("Card by backup")) > 100, "The strips have too little room");
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(650, 3, 32)]
+    [InlineData(650, 4, 16)]
+    [InlineData(900, 5, 32)]
+    public async Task ManyLanes_AreThinnerInALowWindow(double height, int backupCount, double expectedHeight)
+    {
+        MainWindowHarness app = Open(1440, height, backupCount);
+        app.Engine.Files = [MediaStatus.Verified];
+
+        await app.VerifyAsync();
+
+        Assert.Equal(expectedHeight, app.Find<ParityStrip>("Card by backup").LaneHeight);
+        app.AssertFullyVisible(app.Find<ParityStrip>("Card by backup"));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("1.25")]
+    [InlineData("1.50")]
+    public async Task LargeText_ShowsTheVerdictAndTheNextActionWithoutScrolling(string scale)
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 2);
+        app.ViewModel.SetTextScaleCommand.Execute(scale);
+        app.Engine.Files = Enumerable.Repeat(MediaStatus.Missing, 40).ToArray();
+        await app.VerifyAsync();
+
+        foreach (string text in new[]
+            {
+                "Do not format this card",
+                "40 files are missing from every backup. Checked 2 backups: Backup 1 and Backup 2.",
+                "Quick check of 40 files (1.75 GB) in 41 s."
+            })
+        {
+            app.AssertFullyVisible(app.Window.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Text == text));
+        }
+
+        app.AssertFullyVisible(app.Find<Button>("Copy 40 files"));
+        app.AssertFullyVisible(app.Find<Button>("Export report"));
+        app.AssertFullyVisible(app.Find<Button>("Check again"));
+
+        TextBlock facts = app.Window.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Name == "Facts");
+        Assert.Single(facts.TextLayout.TextLines);
     }
 
     // The list shrinks its columns to fit a narrow layout and never widens them again, so even one narrow layout pass
     // while the window opens would leave them cut off.
     [AvaloniaFact]
-    public void FileColumns_KeepTheirWidthInAWideWindow()
+    public async Task FileColumns_KeepTheirWidthInAWideWindow()
     {
         MainWindowHarness app = Open(1440, 900, backupCount: 2);
+        app.Engine.Files = [MediaStatus.Verified];
+        await app.VerifyAsync();
 
         DataGridColumnHeader header = app.Window.GetVisualDescendants().OfType<DataGridColumnHeader>()
             .Single(columnHeader => columnHeader.Content as string == "File");
@@ -99,7 +188,7 @@ public sealed class MainWindowLayoutTests : MainWindowTest
         app.Settle();
 
         app.AssertFullyVisible(app.Find<Button>("Cancel Active Operation"));
-        AssertFileListShowsEnoughRows(app);
+        AssertEmptyListHasRoom(app);
     }
 
     [AvaloniaFact]
@@ -131,7 +220,7 @@ public sealed class MainWindowLayoutTests : MainWindowTest
                 && control.TemplatedParent is null
                 && control.IsEffectivelyVisible)
             .ToList();
-        Assert.True(controls.Count > 20, $"Only {controls.Count} controls were found");
+        Assert.True(controls.Count > 15, $"Only {controls.Count} controls were found");
 
         foreach (Control control in controls)
         {
@@ -163,6 +252,28 @@ public sealed class MainWindowLayoutTests : MainWindowTest
         Assert.Equal((240, 280), (app.ViewModel.SidebarWidth, app.ViewModel.InspectorWidth));
     }
 
+    // The setup has only one width then. A drag that shows nothing must not change the saved width either.
+    [AvaloniaTheory]
+    [InlineData(960, 650, "1.10", 264)]
+    [InlineData(960, 650, "1.25", 300)]
+    [InlineData(1280, 800, "1.50", 360)]
+    public void WithLargeText_TheSetupPanelCannotBeDragged(double width, double height, string scale, double expectedWidth)
+    {
+        MainWindowHarness app = Open(width, height, backupCount: 1);
+        app.ViewModel.SetTextScaleCommand.Execute(scale);
+        app.Settle();
+
+        Drag(app, "Drag to resize controls sidebar", 60);
+
+        Control setup = app.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == "SetupColumn");
+        Assert.Equal((expectedWidth, 300), (app.BoundsInWindow(setup).Width, app.ViewModel.SidebarWidth));
+
+        app.ViewModel.ResetTextScaleCommand.Execute(null);
+        app.Settle();
+        Drag(app, "Drag to resize controls sidebar", 60);
+        Assert.Equal((360, 360), (app.BoundsInWindow(setup).Width, app.ViewModel.SidebarWidth));
+    }
+
     private static void Drag(MainWindowHarness app, string handleToolTip, double distance)
     {
         Border handle = app.Window.GetVisualDescendants().OfType<Border>()
@@ -172,6 +283,14 @@ public sealed class MainWindowLayoutTests : MainWindowTest
         app.Window.MouseMove(start + new Point(distance, 0));
         app.Window.MouseUp(start + new Point(distance, 0), MouseButton.Left);
         app.Settle();
+    }
+
+    // As much room as for the smallest list with its column headers.
+    private static void AssertEmptyListHasRoom(MainWindowHarness app)
+    {
+        ScrollViewer area = app.Window.GetVisualDescendants().OfType<ScrollViewer>().Single(control => control.Name == "EmptyFileList");
+        double visibleRows = app.VisibleHeight(area) / ROW_HEIGHT;
+        Assert.True(visibleRows >= MINIMUM_VISIBLE_ROWS + 1, $"There is only room for {visibleRows:F1} rows");
     }
 
     private static void AssertFileListShowsEnoughRows(MainWindowHarness app)

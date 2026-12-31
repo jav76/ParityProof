@@ -7,7 +7,7 @@ namespace ParityProof.App.Controls;
 /// Where everything in a <see cref="ParityStrip"/> is. Drawing, the pointer and the selection all use it, so they
 /// cannot disagree about where a cell ends.
 /// </summary>
-internal sealed class ParityStripLayout(double width, double labelWidth, int laneCount, int cellCount)
+internal sealed class ParityStripLayout(double width, double labelWidth, double laneHeight, int laneCount, int cellCount)
 {
     public const double SELECTION_BAR_HEIGHT = 3;
     public const double MARKER_HEIGHT = 6;
@@ -18,9 +18,7 @@ internal sealed class ParityStripLayout(double width, double labelWidth, int lan
     private const double AXIS_HEIGHT = 18;
     private const double LANES_TOP = AXIS_HEIGHT + MARKER_HEIGHT + SELECTION_BAR_HEIGHT + 2;
 
-    // The shapes are 16 high. A multiple of that keeps their edges sharp.
-    private const double LANE_HEIGHT = 32;
-    private const double LANE_PITCH = LANE_HEIGHT + 2;
+    private const double LANE_GAP = 2;
     private const double SELECTION_BAR_TOP = 1;
     private const double LEGEND_GAP = 8;
     private const double LABEL_MARK_HEIGHT = 2;
@@ -34,11 +32,13 @@ internal sealed class ParityStripLayout(double width, double labelWidth, int lan
 
     public double LanesLeft => labelWidth;
 
-    public double LanesBottom => LANES_TOP + (laneCount * LANE_PITCH);
+    public double LanesBottom => LANES_TOP + (laneCount * LanePitch);
 
     public double LegendTop => LanesBottom + SELECTION_BAR_TOP + SELECTION_BAR_HEIGHT + LEGEND_GAP;
 
     public double MarkerTop => AXIS_HEIGHT;
+
+    private double LanePitch => laneHeight + LANE_GAP;
 
     private double Pitch => cellCount == 0 ? 0 : Math.Min(MAX_CELL_PITCH, _lanesWidth / cellCount);
 
@@ -49,10 +49,15 @@ internal sealed class ParityStripLayout(double width, double labelWidth, int lan
     {
         double left = GetCellLeft(cell);
         double cellWidth = Math.Max(1, GetCellLeft(cell + 1) - left - CELL_GAP);
-        return new Rect(left, LANES_TOP + (lane * LANE_PITCH), cellWidth, LANE_HEIGHT);
+        return new Rect(left, LANES_TOP + (lane * LanePitch), cellWidth, laneHeight);
     }
 
-    public Rect GetLabel(int lane) => new(0, LANES_TOP + (lane * LANE_PITCH), labelWidth, LANE_HEIGHT);
+    /// <summary>
+    /// The box around all cells of a lane.
+    /// </summary>
+    public Rect GetLane(int lane) => new(labelWidth, LANES_TOP + (lane * LanePitch), _lanesWidth, laneHeight);
+
+    public Rect GetLabel(int lane) => new(0, LANES_TOP + (lane * LanePitch), labelWidth, laneHeight);
 
     /// <summary>
     /// The line under a label whose text has this width.
@@ -74,7 +79,7 @@ internal sealed class ParityStripLayout(double width, double labelWidth, int lan
     /// </summary>
     public int? FindLane(Point position) =>
         position.X >= 0 && position.X < width && position.Y >= LANES_TOP && position.Y < LanesBottom
-            ? (int)((position.Y - LANES_TOP) / LANE_PITCH)
+            ? (int)((position.Y - LANES_TOP) / LanePitch)
             : null;
 
     public int? FindCell(double x) =>

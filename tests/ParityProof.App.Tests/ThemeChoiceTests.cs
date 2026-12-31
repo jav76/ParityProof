@@ -65,13 +65,13 @@ public sealed class ThemeChoiceTests : MainWindowTest
         app.Engine.Files = [MediaStatus.Verified];
         app.ViewModel.Theme = ThemeChoice.Dark;
         await app.VerifyAsync();
-        Assert.Equal("#ff3d9a74", GetBannerEdge(app));
+        Assert.Equal("#ff3d9a74", GetVerdictEdge(app));
         Assert.Equal("#ff3d9a74", GetMarkInFileList(app));
 
         app.ViewModel.Theme = ThemeChoice.Light;
         app.Settle();
 
-        Assert.Equal("#ff0a6852", GetBannerEdge(app));
+        Assert.Equal("#ff0a6852", GetVerdictEdge(app));
         Assert.Equal("#ff0a6852", GetMarkInFileList(app));
         Assert.Equal(SafetyVerdictKind.Safe, app.ViewModel.Verdict.Kind);
         Assert.Single(app.ViewModel.FilteredItems);
@@ -83,14 +83,14 @@ public sealed class ThemeChoiceTests : MainWindowTest
         MainWindowHarness app = Open(1280, 950, backupCount: 1);
         app.ViewModel.Theme = ThemeChoice.Dark;
         await app.StartVerifyingAsync();
-        Assert.Equal("#ff767672", GetBannerEdge(app));
+        Assert.Equal("#ff767672", GetVerdictEdge(app));
         Assert.Equal("#ffb4b4b0", GetProgressColor(app));
 
         ListBoxItem[] choices = OpenChoices(app);
         Click(app, choices[1]);
 
         Assert.Equal(ThemeChoice.Light, app.ViewModel.Theme);
-        Assert.Equal("#ff6e6e6a", GetBannerEdge(app));
+        Assert.Equal("#ff6e6e6a", GetVerdictEdge(app));
         Assert.Equal("#ff4c4c49", GetProgressColor(app));
         Assert.True(app.ViewModel.IsOperationActive);
     }
@@ -208,8 +208,8 @@ public sealed class ThemeChoiceTests : MainWindowTest
         Assert.Equal(expected, GetColor(app.Window.Background));
     }
 
-    private static string GetBannerEdge(MainWindowHarness app) => GetColor(
-        app.Window.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "Banner").BorderBrush);
+    private static string GetVerdictEdge(MainWindowHarness app) => GetColor(
+        app.Window.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "VerdictEdge").BorderBrush);
 
     private static string GetMarkInFileList(MainWindowHarness app) => GetColor(
         app.Window.GetVisualDescendants().OfType<DataGridRow>().First()

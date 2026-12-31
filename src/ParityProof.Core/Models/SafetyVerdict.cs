@@ -23,7 +23,7 @@ public sealed record SafetyVerdict
     public static SafetyVerdict NotChecked { get; } = new(
         SafetyVerdictKind.NotChecked,
         "Not checked yet",
-        "Choose the card and its backups, then run a verification before you format the card.");
+        "Choose the card and its backups, then check them before you format the card.");
 
     public SafetyVerdictKind Kind { get; }
 
@@ -81,7 +81,7 @@ public sealed record SafetyVerdict
             SafetyVerdictKind.NotFullyChecked,
             headline,
             $"{ExplainSafe(summary)}{ExplainSkippedFiles(summary)}{ExplainBackups(summary)} " +
-            $"{advice} and verify again before you format the card.");
+            $"{advice} and check again before you format the card.");
     }
 
     private static string FormatEveryBackup(VerificationSummary summary) =>
@@ -127,7 +127,7 @@ public sealed record SafetyVerdict
     private static string ExplainSafe(VerificationSummary summary)
     {
         string kind = summary.SkippedFileTypes.Count == 0 ? string.Empty : "checked ";
-        string files = summary.TotalFiles == 1 ? $"The only {kind}file" : $"All {summary.TotalFiles} {kind}files";
+        string files = summary.TotalFiles == 1 ? $"The only {kind}file" : $"All {summary.TotalFiles:N0} {kind}files";
         string verb = summary.TotalFiles == 1 ? "has" : "have";
         return summary.Mode == VerificationMode.SuperFast
             ? $"{files} {verb} a match on {FormatEveryBackup(summary)} by name and size. Super-Fast does not read the files."
@@ -181,7 +181,7 @@ public sealed record SafetyVerdict
         string verb = files == 1 ? "was" : "were";
         string types = string.Join(", ", summary.SkippedFileTypes.Take(MAX_NAMED_FILE_TYPES).Select(type => type.GetLabel()));
         string more = summary.SkippedFileTypes.Count > MAX_NAMED_FILE_TYPES ? " and more" : string.Empty;
-        return $" The file filter left out {files} {noun} that {verb} not checked ({types}{more}).";
+        return $" The file filter left out {files:N0} {noun} that {verb} not checked ({types}{more}).";
     }
 
     private static string FormatFolders(VerificationSummary summary)
@@ -196,5 +196,5 @@ public sealed record SafetyVerdict
     }
 
     private static string FormatFiles(int count, string singularVerb, string pluralVerb) =>
-        count == 1 ? $"1 file {singularVerb}" : $"{count} files {pluralVerb}";
+        count == 1 ? $"1 file {singularVerb}" : $"{count:N0} files {pluralVerb}";
 }

@@ -48,7 +48,7 @@ public sealed class PreferencesTests : IDisposable
             vm.ScanDuplicatesDuringVerification = true;
             vm.ShowBackupColumns = false;
             vm.ShowFolderColumn = false;
-            vm.SidebarWidth = 300;
+            vm.SidebarWidth = 320;
             vm.InspectorWidth = 450;
             window.Width = 1200;
             window.Height = 720;
@@ -67,7 +67,7 @@ public sealed class PreferencesTests : IDisposable
             Assert.Equal(
                 (true, true, true, true),
                 (vm.ShowTypeColumn, vm.ShowFileColumn, vm.ShowSizeColumn, vm.ShowStatusColumn));
-            Assert.Equal((300, 450), (vm.SidebarWidth, vm.InspectorWidth));
+            Assert.Equal((320, 450), (vm.SidebarWidth, vm.InspectorWidth));
             Assert.Equal(new Size(1200, 720), window.ClientSize);
             Assert.Equal(new PixelPoint(150, 90), window.Position);
             Assert.Equal(WindowState.Normal, window.WindowState);
@@ -208,7 +208,7 @@ public sealed class PreferencesTests : IDisposable
             Assert.False(vm.ScanDuplicatesDuringVerification);
             Assert.False(vm.ShowSizeColumn);
             Assert.True(vm.ShowTypeColumn);
-            Assert.Equal((340, 360), (vm.SidebarWidth, vm.InspectorWidth));
+            Assert.Equal((300, 360), (vm.SidebarWidth, vm.InspectorWidth));
             Assert.Equal(defaultSize, window.ClientSize);
         });
     }
@@ -368,7 +368,7 @@ public sealed class PreferencesTests : IDisposable
 
             Assert.Equal("Super-Fast", Assert.IsType<VerificationModeOption>(modes.SelectedItem).Name);
             Assert.Contains(filter.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Photos and Videos");
-            Assert.Equal("Super-Fast", vm.DisplayedScanMode);
+            Assert.Equal(VerificationMode.SuperFast, vm.SelectedMode);
             Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
             Assert.False(vm.HasResults);
             Assert.False(vm.HasNotice);
@@ -449,7 +449,7 @@ public sealed class PreferencesTests : IDisposable
             Assert.Same(FilterPreset.PhotosOnly, vm.SelectedPreset);
             Assert.False(vm.ScanDuplicatesDuringVerification);
             Assert.True(vm.ShowSizeColumn);
-            Assert.Equal((340, 360), (vm.SidebarWidth, vm.InspectorWidth));
+            Assert.Equal((300, 360), (vm.SidebarWidth, vm.InspectorWidth));
             Assert.Equal(WindowState.Normal, window.WindowState);
             Assert.Equal(defaultSize, window.ClientSize);
         }

@@ -21,12 +21,16 @@ namespace ParityProof.App.Controls;
 /// Draws one lane per backup that shows where on the card files are missing or damaged. A part of the card can be
 /// selected with the pointer or the keyboard. Shapes and colors come from Themes/StatusMark.axaml.
 /// </summary>
-[PseudoClasses(PC_EMPTY, PC_INCOMPLETE, PC_COUNTING)]
+[PseudoClasses(PC_EMPTY, PC_INCOMPLETE, PC_COUNTING, PC_COUNTED, PC_MANY)]
 public sealed class ParityStrip : TemplatedControl
 {
     private const string PC_EMPTY = ":empty";
     private const string PC_INCOMPLETE = ":incomplete";
     private const string PC_COUNTING = ":counting";
+    private const string PC_COUNTED = ":counted";
+    private const string PC_MANY = ":many";
+
+    private const int MANY_LANES = 4;
 
     private const double SHAPE_WIDTH = 10;
     private const double SHAPE_HEIGHT = 16;
@@ -55,11 +59,14 @@ public sealed class ParityStrip : TemplatedControl
     public static readonly StyledProperty<VerificationResultItem?> HighlightedFileProperty =
         AvaloniaProperty.Register<ParityStrip, VerificationResultItem?>(nameof(HighlightedFile));
 
+    public static readonly StyledProperty<double> LaneHeightProperty =
+        AvaloniaProperty.Register<ParityStrip, double>(nameof(LaneHeight), 32);
+
     public static readonly DirectProperty<ParityStrip, int> CellCapacityProperty =
         AvaloniaProperty.RegisterDirect<ParityStrip, int>(nameof(CellCapacity), strip => strip.CellCapacity);
 
     private readonly Dictionary<string, object> _themeResources = [];
-    private ParityStripLayout _layout = new(0, 0, 0, 0);
+    private ParityStripLayout _layout = new(0, 0, 0, 0, 0);
     private int _cellCapacity;
     private int? _highlightedCell;
     private Point? _pointer;
@@ -72,7 +79,7 @@ public sealed class ParityStrip : TemplatedControl
 
     static ParityStrip()
     {
-        AffectsMeasure<ParityStrip>(MapProperty, ProgressProperty, FontFamilyProperty, FontSizeProperty, FontWeightProperty);
+        AffectsMeasure<ParityStrip>(MapProperty, ProgressProperty, LaneHeightProperty, FontFamilyProperty, FontSizeProperty, FontWeightProperty);
         AffectsRender<ParityStrip>(MapProperty, ProgressProperty, SelectionProperty, HighlightedFileProperty, ForegroundProperty);
         FocusableProperty.OverrideDefaultValue<ParityStrip>(false);
     }
@@ -122,6 +129,15 @@ public sealed class ParityStrip : TemplatedControl
     {
         get => GetValue(HighlightedFileProperty);
         set => SetValue(HighlightedFileProperty, value);
+    }
+
+    /// <summary>
+    /// The shapes are 16 high, so only a multiple of that keeps their edges sharp.
+    /// </summary>
+    public double LaneHeight
+    {
+        get => GetValue(LaneHeightProperty);
+        set => SetValue(LaneHeightProperty, value);
     }
 
     /// <summary>
@@ -201,7 +217,7 @@ public sealed class ParityStrip : TemplatedControl
     protected override Size MeasureOverride(Size availableSize)
     {
         double labelWidth = MeasureLabels(availableSize.Width);
-        ParityStripLayout layout = new(availableSize.Width, labelWidth, LaneCount, 0);
+        ParityStripLayout layout = new(availableSize.Width, labelWidth, LaneHeight, LaneCount, 0);
         Size legend = base.MeasureOverride(availableSize.WithWidth(Math.Max(0, availableSize.Width - labelWidth)));
         double width = double.IsFinite(availableSize.Width) ? availableSize.Width : labelWidth + legend.Width;
         return new Size(width, LaneCount == 0 ? 0 : layout.LegendTop + legend.Height);
@@ -210,7 +226,7 @@ public sealed class ParityStrip : TemplatedControl
     protected override Size ArrangeOverride(Size finalSize)
     {
         double labelWidth = MeasureLabels(finalSize.Width);
-        _layout = new ParityStripLayout(finalSize.Width, labelWidth, LaneCount, CellCount);
+        _layout = new ParityStripLayout(finalSize.Width, labelWidth, LaneHeight, LaneCount, CellCount);
         CellCapacity = _layout.Capacity;
         Rect legend = new Rect(finalSize).Deflate(new Thickness(labelWidth, _layout.LegendTop, 0, 0));
         foreach (Visual child in VisualChildren)
@@ -494,9 +510,11 @@ public sealed class ParityStrip : TemplatedControl
 
     private void UpdateState()
     {
-        _layout = new ParityStripLayout(Bounds.Width, _layout.LanesLeft, LaneCount, CellCount);
+        _layout = new ParityStripLayout(Bounds.Width, _layout.LanesLeft, LaneHeight, LaneCount, CellCount);
         PseudoClasses.Set(PC_EMPTY, LaneCount == 0);
+        PseudoClasses.Set(PC_MANY, LaneCount >= MANY_LANES);
         PseudoClasses.Set(PC_COUNTING, Progress is not null);
+        PseudoClasses.Set(PC_COUNTED, Progress?.Any(progress => progress.CheckedCount > 0) == true);
         PseudoClasses.Set(
             PC_INCOMPLETE,
             Progress is not null || Map?.Rows.Any(row => row.Cells.Any(cell => cell.NotCheckedCount > 0)) == true);
@@ -566,6 +584,7 @@ public sealed class ParityStrip : TemplatedControl
     private void ShowCursor()
     {
         _isCursorVisible = true;
+        this.BringIntoView(_layout.GetLabel(_cursorLane));
         UpdateTip();
         InvalidateVisual();
     }
@@ -715,12 +734,21 @@ public sealed class ParityStrip : TemplatedControl
         for (int lane = 0; lane < lanes.Count; lane++)
         {
             ParityStripProgress progress = lanes[lane];
-            int cellCount = progress.FileCount == 0 ? CellCapacity : Math.Min(CellCapacity, progress.FileCount);
-            ParityStripLayout layout = new(Bounds.Width, _layout.LanesLeft, lanes.Count, cellCount);
+            if (progress.FileCount == 0)
+            {
+                // One long dash, because it is not known how many files the lane stands for.
+                Rect area = _layout.GetLane(lane);
+                context.FillRectangle(FindThemeResource<IBrush>("SurfaceRaised"), area.Deflate(new Thickness(0, area.Height / 8)));
+                context.FillRectangle(notChecked.Brush, new Rect(area.X, area.Center.Y - 1, area.Width, 2));
+                continue;
+            }
+
+            int cellCount = Math.Min(CellCapacity, progress.FileCount);
+            ParityStripLayout layout = new(Bounds.Width, _layout.LanesLeft, LaneHeight, lanes.Count, cellCount);
             for (int cell = 0; cell < cellCount; cell++)
             {
                 long filesUpToHere = (cell + 1L) * progress.FileCount / cellCount;
-                bool isCounted = filesUpToHere > 0 && filesUpToHere <= progress.CheckedCount;
+                bool isCounted = filesUpToHere <= progress.CheckedCount;
                 DrawCell(context, layout.GetCell(lane, cell), isCounted ? counted : notChecked);
             }
         }

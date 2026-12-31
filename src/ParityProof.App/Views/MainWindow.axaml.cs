@@ -78,7 +78,10 @@ public partial class MainWindow : Window
             {
                 _closeRequested = false;
                 Close();
+                return;
             }
+
+            Dispatcher.UIThread.Post(() => MoveLostFocus(isNewQuestion: false), DispatcherPriority.Loaded);
         }
         else if (e.PropertyName == nameof(MainViewModel.ShowCancelConfirmation))
         {
@@ -91,25 +94,25 @@ public partial class MainWindow : Window
         {
             bool isNew = vm.HasBackupQuestion && !_hasBackupQuestion;
             _hasBackupQuestion = vm.HasBackupQuestion;
-            Dispatcher.UIThread.Post(() => MoveFocusForBackupQuestion(isNew), DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(() => MoveLostFocus(isNew), DispatcherPriority.Loaded);
         }
     }
 
-    // The question comes after a click on a button that is disabled by then, and hides itself when it is answered. Both
-    // would lose the keyboard focus. A question that only changes its text leaves the focus where it is.
-    private void MoveFocusForBackupQuestion(bool isNew)
+    // A button that starts or ends an operation is hidden or disabled by that, and a question about a backup hides itself
+    // when it is answered. All of them would lose the keyboard focus. A new question always gets it.
+    private void MoveLostFocus(bool isNewQuestion)
     {
         bool isFocusLost = FocusManager?.GetFocusedElement() is null;
         if (_viewModel?.HasBackupQuestion == true)
         {
-            if (isNew || isFocusLost)
+            if (isNewQuestion || isFocusLost)
             {
-                BackupQuestionPanel.FocusFirstAnswer();
+                VerdictArea.FocusBackupQuestion();
             }
         }
         else if (isFocusLost)
         {
-            (_viewModel?.IsOperationActive == true ? PauseButton : VerifyButton).Focus();
+            (_viewModel?.IsOperationActive == true ? PauseButton : CheckButton).Focus();
         }
     }
 

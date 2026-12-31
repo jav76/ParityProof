@@ -347,7 +347,7 @@ public sealed class MainViewModelNoticeTests
     }
 
     // The window hides the verdict exactly while an operation is active, so it must stay active for the whole run.
-    // BannerTests checks the window itself.
+    // VerdictViewTests checks the window itself.
     [Theory]
     [InlineData("verify")]
     [InlineData("duplicate-audit")]

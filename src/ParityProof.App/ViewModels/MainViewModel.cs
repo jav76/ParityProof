@@ -133,7 +133,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public const double TEXT_SCALE_STEP = 0.10;
 
     /// <summary>
-    /// The parity strip stretches or squeezes a map to its own width. This is about its capacity at 1440 px.
+    /// Used until the parity strip knows how many cells it has room for. This is about its capacity at 1440 px.
     /// </summary>
     internal const int CARD_MAP_CELL_COUNT = 200;
 
@@ -198,6 +198,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnSourcePathChanged(string value)
     {
+        LookForNewCard();
         if (LastVerificationSummary is not null && IsSamePath(value, LastVerificationSummary.SourcePath))
         {
             return;
@@ -217,13 +218,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public IReadOnlyList<VerificationModeOption> ModeOptions => VerificationModeOption.All;
 
-    [ObservableProperty]
-    private string _displayedScanMode = "Quick";
-
     partial void OnSelectedModeChanged(VerificationMode value)
     {
         InvalidateVerificationResults("Verification mode changed");
-        DisplayedScanMode = FormatScanMode(value);
     }
 
     [ObservableProperty]
@@ -252,6 +249,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartOperation))]
     [NotifyPropertyChangedFor(nameof(CanStartCopy))]
+    [NotifyPropertyChangedFor(nameof(CanExportReport))]
+    [NotifyPropertyChangedFor(nameof(IsStripShown))]
+    [NotifyPropertyChangedFor(nameof(IsSetupGuideShown))]
+    [NotifyPropertyChangedFor(nameof(EmptyFileListText))]
     [NotifyCanExecuteChangedFor(nameof(ExportReportCommand))]
     [NotifyCanExecuteChangedFor(nameof(VerifyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ScanDuplicatesCommand))]
@@ -339,7 +340,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         private set
         {
             field = value;
-            OnPropertyChanged(nameof(Verdict));
+            NotifyVerdictChanged();
         }
     }
 
@@ -350,7 +351,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         set
         {
             field = value;
-            OnPropertyChanged(nameof(Verdict));
+            NotifyVerdictChanged();
+            OnPropertyChanged(nameof(UncheckedBackups));
+            OnPropertyChanged(nameof(IsStripShown));
+            OnPropertyChanged(nameof(AreCountsShown));
         }
     }
 
@@ -374,9 +378,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private int _totalFiles;
 
     [ObservableProperty]
-    private string _totalSizeFormatted = "0.0 GB";
-
-    [ObservableProperty]
     private int _verifiedCount;
 
     [ObservableProperty]
@@ -398,24 +399,24 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string _activeTab = "All";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AreFileToolsShown))]
     private bool _isDuplicatesTabActive;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AreCountsShown))]
     private bool _hasResults;
 
     // Missing, partially verified and corrupt files: everything Copy to Backup would transfer.
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUnprotectedFiles))]
     [NotifyPropertyChangedFor(nameof(CanStartCopy))]
-    [NotifyPropertyChangedFor(nameof(CopyToBackupButtonText))]
+    [NotifyPropertyChangedFor(nameof(CopyButtonText))]
+    [NotifyPropertyChangedFor(nameof(IsCopyNext))]
+    [NotifyPropertyChangedFor(nameof(IsCheckNext))]
     [NotifyCanExecuteChangedFor(nameof(CopyMissingCommand))]
     private int _unprotectedFileCount;
 
     public bool HasUnprotectedFiles => UnprotectedFileCount > 0;
-
-    public string CopyToBackupButtonText => UnprotectedFileCount == 1
-        ? "COPY TO BACKUP (1 FILE)"
-        : $"COPY TO BACKUP ({UnprotectedFileCount} FILES)";
 
     [ObservableProperty]
     private string _reclaimableSpaceFormatted = "0 B";
@@ -448,6 +449,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public bool IsDuplicateAllClear => DuplicateState == DuplicateState.NoneFound;
 
     public bool IsDuplicateScanNeeded => DuplicateState == DuplicateState.NotScanned;
+
+    public bool CanScanDuplicatesAgain => !IsDuplicateScanNeeded;
 
     public bool AreDuplicateGroupsHiddenByFilter => DuplicateState == DuplicateState.HiddenByFilter;
 
@@ -485,6 +488,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CanFilterDuplicateGroups));
         OnPropertyChanged(nameof(IsDuplicateAllClear));
         OnPropertyChanged(nameof(IsDuplicateScanNeeded));
+        OnPropertyChanged(nameof(CanScanDuplicatesAgain));
         OnPropertyChanged(nameof(AreDuplicateGroupsHiddenByFilter));
         OnPropertyChanged(nameof(DuplicateMessage));
         OnPropertyChanged(nameof(DuplicateMessageDetail));
@@ -542,6 +546,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <see cref="AllItems"/>.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UncheckedBackups))]
+    [NotifyPropertyChangedFor(nameof(IsStripShown))]
+    [NotifyPropertyChangedFor(nameof(IsFileListEmpty))]
+    [NotifyPropertyChangedFor(nameof(AreFileToolsShown))]
     private ParityMap? _cardMap;
 
     /// <summary>
@@ -650,7 +658,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     [ObservableProperty]
-    private double _sidebarWidth = 340;
+    private double _sidebarWidth = 300;
 
     [ObservableProperty]
     private double _inspectorWidth = 360;
@@ -882,14 +890,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool HasAnyResults => LastVerificationSummary is not null || AllItems.Count > 0 ||
+        _duplicateOutcome != DuplicateState.NotScanned;
+
     private bool ClearVerificationResults(string reason)
     {
-        bool hadResults = LastVerificationSummary is not null || AllItems.Count > 0 ||
-            _duplicateOutcome != DuplicateState.NotScanned;
+        bool hadResults = HasAnyResults;
 
         LastVerificationSummary = null;
         _lastResults = Array.Empty<VerificationResultItem>();
-        ExportReportCommand.NotifyCanExecuteChanged();
+        NotifyExportChanged();
         LastExportedReportPath = null;
 
         SelectedMediaItem = null;
@@ -901,7 +911,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         CardMap = null;
 
         TotalFiles = 0;
-        TotalSizeFormatted = "0.0 GB";
         VerifiedCount = 0;
         PartialCount = 0;
         MissingCount = 0;
@@ -1249,6 +1258,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         InvalidateVerificationResults("Backup destinations changed");
+        NotifySetupChanged();
         ReadBackups(e.NewItems?.OfType<BackupDestinationViewModel>() ?? []);
         BackupsChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -1271,6 +1281,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 break;
             case nameof(BackupDestinationViewModel.Name):
                 ShowNewNames();
+                NotifySetupChanged();
+                break;
+            case nameof(BackupDestinationViewModel.IsEnabled):
+                NotifySetupChanged();
                 break;
         }
 
@@ -1444,6 +1458,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         VerificationMode mode = SelectedMode;
         FilterPreset preset = SelectedPreset;
         bool scanDuplicates = ScanDuplicatesDuringVerification;
+        int cellCount = _cardMapCellCount;
         _operationInputsVersion = _verificationInputsVersion;
 
         _logger.Information(
@@ -1456,7 +1471,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         InputsChangedReason = null;
         ClearVerificationResults("New verification started");
         ActiveTab = "All";
-        DisplayedScanMode = FormatScanMode(mode);
         _usedBackupIds.Clear();
 
         Task<BackupCoverage?> preparation = PrepareBackupsAsync(run, turnedOffBackups, StartVerificationAsync);
@@ -1485,7 +1499,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 int connectedBackups = scanDuplicates
                     ? await CountConnectedBackupsAsync(backups.Checked).ConfigureAwait(false)
                     : 0;
-                ParityMap builtMap = ParityMap.Build(verified.Results, backups.Checked, CARD_MAP_CELL_COUNT);
+                ParityMap builtMap = ParityMap.Build(verified.Results, backups.Checked, cellCount);
                 return (verified.Summary, verified.Results, builtMap, connectedBackups, backups);
             }).ConfigureAwait(true);
         if (outcome is not { } finished)
@@ -1501,7 +1515,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 trimmedSource);
             Notice = new Notice(
                 NoticeSeverity.Warning,
-                "Inputs changed during verification. Results were discarded; verify again before formatting.");
+                "Inputs changed during verification. Results were discarded; check again before formatting.");
             return;
         }
 
@@ -1524,15 +1538,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         LastVerificationSummary = summary;
         _lastResults = results;
-        ExportReportCommand.NotifyCanExecuteChanged();
+        NotifyExportChanged();
 
         TotalFiles = summary.TotalFiles;
-        TotalSizeFormatted = $"{(summary.TotalBytes / (1024.0 * 1024.0 * 1024.0)):F2} GB";
         VerifiedCount = summary.FullyVerifiedFiles;
         PartialCount = summary.PartiallyVerifiedFiles;
         MissingCount = summary.MissingFiles;
         CorruptCount = summary.CorruptFiles;
-        DisplayedScanMode = FormatScanMode(summary.Mode);
 
         // A filter or sort chosen during the check could hide the problems. It must go while the list is empty.
         ClearFileFilters();
@@ -1804,16 +1816,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     // A duplicate scan says nothing about backup safety, so it takes back only its own results. A copy that stopped
-    // keeps the list of missing files, so it can be repeated. A verification without current results must not leave
-    // a verdict.
+    // keeps the list of missing files, so it can be repeated, but the backups can have other duplicates by then. A
+    // verification without current results must not leave a verdict.
     private void DiscardOperationResults()
     {
         switch (_operationTexts.Kind)
         {
             case OperationKind.DuplicateScan:
-                RetireDuplicateResults();
-                break;
             case OperationKind.BackupCopy:
+                RetireDuplicateResults();
                 break;
             default:
                 ClearVerificationResults("Verification did not complete");
@@ -1882,7 +1893,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         // Retire earlier results before the first await so a cancelled or failed scan cannot leave them behind.
         RetireDuplicateResults();
-        DisplayedScanMode = FormatScanMode(mode);
 
         Task<BackupCoverage?> preparation = PrepareBackupsAsync(run, turnedOffBackups, StartDuplicateScanAsync);
         (DuplicateScanResult Result, int BackupCount)? outcome = await run.StepAsync(OperationKind.DuplicateScan, async step =>
@@ -2129,7 +2139,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         InputsChangedReason is null &&
         LastVerificationSummary is { } summary && (_lastResults.Count > 0 || summary.UnreadableFolders.Count > 0);
 
-    private bool CanExportReport() => HasReportContent && !IsOperationActive;
+    public bool CanExportReport => HasReportContent && !IsOperationActive;
 
     [RelayCommand(CanExecute = nameof(CanExportReport))]
     private async Task ExportReportAsync(string format)
@@ -2197,7 +2207,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             Notice = new Notice(
                 NoticeSeverity.Warning,
-                "Verification results changed before the report was saved. Verify again, then export.");
+                "Verification results changed before the report was saved. Check again, then export.");
             return;
         }
 

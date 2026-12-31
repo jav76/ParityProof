@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -12,7 +13,7 @@ using Xunit;
 
 namespace ParityProof.App.Tests;
 
-public sealed class BannerTests : MainWindowTest
+public sealed class VerdictViewTests : MainWindowTest
 {
     private const double ROW_HEIGHT = 32;
     private const int MINIMUM_VISIBLE_ROWS = 5;
@@ -26,11 +27,11 @@ public sealed class BannerTests : MainWindowTest
         await app.VerifyAsync();
         Assert.True(IsTextShown(app, SAFE_HEADLINE));
 
-        AssertBanner(app, isOperation: false);
+        AssertVerdictArea(app, isOperation: false);
 
         await app.StartScanningDuplicatesAsync();
 
-        AssertBanner(app, isOperation: true);
+        AssertVerdictArea(app, isOperation: true);
         Assert.False(IsTextShown(app, SAFE_HEADLINE));
         Assert.True(IsTextShown(app, app.ViewModel.OperationStatusText));
         Assert.True(IsTextShown(app, "Duplicate scan in progress"));
@@ -39,14 +40,14 @@ public sealed class BannerTests : MainWindowTest
         await app.WaitUntilOperationEndsAsync();
 
         Assert.True(IsTextShown(app, SAFE_HEADLINE));
-        AssertBanner(app, isOperation: false);
+        AssertVerdictArea(app, isOperation: false);
         Assert.True(IsTextShown(app, "Duplicate scan cancelled by user."));
     }
 
     [AvaloniaTheory]
     [InlineData("verify")]
     [InlineData("duplicate-audit")]
-    public async Task BannerEdge_NeverShowsAVerdictWhileAnOperationRuns(string operation)
+    public async Task VerdictEdge_NeverShowsAVerdictWhileAnOperationRuns(string operation)
     {
         MainWindowHarness app = Open(1280, 800, backupCount: 1);
         app.WriteCardPhoto();
@@ -58,7 +59,7 @@ public sealed class BannerTests : MainWindowTest
         {
             if (vm.IsOperationActive)
             {
-                edges.Add(((Border)FindNamed(app, "Banner")).BorderBrush);
+                edges.Add(((Border)FindNamed(app, "VerdictEdge")).BorderBrush);
             }
         };
 
@@ -67,7 +68,7 @@ public sealed class BannerTests : MainWindowTest
 
         Assert.NotEmpty(edges);
         Assert.All(edges, edge => Assert.Same(app.Window.FindResource(app.Window.ActualThemeVariant, "ControlAccent"), edge));
-        AssertBanner(app, isOperation: false);
+        AssertVerdictArea(app, isOperation: false);
     }
 
     [AvaloniaTheory]
@@ -109,19 +110,19 @@ public sealed class BannerTests : MainWindowTest
     [InlineData(OverallSafetyStatus.NotFullyChecked, "StatusPartial")]
     [InlineData(OverallSafetyStatus.UnsafeToFormat, "StatusMissing")]
     [InlineData(OverallSafetyStatus.NoMediaFound, "StatusNotChecked")]
-    public async Task BannerEdge_ShowsTheVerdictUntilTheInputsChange(OverallSafetyStatus status, string expectedToken)
+    public async Task VerdictEdge_ShowsTheVerdictUntilTheInputsChange(OverallSafetyStatus status, string expectedToken)
     {
         MainWindowHarness app = Open(1280, 800, backupCount: 1);
-        AssertBannerEdge(app, "StatusNotChecked");
+        AssertEdge(app, "StatusNotChecked");
         app.Engine.Files = [MediaStatus.Verified];
         app.Engine.SafetyStatus = status;
 
         await app.VerifyAsync();
-        AssertBannerEdge(app, expectedToken);
+        AssertEdge(app, expectedToken);
 
         app.ViewModel.SourcePath = app.CardDir + "2";
         app.Settle();
-        AssertBannerEdge(app, "StatusNotChecked");
+        AssertEdge(app, "StatusNotChecked");
     }
 
     [AvaloniaTheory]
@@ -180,21 +181,79 @@ public sealed class BannerTests : MainWindowTest
         Assert.False(app.ViewModel.HasNotice);
     }
 
+    [AvaloniaTheory]
+    [InlineData(0.4, "Super-Fast check of 2 files (89.6 MB) in less than 1 s.", VerificationMode.SuperFast)]
+    [InlineData(41.7, "Quick check of 2 files (89.6 MB) in 41 s.", VerificationMode.Quick)]
+    [InlineData(192, "Deep Probe check of 2 files (89.6 MB) in 3 min 12 s.", VerificationMode.Deep)]
+    [InlineData(3900, "Full check of 2 files (89.6 MB) in 1 h 5 min.", VerificationMode.Full)]
+    public async Task CheckDepth_IsPartOfTheVerdict(double seconds, string expected, VerificationMode mode)
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 1);
+        app.Engine.Files = [MediaStatus.Verified, MediaStatus.Verified];
+        app.Engine.Duration = TimeSpan.FromSeconds(seconds);
+        app.ViewModel.SelectedMode = mode;
+
+        await app.VerifyAsync();
+        app.AssertFullyVisible(FindText(app, expected));
+
+        app.ViewModel.ScanDuplicatesDuringVerification = true;
+        Assert.True(IsTextShown(app, expected));
+        app.ViewModel.Destinations[0].IsEnabled = false;
+        app.Settle();
+        Assert.False(IsTextShown(app, expected));
+    }
+
+    [AvaloniaFact]
+    public async Task ExportMenu_OffersEveryFormatAndTheLastReport()
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 1);
+        Button export = app.Find<Button>("Export report");
+        Assert.False(export.IsEffectivelyVisible);
+        app.Engine.Files = [MediaStatus.Verified];
+        await app.VerifyAsync();
+        app.AssertFullyVisible(export);
+
+        MenuFlyout menu = Assert.IsType<MenuFlyout>(export.Flyout);
+        menu.ShowAt(export);
+        app.Settle();
+        MenuItem[] items = menu.Items.OfType<MenuItem>().ToArray();
+        Assert.Equal(["html", "csv", "json", null], items.Select(item => item.CommandParameter as string));
+        Assert.All(items[..3], item =>
+        {
+            Assert.Same(app.ViewModel.ExportReportCommand, item.Command);
+            Assert.True(item.IsEffectivelyEnabled);
+        });
+        Assert.False(items[3].IsVisible);
+        menu.Hide();
+
+        app.ViewModel.LastExportedReportPath = "/tmp/report.html";
+        menu.ShowAt(export);
+        app.Settle();
+        Assert.True(items[3].IsVisible);
+        Assert.Same(app.ViewModel.OpenLastReportCommand, items[3].Command);
+        menu.Hide();
+
+        app.ViewModel.SelectedMode = VerificationMode.Full;
+        app.Settle();
+        Assert.False(export.IsEffectivelyVisible);
+        Assert.False(app.ViewModel.ExportReportCommand.CanExecute("html"));
+    }
+
     private static bool IsNotice(Border border) => border.Name == "NoticePanel";
 
     private static Control FindNamed(MainWindowHarness app, string name) =>
         app.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == name);
 
-    private static void AssertBanner(MainWindowHarness app, bool isOperation)
+    private static void AssertVerdictArea(MainWindowHarness app, bool isOperation)
     {
         Assert.Equal(!isOperation, FindNamed(app, "VerdictPanel").IsEffectivelyVisible);
         Assert.Equal(isOperation, FindNamed(app, "OperationPanel").IsEffectivelyVisible);
-        AssertBannerEdge(app, isOperation ? "ControlAccent" : "StatusVerified");
+        AssertEdge(app, isOperation ? "ControlAccent" : "StatusVerified");
     }
 
-    private static void AssertBannerEdge(MainWindowHarness app, string expectedToken)
+    private static void AssertEdge(MainWindowHarness app, string expectedToken)
     {
-        IBrush? edge = ((Border)FindNamed(app, "Banner")).BorderBrush;
+        IBrush? edge = ((Border)FindNamed(app, "VerdictEdge")).BorderBrush;
         Assert.Same(app.Window.FindResource(app.Window.ActualThemeVariant, expectedToken), edge);
     }
 

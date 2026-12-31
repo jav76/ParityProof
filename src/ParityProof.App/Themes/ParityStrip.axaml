@@ -44,13 +44,11 @@
         <Style Selector="^:incomplete /template/ controls|StatusMark#NotChecked">
             <Setter Property="IsVisible" Value="True"/>
         </Style>
-        <Style Selector="^:counting">
-            <Style Selector="^ /template/ StackPanel#Counted">
-                <Setter Property="IsVisible" Value="True"/>
-            </Style>
-            <Style Selector="^ /template/ controls|StatusMark#Verified, ^ /template/ controls|StatusMark#Missing, ^ /template/ controls|StatusMark#Corrupt">
-                <Setter Property="IsVisible" Value="False"/>
-            </Style>
+        <Style Selector="^:counted /template/ StackPanel#Counted">
+            <Setter Property="IsVisible" Value="True"/>
+        </Style>
+        <Style Selector="^:counting /template/ controls|StatusMark#Verified, ^:counting /template/ controls|StatusMark#Missing, ^:counting /template/ controls|StatusMark#Corrupt">
+            <Setter Property="IsVisible" Value="False"/>
         </Style>
     </ControlTheme>
 </ResourceDictionary>

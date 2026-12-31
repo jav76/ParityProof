@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Utils;
 
@@ -13,20 +14,32 @@ public sealed class ParityMap
 {
     private const int MAX_AXIS_LABELS = 8;
 
-    private ParityMap(
-        IReadOnlyList<VerificationResultItem> files,
-        IReadOnlyList<ParityMapRow> rows,
-        IReadOnlyList<ParityMapLabel> axisLabels)
+    private readonly VerificationResultItem[] _files;
+
+    private ParityMap(VerificationResultItem[] files, IReadOnlyList<BackupDestination> destinations, int cellCount)
     {
-        Files = files;
+        int[] cellStarts = GetCellStarts(files.Length, cellCount);
+        ParityMapRow[] rows = new ParityMapRow[destinations.Count];
+        for (int index = 0; index < rows.Length; index++)
+        {
+            rows[index] = BuildRow(files, destinations[index], cellStarts);
+        }
+
+        _files = files;
+        CellCount = cellStarts.Length;
         Rows = rows;
-        AxisLabels = axisLabels;
+        AxisLabels = BuildAxisLabels(files, cellStarts);
     }
 
     /// <summary>
     /// The files by folder, then frame number, then name. Files without a frame number come last in their folder.
     /// </summary>
-    public IReadOnlyList<VerificationResultItem> Files { get; }
+    public IReadOnlyList<VerificationResultItem> Files => _files;
+
+    /// <summary>
+    /// The number of cells in every row.
+    /// </summary>
+    public int CellCount { get; }
 
     /// <summary>
     /// One row per backup, in the order the backups were given.
@@ -44,19 +57,13 @@ public sealed class ParityMap
     public static ParityMap Build(
         IReadOnlyList<VerificationResultItem> results,
         IReadOnlyList<BackupDestination> destinations,
-        int cellCount)
-    {
-        VerificationResultItem[] files = FrameOrder.Sort(results);
-        int[] cellStarts = GetCellStarts(files.Length, cellCount);
+        int cellCount) => new(FrameOrder.Sort(results), destinations, cellCount);
 
-        ParityMapRow[] rows = new ParityMapRow[destinations.Count];
-        for (int index = 0; index < rows.Length; index++)
-        {
-            rows[index] = BuildRow(files, destinations[index], cellStarts);
-        }
-
-        return new ParityMap(files, rows, BuildAxisLabels(files, cellStarts));
-    }
+    /// <summary>
+    /// Divides the same files into another number of cells. A <see cref="ParityMapRange"/> means the same files in both.
+    /// </summary>
+    public ParityMap WithCellCount(int cellCount) =>
+        new(_files, Rows.Select(row => row.Destination).ToArray(), cellCount);
 
     /// <summary>
     /// Returns the digits at the end of the file's name, or an empty string if it does not end with a number.

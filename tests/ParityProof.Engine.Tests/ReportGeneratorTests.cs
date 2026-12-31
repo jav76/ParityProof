@@ -110,8 +110,8 @@ public sealed class ReportGeneratorTests : IDisposable
             html,
             "partial",
             "Not every file on this card was checked",
-            "All 5 checked files have a good copy on every backup. The file filter left out 1202 files that were not " +
-            "checked (.mp4, .&lt;b&gt;, no extension). Choose a wider filter and verify again before you format the card.");
+            $"All 5 checked files have a good copy on every backup. The file filter left out {1202:N0} files that were not " +
+            "checked (.mp4, .&lt;b&gt;, no extension). Choose a wider filter and check again before you format the card.");
         Assert.Contains($"<li><code>.mp4</code>: {1200:N0}</li>", html);
         Assert.Contains("<li><code>.&lt;b&gt;</code>: 1</li>", html);
 
@@ -741,7 +741,7 @@ public sealed class ReportGeneratorTests : IDisposable
             "Not every backup was checked",
             $"The only file has a good copy on every checked backup. Checked 1 of 3 backups: {HTML_NAME}. " +
             "Studio NAS was not connected. @Travel was turned off. " +
-            "Connect it and verify again before you format the card.");
+            "Connect it and check again before you format the card.");
         Assert.Contains($"<h3>{HTML_NAME}</h3>", html);
         Assert.Contains($"<code class=\"dest-label\">{HTML_NAME}</code>: Verified", html);
         Assert.Contains($"<li>{HTML_NAME}: Checked, <code>/media/ssd</code></li>", html);

@@ -97,11 +97,11 @@ public sealed class IconTests : MainWindowTest
     public async Task ButtonsWithAnIconAndALabel_AreReadOnce()
     {
         MainWindowHarness app = Open(1440, 900, backupCount: 1);
+        app.Engine.Files = [MediaStatus.Verified];
         await app.VerifyAsync();
         Assert.Equal(
             [
-                "About ParityProof and Build Information", "Add Backup Destination Folder", "Toggle Column Visibility",
-                "Toggle Media Inspector Panel (Esc)"
+                "Add Backup Destination Folder", "Export report", "Toggle Column Visibility", "Toggle Media Inspector Panel (Esc)"
             ],
             AssertLabelsAreHiddenFromScreenReaders(app));
 

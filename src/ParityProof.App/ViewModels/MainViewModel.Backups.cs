@@ -78,12 +78,18 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// Looks again which backups are there. Call it when something outside the app can have changed that.
+    /// Looks again whether the card and the backups are there. Call it when something outside the app can have changed that.
     /// </summary>
     internal void RefreshBackups()
     {
         if (!IsOperationActive)
         {
+            // As for the backups, not again while the last look has no answer. It could wait for a server for minutes.
+            if (LatestCardLook.IsCompleted)
+            {
+                LookForCard();
+            }
+
             ReadBackups(Destinations.Where(backup => !backup.IsBeingRead));
         }
     }
@@ -195,6 +201,7 @@ public sealed partial class MainViewModel
         }
 
         // Also while an operation runs, because the drive can be one that it does not use.
+        LookForCard();
         ReadBackups(Destinations);
     }
 
@@ -402,7 +409,7 @@ public sealed partial class MainViewModel
 
         int selectedFile = SelectedMediaItem is null ? -1 : AllItems.IndexOf(SelectedMediaItem);
         bool wasInspectorOpen = IsInspectorOpen;
-        ShowFiles(ParityMap.Build(map.Files, renamed.Checked, CARD_MAP_CELL_COUNT), renamed.Checked);
+        ShowFiles(ParityMap.Build(map.Files, renamed.Checked, _cardMapCellCount), renamed.Checked);
         ApplyFileFilter();
         if (selectedFile >= 0)
         {

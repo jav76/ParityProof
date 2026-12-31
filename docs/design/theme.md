@@ -38,6 +38,40 @@ shows the window, but at most 250 ms. A slower desktop shows a light window firs
   replaces a few stock colors that are too faint on light surfaces.
 - Code that draws with theme colors must draw again when the theme changes, like `ParityStrip`.
 
+## Layout
+
+`MainWindow` has two columns. [`ui-review.html`](ui-review.html) is the visual reference.
+
+- **Left, `SetupPanel`:** card, backups, check depth and files to include. The check button stays below them, outside the
+  part that scrolls.
+- **Right, from top to bottom:** `VerdictView`, the progress panel while something runs, the tabs with the search, then the
+  files or duplicates, with the inspector beside the files.
+
+`VerdictView` shows the headline, the reason, the facts about the check, the actions, messages and one strip per backup. It
+does not scroll with the list, and no filter changes it.
+
+**One highlighted action.** Only `IsCheckNext` and `IsCopyNext` decide which button is `primary`, and never both do:
+
+| State | Highlighted |
+| :--- | :--- |
+| Not checked yet, inputs changed, no media, not fully checked | Check |
+| Files are missing, partial or corrupt | Copy |
+| A folder could not be read, and no file needs a copy | Check |
+| Safe | Nothing: the app never nudges anyone towards formatting |
+
+**After a stopped copy,** the old files stay listed, so that the copy can be repeated. A line above the list says so
+(`IsFileListOutdated`). The strips say "Not checked", the tabs have no counts, and the duplicates have to be scanned again.
+
+**Small windows.** Two containers can be used in a `ContainerQuery`: `layout` is the window and `results` is the right
+column, both before the text size is applied.
+
+- Up to 880 px high: smaller gaps, a short progress panel, and thin lanes from four backups on. More than seven lanes scroll.
+- Right column up to 1020 px wide: search and columns go below the tabs. Up to 900 px: the actions go below the reason,
+  and the answers to a question about a backup go below its text.
+- Window up to 900 px wide, for example with large text: the setup is always 240 px wide, and the right column scrolls.
+
+**Without files,** the place of the list says what to do next: `SetupSteps` before the first check, otherwise one sentence.
+
 ## Colors
 
 | Token | Dark | Light | Use |
@@ -137,7 +171,7 @@ icon set.
 - **`BackupCard`:** one backup in the setup. It says "Checking..." when a drive takes more than half a second to answer, and
   shows the "Not checked" mark with "Not connected", "Different drive" or "Blocked by Flatpak". Free space is only shown
   while the backup is connected.
-- **`BackupQuestionView`:** a `notice warning` with buttons below the banner. It appears when an operation needs a backup that
+- **`BackupQuestionView`:** a `notice warning` with buttons below the verdict. It appears when an operation needs a backup that
   is not there. The keyboard focus moves to its first button, and back when it is answered.
 
 ## File list
@@ -174,10 +208,12 @@ of `StatusMark`.
 
 - **Cells:** 5 to 24 px wide. A cell with several files shows the most serious status. In a cell narrower than 8 px,
   the missing shape is only its base.
+- **No result:** set `Progress` with zero files. Each lane is then one long thin dash.
 - **Not known yet:** set `Progress` while files are only counted. Counted files are a thick gray dash, the others a thin
   one. `Progress` hides `Map`, so an old result never shows through.
-- **Number of cells:** build a new map when `CellCapacity` changes, away from the UI thread. Until then the strip
-  stretches the old map.
+- **Number of cells:** divide the map again with `WithCellCount` when `CellCapacity` changes, away from the UI thread.
+  Until then the strip stretches the old map. `MainViewModel.FitCardMap` does this.
+- **Height of a lane:** `LaneHeight` is 32, or 16 for many backups in a low window. Four or more lanes set `:many`.
 - **Selection:** `Selection` holds file positions, so it stays valid when the number of cells changes. Clear it when
   the map gets other files.
 - **Current cell or name:** the strip marks it itself while the keyboard is used, with an outline in the text color
@@ -221,15 +257,18 @@ Barlow has no Cyrillic, Greek or Asian letters. File names with those letters us
 | `compact` | `Button`, `ToggleButton` | Together with one of the above: a smaller button for rows and dialogs |
 | `panel` | `Border` | A panel |
 | `badge` | `Border` | A short label on a raised surface |
-| `banner` | `Border` | The verdict: add `safe`, `partial`, `incomplete` or `unsafe`, or `operation` while something runs |
+| `verdict` | `Border` | The colored edge of the verdict: add `safe`, `partial`, `incomplete` or `unsafe`, or `operation` while something runs. The headline beside it always says the same in words |
+| `band` | `Border` | A panel from edge to edge, with a line above and below |
+| `handle` | `Border` | The edge of a side panel that can be dragged: add `left` or `right` for the side with the line |
 | `notice` | `Border` | A message: add `warning` or `error` |
-| `total` | `HeaderedContentControl` | A number with its name. Add `compact` for a smaller one |
+| `total` | `HeaderedContentControl` | A number with its name |
 | `operation` | `ProgressBar` | Progress of a running operation |
 | `capacity` | `ProgressBar` | Used space of a drive: add `low` or `critical` |
 | `tab` | `RadioButton` | One of several views of the same list |
 | `choices` | `ChoiceList` | A short list with one choice, drawn as radio buttons |
 | `files` | `DataGrid` | A table of files |
 | `heading` | `TextBlock` | Headings. Add `verdict` for the verdict |
+| `section` | `TextBlock` | The name of a group of settings |
 | `supporting` | `TextBlock` | Supporting sentences |
 | `caption` | `TextBlock` | Small explanations |
 | `figures` | `TextBlock` | Numbers that line up below each other |

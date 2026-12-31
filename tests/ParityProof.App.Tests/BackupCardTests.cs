@@ -93,7 +93,7 @@ public sealed class BackupCardTests : MainWindowTest
         MainWindowHarness app = Open(width, height, backupCount);
         app.Engine.Files = [MediaStatus.Verified];
         Directory.Delete(app.ViewModel.Destinations[0].RootPath);
-        Button verify = app.Find<Button>("Verify Backups");
+        Button verify = app.Find<Button>("Check ");
         verify.Focus(NavigationMethod.Tab);
 
         Press(app, PhysicalKey.Enter);
@@ -115,6 +115,44 @@ public sealed class BackupCardTests : MainWindowTest
 
         Assert.Equal("Not every backup was checked", app.ViewModel.Verdict.Headline);
         Assert.Equal(backupCount - 1, app.ViewModel.CheckedBackups.Count);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(960, 650, "1.00", false)]
+    [InlineData(960, 650, "1.00", true)]
+    [InlineData(960, 650, "1.25", false)]
+    [InlineData(960, 650, "1.25", true)]
+    [InlineData(960, 650, "1.50", false)]
+    [InlineData(960, 650, "1.50", true)]
+    [InlineData(1440, 900, "1.00", true)]
+    public async Task TheQuestion_CanBeReadAndAnsweredWithLargeText(double width, double height, string scale, bool isDifferentDrive)
+    {
+        MainWindowHarness app = Open(width, height, backupCount: 2);
+        app.ViewModel.SetTextScaleCommand.Execute(scale);
+        BackupDestinationViewModel backup = app.ViewModel.Destinations[1];
+        if (isDifferentDrive)
+        {
+            ChangeDrive(app, backup);
+        }
+        else
+        {
+            Directory.Delete(backup.RootPath);
+        }
+
+        await app.VerifyAsync();
+
+        BackupQuestionView question = app.Window.GetVisualDescendants().OfType<BackupQuestionView>().Single();
+        TextBlock[] texts = question.GetVisualDescendants().OfType<TextBlock>()
+            .Where(text => text.Text == app.ViewModel.BackupQuestion?.Message || text.Text == app.ViewModel.BackupQuestion?.Detail)
+            .ToArray();
+        Assert.Equal(2, texts.Length);
+        Assert.All(texts, app.AssertFullyVisible);
+        Assert.All(texts, text => Assert.True(text.Bounds.Width >= 300, $"The text is only {text.Bounds.Width} px wide"));
+        Assert.Equal(isDifferentDrive ? 4 : 3, FindAnswers(app).Length);
+        Assert.All(FindAnswers(app), app.AssertFullyVisible);
+
+        ScrollViewer list = app.Window.GetVisualDescendants().OfType<ScrollViewer>().Single(area => area.Name == "EmptyFileList");
+        Assert.True(list.Bounds.Height >= 200, $"Only {list.Bounds.Height} px are left below the question");
     }
 
     [AvaloniaFact]
