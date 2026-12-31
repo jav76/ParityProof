@@ -62,15 +62,16 @@ public sealed class MainViewModelDocumentPortalTests
     }
 
     [LinuxTheory]
-    [InlineData("verify")]
-    [InlineData("duplicates")]
-    public void BackupThatBecameAPortalFolder_IsNotChecked(string operation)
+    [InlineData("verify", "Check not done.")]
+    [InlineData("duplicates", "Duplicate scan not done.")]
+    public void BackupThatBecameAPortalFolder_IsNotChecked(string operation, string announcement)
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.Setup.SourcePath = harness.CardDir;
+            string photos = Directory.CreateDirectory(Path.Combine(harness.CardDir, "DCIM")).FullName;
+            vm.Setup.SourcePath = photos;
             vm.Setup.AddDestination(harness.BackupDir);
             ReplaceWithPortalLink(harness.BackupDir);
 
@@ -78,6 +79,11 @@ public sealed class MainViewModelDocumentPortalTests
 
             Assert.Contains(PROBLEM + "'ssd'", vm.Setup.Destinations[0].Problem);
             AssertNothingRan(harness);
+            Assert.Equal(announcement, vm.Run.Announcement);
+
+            harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
+            Assert.Equal(photos, vm.Setup.SourcePath);
+            Assert.Contains(PROBLEM + "'ssd'", vm.Setup.Destinations[0].Problem);
         });
     }
 

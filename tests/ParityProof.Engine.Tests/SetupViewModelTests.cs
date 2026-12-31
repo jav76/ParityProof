@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Threading;
 using ParityProof.App.ViewModels;
@@ -209,6 +210,7 @@ public sealed class SetupViewModelTests : IDisposable
     [InlineData("ssd", "This folder is already one of your backups.")]
     [InlineData("ssd/", "This folder is already one of your backups.")]
     [InlineData("ssd/2026", "This folder is inside the backup ssd, so it would not be a second copy. Choose a folder on another drive.")]
+    [InlineData("SSD/2026", "This folder is inside the backup ssd, so it would not be a second copy. Choose a folder on another drive.")]
     [InlineData("", "The backup ssd is inside this folder, so it would not be a second copy. Remove ssd first if you want to use this folder.")]
     public void AFolderThatIsNoBackup_IsNotAddedAndTheListSaysWhy(string folder, string problem)
     {
@@ -317,6 +319,98 @@ public sealed class SetupViewModelTests : IDisposable
 
         Assert.Null(_setup.Destinations[1].Problem);
         Assert.True(_setup.CanCheck());
+    }
+
+    // A folder dialog can return the path with a separator at its end.
+    [Theory]
+    [InlineData("card removed", null)]
+    [InlineData("card and backup swapped", null)]
+    [InlineData("backup back", "This folder is the card itself. Choose a folder on another drive.")]
+    [InlineData("other drive accepted", "This folder is the card itself. Choose a folder on another drive.")]
+    public void ACardAtThePathOfABackup_IsCalledNotConnectedOnlyWhileThatIsTrue(string change, string? problem)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            BackupDestinationViewModel backup = await RefuseCardAtThePathOfTheBackupAsync();
+
+            switch (change)
+            {
+                case "card removed":
+                    Raise(_backup, DriveEventType.Removed);
+                    Assert.Equal(string.Empty, _setup.SourcePath);
+                    break;
+                case "card and backup swapped":
+                    Raise(_backup, DriveEventType.Removed);
+                    _volumes.Ids["ssd"] = "SSD-1";
+                    Raise(_backup, DriveEventType.Inserted);
+                    await BackupReadings.WaitAsync(_setup);
+                    Assert.Equal(BackupAvailability.Connected, backup.Availability);
+                    break;
+                case "backup back":
+                    _volumes.Ids["ssd"] = "SSD-1";
+                    _setup.RefreshBackups();
+                    await BackupReadings.WaitAsync(_setup);
+                    Assert.Equal(BackupAvailability.Connected, backup.Availability);
+                    break;
+                default:
+                    backup.UseThisDriveCommand.Execute(null);
+                    break;
+            }
+
+            Assert.Equal(problem, backup.Problem);
+        });
+    }
+
+    [Fact]
+    public void ACardAtThePathOfABackup_StaysAProblemWhenASlowLookFindsTheSame()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            BackupDestinationViewModel backup = await RefuseCardAtThePathOfTheBackupAsync();
+            string? problem = backup.Problem;
+            List<(BackupAvailability, string?)> seen = [];
+            _setup.AvailabilityChanged += (_, _) => seen.Add((backup.Availability, backup.Problem));
+
+            using ManualResetEventSlim answer = new();
+            _volumes.Slow = ("ssd", answer);
+            _setup.AvailabilityChanged += (_, _) => answer.Set();
+            _setup.RefreshBackups();
+            await BackupReadings.WaitAsync(_setup);
+
+            Assert.Equal([(BackupAvailability.Checking, problem), (BackupAvailability.DifferentDrive, problem)], seen);
+        });
+    }
+
+    // The path of the card stays, because it is a folder on the drive and not the drive itself.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACardFolderAroundAMissingBackup_IsNoProblemOnceTheCardIsGone(bool hasDriveEvent)
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            string photos = CreateDirectory("card/DCIM");
+            _setup.AddDestination(Path.Combine(photos, "Backup"));
+            _setup.SourcePath = photos;
+            await BackupReadings.WaitAsync(_setup);
+            await _setup.LatestCardLook;
+            Assert.False(_setup.CanCheck());
+            Assert.StartsWith("Backup is not connected, and the card is at its path now.", _setup.Destinations[0].Problem);
+
+            if (hasDriveEvent)
+            {
+                Raise(_card, DriveEventType.Removed);
+            }
+            else
+            {
+                Directory.Delete(photos);
+                _setup.RefreshBackups();
+                await _setup.LatestCardLook;
+            }
+
+            Assert.Null(_setup.Destinations[0].Problem);
+            Assert.Equal(photos, _setup.SourcePath);
+        });
     }
 
     [Fact]
@@ -429,6 +523,25 @@ public sealed class SetupViewModelTests : IDisposable
     {
         _setup.SourcePath = _card;
         _setup.AddDestination(_backup);
+    }
+
+    private async Task<BackupDestinationViewModel> RefuseCardAtThePathOfTheBackupAsync()
+    {
+        _volumes.Ids["ssd"] = "SSD-1";
+        _setup.AddDestination(_backup);
+        BackupDestinationViewModel backup = _setup.Destinations[0];
+        await BackupReadings.WaitAsync(_setup);
+        _volumes.Ids["ssd"] = "CARD-1";
+        Raise(_backup, DriveEventType.Inserted);
+        await BackupReadings.WaitAsync(_setup);
+        _setup.SourcePath = _backup + Path.DirectorySeparatorChar;
+
+        Assert.False(_setup.CanCheck());
+
+        Assert.Equal(
+            "ssd is not connected, and the card is at its path now. Clear the checkbox of ssd to check the card without it.",
+            backup.Problem);
+        return backup;
     }
 
     private List<SetupChange> RecordChanges()

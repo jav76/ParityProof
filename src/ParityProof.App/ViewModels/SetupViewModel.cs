@@ -270,7 +270,8 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
             return "This folder is already one of your backups.";
         }
 
-        // The same files would count as two backups, although there is only one copy of them.
+        // The same files would count as two backups, although there is only one copy of them. Paths that differ only in case
+        // count as the same folder, as in HasBackupAt: on many drives they are, also on Linux.
         if (Destinations.FirstOrDefault(backup => FolderRules.IsSameOrInside(path, backup.RootPath)) is { } outer)
         {
             return $"This folder is inside the backup {GetDistinctName(outer)}, so it would not be a second copy. " +
@@ -343,6 +344,12 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
         switch (e.PropertyName)
         {
             case nameof(BackupDestinationViewModel.Availability):
+                // While a slow drive has not answered, nobody knows if anything is different.
+                if (!backup.IsChecking && HasConflictWithCard(backup))
+                {
+                    backup.Problem = FindConflictWithCard(backup);
+                }
+
                 AvailabilityChanged?.Invoke(this, EventArgs.Empty);
                 return;
             case nameof(BackupDestinationViewModel.RootPath):
@@ -496,17 +503,39 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
     {
         foreach (BackupDestinationViewModel backup in backups)
         {
-            if (!FolderRules.AreSeparate(SourcePath, backup.RootPath, out string problem))
+            backup.Problem = FindConflictWithCard(backup);
+            if (backup.Problem is not null)
             {
-                backup.Problem = backup.Availability is BackupAvailability.NotConnected or BackupAvailability.DifferentDrive
-                    ? $"{backup.Name} is not connected, and the card is at its path now. Clear the checkbox of {backup.Name} " +
-                        "to check the card without it."
-                    : problem;
                 return false;
             }
         }
 
         return true;
+    }
+
+    private string? FindConflictWithCard(BackupDestinationViewModel backup)
+    {
+        if (FolderRules.AreSeparate(SourcePath, backup.RootPath, out string problem))
+        {
+            return null;
+        }
+
+        return backup.Availability is BackupAvailability.NotConnected or BackupAvailability.DifferentDrive
+            ? $"{backup.Name} is not connected, and the card is at its path now. Clear the checkbox of {backup.Name} " +
+                "to check the card without it."
+            : problem;
+    }
+
+    // The other problem of a backup is that Flatpak blocks its folder. That has nothing to do with the card.
+    private static bool HasConflictWithCard(BackupDestinationViewModel backup) =>
+        backup.Problem is not null && backup.Problem != backup.BlockedReason;
+
+    private void ClearConflictsWithCard()
+    {
+        foreach (BackupDestinationViewModel backup in Destinations.Where(HasConflictWithCard))
+        {
+            backup.Problem = null;
+        }
     }
 
     /// <summary>
@@ -554,9 +583,14 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
             if (affectsCard)
             {
                 RaiseInputsChanged("Source drive was removed");
+                ClearConflictsWithCard();
             }
 
-            if (string.Equals(SourcePath, e.DrivePath, StringComparison.OrdinalIgnoreCase))
+            // A folder dialog can return the path with a separator at its end.
+            if (string.Equals(
+                Path.TrimEndingDirectorySeparator(SourcePath ?? string.Empty),
+                Path.TrimEndingDirectorySeparator(e.DrivePath),
+                StringComparison.OrdinalIgnoreCase))
             {
                 SourcePath = string.Empty;
             }
@@ -691,6 +725,10 @@ public sealed partial class SetupViewModel : ViewModelBase, IDisposable
         {
             _isCardFound = isFound;
             OnPropertyChanged(nameof(SetupSteps));
+            if (!isFound)
+            {
+                ClearConflictsWithCard();
+            }
         }
     }
 

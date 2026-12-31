@@ -174,7 +174,8 @@ icon set.
 
 - **Problems:** each one is a `notice error` below its field: the card (`CardProblem`), the list of backups (`BackupsProblem`)
   or one backup (`BackupDestinationViewModel.Problem`). The field has the same text as `AutomationProperties.HelpText`, and
-  the text itself is a polite live region. Never repeat it as a `Notice`. It goes away when the field is corrected.
+  the text itself is a polite live region. Never repeat it as a `Notice`. It goes away when the field is
+  corrected or the card is gone, and it changes when another drive is at the path of the backup.
 - **Focus:** when a check cannot start, the focus moves to the field with the problem.
 - **Check depth:** a `StepList` with the class `scale`. Every step up to the chosen one is filled. Its name and one sentence
   are below the scale, and the button beside the heading explains all steps. Arrow keys, Home and End choose a step. The scale

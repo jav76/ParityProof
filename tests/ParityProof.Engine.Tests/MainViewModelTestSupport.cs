@@ -402,16 +402,18 @@ internal static class BackupReadings
     /// Waits until the last look at every backup folder is shown. A look that follows from a drive event runs on the
     /// dispatcher, so its queue has to be emptied too.
     /// </summary>
-    public static async Task WaitAsync(MainViewModel vm)
+    public static async Task WaitAsync(SetupViewModel setup)
     {
         Stopwatch watch = Stopwatch.StartNew();
-        while (vm.Setup.Destinations.Any(backup => backup.IsBeingRead))
+        while (setup.Destinations.Any(backup => backup.IsBeingRead))
         {
             Assert.True(watch.Elapsed < _timeout, "A backup folder was not read in time.");
             await Task.Delay(5);
             Dispatcher.CurrentDispatcher.RunJobs();
         }
     }
+
+    public static Task WaitAsync(MainViewModel vm) => WaitAsync(vm.Setup);
 }
 
 /// <summary>
