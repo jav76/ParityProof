@@ -64,6 +64,23 @@ public sealed class MainViewModelCopyStateTests
     }
 
     [Fact]
+    public void CopyToABackupFolderThatIsGone_CreatesNothingAndIsNeverSafe()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            using VerdictTestHarness harness = await VerifyCardWithMissingPhotosAsync();
+            MainViewModel vm = harness.ViewModel;
+            Directory.Delete(harness.BackupDir, recursive: true);
+
+            await vm.CopyMissingCommand.ExecuteAsync(null);
+
+            Assert.False(Directory.Exists(harness.BackupDir));
+            Assert.NotEqual(SafetyVerdictKind.Safe, vm.Verdict.Kind);
+            Assert.Contains("files not copied to 'ssd'", vm.Notice?.Message);
+        });
+    }
+
+    [Fact]
     public void CopyThatFailsForOneBackup_VerifiesAndStillNamesThatBackup()
     {
         UiThreadSimulator.Run(async () =>

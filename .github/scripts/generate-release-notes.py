@@ -234,7 +234,7 @@ def main():
         "- **Windows**: Download and run the `.msi` installer. Windows SmartScreen can warn about a new release until enough people have installed it. To continue, click **More info** and then **Run anyway**.",
         "- **macOS**: Download the `.dmg` file for your processor (Apple Silicon for M-series, Intel for older Macs). Double-click to open and drag ParityProof into your **Applications** folder.",
         "- **Linux**: For Debian or Ubuntu, install the `.deb` package via `sudo dpkg -i parityproof_*.deb` or through your desktop software center.",
-        "- **Linux (Flatpak)**: Run `flatpak install --user ./<file>` with the `.flatpak` file you downloaded. If your first card does not show up, restart ParityProof.",
+        "- **Linux (Flatpak)**: Run `flatpak install --user ./<file>` with the `.flatpak` file you downloaded. When you switch between a beta and a stable version, first remove the old one with `flatpak uninstall --user io.github.jav76.ParityProof`. If your first card does not show up, restart ParityProof.",
         "",
     ])
 

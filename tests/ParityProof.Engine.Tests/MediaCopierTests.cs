@@ -68,6 +68,28 @@ public sealed class MediaCopierTests : IDisposable
     }
 
     [Fact]
+    public async Task CopyMissingFilesAsync_NeverCreatesAMissingBackupFolder()
+    {
+        string cardDir = Directory.CreateDirectory(Path.Combine(_testDir, "card")).FullName;
+        string backupDir = Directory.CreateDirectory(Path.Combine(_testDir, "backup")).FullName;
+        string missingBackupDir = Path.Combine(_testDir, "not-connected", "backup");
+        List<MediaFile> files = new();
+        foreach (string name in new[] { "IMG_0001.JPG", "IMG_0002.JPG" })
+        {
+            string path = Path.Combine(cardDir, name);
+            File.WriteAllText(path, name);
+            files.Add(new MediaFile(name, path, name.Length, DateTime.UtcNow, MediaCategory.PhotoStandard));
+        }
+
+        CopyBatchResult result = await _copier.CopyMissingFilesAsync(files, new[] { missingBackupDir, backupDir });
+
+        Assert.False(Directory.Exists(Path.GetDirectoryName(missingBackupDir)));
+        Assert.Equal(2, result.FailedFileCount);
+        Assert.All(result.Failures, failure => Assert.Equal(missingBackupDir, failure.DestinationRootPath));
+        Assert.Equal(2, Directory.GetFiles(backupDir).Length);
+    }
+
+    [Fact]
     public async Task CopyMissingFilesAsync_PreservesSourceFileTimestamps()
     {
         string srcDir = Path.Combine(_testDir, "timestamp_src");

@@ -73,9 +73,10 @@ The release pipeline compiles standalone Native AOT binaries across **7 platform
 ### Flatpak
 [build-flatpak.sh](../packaging/linux/build-flatpak.sh) packages the published files as `io.github.jav76.ParityProof` on the `org.freedesktop.Platform` 26.08 runtime. Users get the runtime from Flathub.
 
-- **Branch**: `beta` if the version contains a hyphen, otherwise `stable`.
+- **Branch**: `beta` if the version contains a hyphen, otherwise `stable`. Users must not keep both installed: the file picker then cannot look up the app's permissions and returns every folder through the document portal.
 - **Sandbox access**: X11, the graphics card, and read and write access to the home folder, `/media`, `/run/media` and `/mnt`. No network access.
 - **Other folders**: The file picker returns them through the document portal, where a check could read a stale copy from memory. ParityProof refuses them as cards or backups. Reports can still be saved there.
+- **Folders the sandbox cannot see**: The app could create them, but only in memory. ParityProof refuses them, and a copy never creates a missing backup folder. This happens when a folder was allowed, or `/run/media` appeared, after the app started.
 - **Icon**: None yet, because the project has no icon of its own.
 - **Runtime updates**: To move to a newer runtime, change the version in `build-flatpak.sh` and in [setup-flatpak.sh](../.github/scripts/setup-flatpak.sh).
 

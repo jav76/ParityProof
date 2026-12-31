@@ -994,7 +994,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string? destinationPath,
         out string validationError)
     {
-        if (IsInDocumentPortal(sourcePath, out validationError) || IsInDocumentPortal(destinationPath, out validationError))
+        if (IsOutOfFlatpakReach(sourcePath, out validationError) ||
+            IsOutOfFlatpakReach(destinationPath, out validationError))
         {
             return false;
         }
@@ -1034,15 +1035,24 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         return true;
     }
 
-    private static bool IsInDocumentPortal(string? path, out string problem)
+    private static bool IsOutOfFlatpakReach(string? path, out string problem)
     {
-        bool isInPortal = DocumentPortal.Contains(path);
-        problem = isInPortal
-            ? $"Flatpak blocks direct access to '{Path.GetFileName(path!.Trim().TrimEnd('/'))}'. " +
-                "If it is on a newly inserted card, restart ParityProof. Otherwise allow the folder and restart: " +
-                "flatpak override --user --filesystem=<folder> io.github.jav76.ParityProof"
-            : string.Empty;
-        return isInPortal;
+        const string ALLOW_COMMAND = "flatpak override --user --filesystem=<folder> io.github.jav76.ParityProof";
+        string? advice = null;
+        if (DocumentPortal.Contains(path))
+        {
+            advice = $"Allow the folder, then restart ParityProof: {ALLOW_COMMAND} . If every folder is blocked, two " +
+                "versions are installed. Remove one: flatpak uninstall io.github.jav76.ParityProof";
+        }
+        else if (FlatpakSandbox.KeepsToItself(path))
+        {
+            advice = $"Restart ParityProof. If that does not help, allow the folder and restart again: {ALLOW_COMMAND}";
+        }
+
+        problem = advice is null
+            ? string.Empty
+            : $"Flatpak blocks direct access to '{Path.GetFileName(path!.Trim().TrimEnd('/'))}'. {advice}";
+        return advice is not null;
     }
 
     [RelayCommand]
@@ -1259,7 +1269,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (IsInDocumentPortal(trimmedSource, out string sourceProblem))
+        if (IsOutOfFlatpakReach(trimmedSource, out string sourceProblem))
         {
             ShowInputProblem(sourceProblem);
             return;
@@ -1668,7 +1678,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (IsInDocumentPortal(trimmedSource, out string sourceProblem))
+        if (IsOutOfFlatpakReach(trimmedSource, out string sourceProblem))
         {
             ShowInputProblem(sourceProblem);
             return;
@@ -1700,7 +1710,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         foreach (BackupDestination destination in destinationModels)
         {
-            if (IsInDocumentPortal(destination.RootPath, out string destinationProblem))
+            if (IsOutOfFlatpakReach(destination.RootPath, out string destinationProblem))
             {
                 ShowInputProblem(destinationProblem);
                 return;

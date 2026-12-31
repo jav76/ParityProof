@@ -149,6 +149,11 @@ Check the [Releases](https://github.com/jav76/ParityProof/releases) page to down
 
 Install the downloaded file with `flatpak install --user ./<file>.flatpak`.
 
+When you switch between a beta and a stable version, remove the old one first. With both installed, every folder you pick is blocked:
+```bash
+flatpak uninstall --user io.github.jav76.ParityProof
+```
+
 The app runs in a sandbox. It can read and write your home folder, `/media`, `/run/media` and `/mnt`, and has no network access.
 
 - **A new card does not show up**: Restart ParityProof. On Fedora and Arch, this can happen with the first card after you start the computer.
