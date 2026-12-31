@@ -1,0 +1,138 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ParityProof.App.ViewModels"
+             xmlns:controls="using:ParityProof.App.Controls"
+             xmlns:conv="using:ParityProof.App.Converters"
+             xmlns:views="using:ParityProof.App.Views"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="500"
+             x:Class="ParityProof.App.Views.DuplicatesView"
+             x:DataType="vm:MainViewModel"
+             AutomationProperties.AccessibilityView="Raw" ClipToBounds="False">
+
+    <Design.DataContext>
+        <x:Static Member="vm:DesignTimeData.MainViewModel" />
+    </Design.DataContext>
+
+    <Grid RowDefinitions="Auto,Auto,*" Margin="24,16,24,20">
+        <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="8" Margin="0,0,0,12" IsVisible="{Binding HasDuplicateScanResult}">
+            <HeaderedContentControl Classes="total" Header="Duplicate groups" Content="{Binding FilteredDuplicateGroups.Count}"/>
+            <HeaderedContentControl Grid.Column="1" Classes="total" Header="Duplicate copies" Content="{Binding DuplicateFilesCount}"/>
+            <HeaderedContentControl Grid.Column="2" Classes="total" Header="Reclaimable" Content="{Binding ReclaimableSpaceFormatted}"/>
+            <HeaderedContentControl Grid.Column="3" Classes="total" Header="Multi-drive files" Content="{Binding CrossDestinationRedundantCount}"/>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,12" IsVisible="{Binding CanScanDuplicatesAgain}">
+            <WrapPanel ItemSpacing="4" VerticalAlignment="Center" IsVisible="{Binding CanFilterDuplicateGroups}">
+                <RadioButton IsChecked="{Binding DuplicateFilterMode, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=All}"
+                             Content="All groups" GroupName="DuplicateFilters" Classes="tab"/>
+                <RadioButton IsChecked="{Binding DuplicateFilterMode, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=DuplicatesOnly}"
+                             Content="Same-drive waste only" GroupName="DuplicateFilters" Classes="tab"/>
+                <RadioButton IsChecked="{Binding DuplicateFilterMode, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=RedundancyOnly}"
+                             Content="Multi-drive redundancy only" GroupName="DuplicateFilters" Classes="tab"/>
+            </WrapPanel>
+            <Button Grid.Column="1" Content="Scan again" Command="{Binding ScanDuplicatesCommand}" Classes="secondary compact"
+                    AutomationProperties.Name="{views:WithKeys 'Scan for duplicates again ([ScanDuplicates])'}" ToolTip.Tip="{views:WithKeys [ScanDuplicates]}"/>
+        </Grid>
+
+        <!-- Shown whenever the group list is not: says whether a scan ran and what it found -->
+        <Border Grid.Row="2" Classes="panel" Padding="24"
+                IsVisible="{Binding !HasVisibleDuplicateGroups}" VerticalAlignment="Top">
+            <StackPanel Spacing="8" HorizontalAlignment="Center">
+                <Grid ColumnDefinitions="Auto,*" HorizontalAlignment="Center">
+                    <controls:Icon Grid.Column="0" Data="{StaticResource IconDone}" Width="20" Height="20" Margin="0,0,8,0"
+                                   IsVisible="{Binding IsDuplicateAllClear}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding DuplicateMessage}" Classes="heading"
+                               TextWrapping="Wrap" TextAlignment="Center"/>
+                </Grid>
+                <TextBlock Text="{Binding DuplicateMessageDetail}" Classes="supporting"
+                           TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
+                <Button Content="Scan for duplicates" Command="{Binding ScanDuplicatesCommand}" Classes="secondary"
+                        AutomationProperties.Name="{views:WithKeys 'Scan for duplicates ([ScanDuplicates])'}" ToolTip.Tip="{views:WithKeys [ScanDuplicates]}"
+                        IsVisible="{Binding IsDuplicateScanNeeded}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                <Button Content="Clear filter" Command="{Binding ClearDuplicateFiltersCommand}" Classes="secondary"
+                        IsVisible="{Binding AreDuplicateGroupsHiddenByFilter}" HorizontalAlignment="Center" Margin="0,8,0,0"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Virtualized ListBox of Duplicate Groups -->
+        <ListBox Grid.Row="2" ItemsSource="{Binding FilteredDuplicateGroups}"
+                 IsVisible="{Binding HasVisibleDuplicateGroups}"
+                 Background="Transparent" BorderThickness="0" Padding="0">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel />
+                </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.Styles>
+                <Style Selector="ListBoxItem">
+                    <Setter Property="Padding" Value="0,0,0,8"/>
+                    <Setter Property="Background" Value="Transparent"/>
+                </Style>
+                <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+                    <Setter Property="Background" Value="Transparent"/>
+                </Style>
+                <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+                    <Setter Property="Background" Value="Transparent"/>
+                </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:DuplicateGroupViewModel">
+                    <Border Classes="panel" Padding="12,10,12,4">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="{Binding FileName}" Classes="heading" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding FileSizeFormatted}" Classes="supporting" VerticalAlignment="Center"/>
+                                    <Border Classes="badge" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding RedundancyText}" Classes="supporting"/>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="Reclaimable" Classes="caption" VerticalAlignment="Center"/>
+                                    <TextBlock Text="{Binding ReclaimableBytesFormatted}" Classes="figures" FontWeight="SemiBold" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimary}"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <ItemsControl ItemsSource="{Binding Files}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:DuplicateFileItemViewModel">
+                                        <Border Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,6">
+                                            <Border.ContextMenu>
+                                                <ContextMenu>
+                                                    <MenuItem Header="Reveal in File Manager" Command="{Binding RevealInFolderCommand}">
+                                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconFolder}"/></MenuItem.Icon>
+                                                    </MenuItem>
+                                                    <MenuItem Header="Open in Default App" Command="{Binding OpenFileCommand}">
+                                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconOpen}"/></MenuItem.Icon>
+                                                    </MenuItem>
+                                                    <Separator/>
+                                                    <MenuItem Header="Copy Full Path" Command="{Binding CopyFullPathCommand}">
+                                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconCopy}"/></MenuItem.Icon>
+                                                    </MenuItem>
+                                                    <MenuItem Header="Copy Relative Path" Command="{Binding CopyRelativePathCommand}">
+                                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconCopy}"/></MenuItem.Icon>
+                                                    </MenuItem>
+                                                </ContextMenu>
+                                            </Border.ContextMenu>
+                                            <Grid ColumnDefinitions="90,Auto,*,Auto" ColumnSpacing="8">
+                                                <TextBlock Grid.Column="0" Text="{Binding RoleText}" Classes="supporting" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding DestinationName}" Classes="supporting" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="2" Text="{Binding FullPath}" Classes="data"
+                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FullPath}"/>
+                                                <Button Grid.Column="3" Content="Reveal in Folder" Command="{Binding RevealInFolderCommand}"
+                                                        Classes="secondary compact" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</UserControl>

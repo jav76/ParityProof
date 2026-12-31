@@ -76,6 +76,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public const double MAX_TEXT_SCALE = 1.60;
     public const double DEFAULT_TEXT_SCALE = 1.0;
     public const double TEXT_SCALE_STEP = 0.10;
+    public const double DEFAULT_SIDEBAR_WIDTH = 300;
+    public const double DEFAULT_INSPECTOR_WIDTH = 360;
 
     /// <summary>
     /// Used until the parity strip knows how many cells it has room for. This is about its capacity at 1440 px.
@@ -137,6 +139,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     // Not while an operation runs: another mode or file filter would discard its results.
     [RelayCommand(CanExecute = nameof(CanStartOperation))]
     private void ResetPreferences() => PreferencesResetRequested?.Invoke(this, EventArgs.Empty);
+
+    internal event EventHandler? SearchFocusRequested;
+
+    [RelayCommand]
+    private void FocusSearch() => SearchFocusRequested?.Invoke(this, EventArgs.Empty);
 
     public string CancelConfirmationMessage => _shownOperation.Kind == OperationKind.BackupCopy
         ? "Any partial file transfer will be safely removed."
@@ -488,10 +495,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     [ObservableProperty]
-    private double _sidebarWidth = 300;
+    private double _sidebarWidth = DEFAULT_SIDEBAR_WIDTH;
 
     [ObservableProperty]
-    private double _inspectorWidth = 360;
+    private double _inspectorWidth = DEFAULT_INSPECTOR_WIDTH;
 
     [RelayCommand]
     private void CloseInspector()

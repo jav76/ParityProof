@@ -1,0 +1,125 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ParityProof.App.ViewModels"
+             xmlns:controls="using:ParityProof.App.Controls"
+             xmlns:conv="using:ParityProof.App.Converters"
+             xmlns:views="using:ParityProof.App.Views"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="1100" d:DesignHeight="50"
+             x:Class="ParityProof.App.Views.FileToolbarView"
+             x:DataType="vm:MainViewModel"
+             AutomationProperties.AccessibilityView="Raw" ClipToBounds="False">
+
+    <Design.DataContext>
+        <x:Static Member="vm:DesignTimeData.MainViewModel" />
+    </Design.DataContext>
+
+    <UserControl.Styles>
+        <!-- The tools of the file list go beside its tabs, or below them when there is not enough room. -->
+        <Style Selector="StackPanel#FileTools">
+            <Setter Property="Grid.Column" Value="1"/>
+        </Style>
+        <ContainerQuery Name="results" Query="max-width:1020">
+            <Style Selector="StackPanel#FileTools">
+                <Setter Property="Grid.Column" Value="0"/>
+                <Setter Property="Grid.ColumnSpan" Value="2"/>
+                <Setter Property="Grid.Row" Value="1"/>
+                <Setter Property="Margin" Value="10,4,0,6"/>
+            </Style>
+        </ContainerQuery>
+    </UserControl.Styles>
+
+    <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
+        <Grid x:Name="FileToolbar" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16" Margin="14,6,24,0">
+            <!-- Filter Tabs -->
+            <WrapPanel ItemSpacing="4">
+                <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=All}"
+                             AutomationProperties.Name="{views:WithKeys 'Filter All Media Files ([ShowAll])'}" GroupName="FileTabs" Classes="tab">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="All"/>
+                        <TextBlock Text="{Binding TotalFiles, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding AreCountsShown}"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Verified}"
+                             AutomationProperties.Name="{views:WithKeys 'Filter Verified Media Files ([ShowVerified])'}" GroupName="FileTabs" Classes="tab">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <controls:StatusMark Status="Verified" ShowLabel="False" Size="12"/>
+                        <TextBlock Text="Verified"/>
+                        <TextBlock Text="{Binding VerifiedCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding AreCountsShown}"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Missing}"
+                             AutomationProperties.Name="{views:WithKeys 'Filter Missing Media Files ([ShowMissing])'}" GroupName="FileTabs" Classes="tab">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <controls:StatusMark Status="Missing" ShowLabel="False" Size="12"/>
+                        <TextBlock Text="Missing"/>
+                        <TextBlock Text="{Binding MissingCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding AreCountsShown}"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Partial}"
+                             AutomationProperties.Name="{views:WithKeys 'Filter Partially Backed Up Media Files ([ShowPartial])'}" GroupName="FileTabs" Classes="tab">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <controls:StatusMark Status="Partial" ShowLabel="False" Size="12"/>
+                        <TextBlock Text="Partial"/>
+                        <TextBlock Text="{Binding PartialCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding AreCountsShown}"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Corrupt}"
+                             AutomationProperties.Name="{views:WithKeys 'Filter Corrupt Media Files ([ShowCorrupt])'}" GroupName="FileTabs" Classes="tab">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <controls:StatusMark Status="Corrupt" ShowLabel="False" Size="12"/>
+                        <TextBlock Text="Corrupt"/>
+                        <TextBlock Text="{Binding CorruptCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding AreCountsShown}"/>
+                    </StackPanel>
+                </RadioButton>
+                <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Duplicates}"
+                             AutomationProperties.Name="{views:WithKeys 'Filter Duplicate Media Files ([ShowDuplicates])'}" GroupName="FileTabs" Classes="tab">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <TextBlock Text="Duplicates"/>
+                        <TextBlock Text="{Binding DuplicateFilesCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasDuplicates}"/>
+                    </StackPanel>
+                </RadioButton>
+            </WrapPanel>
+
+            <!-- Search Box & Column Visibility Flyout & Inspector Toggle -->
+            <StackPanel x:Name="FileTools" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                        IsVisible="{Binding AreFileToolsShown}">
+                <TextBox x:Name="SearchBox" Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="{views:WithKeys 'Search files... ([Search])'}" Width="200"
+                         AutomationProperties.Name="{views:WithKeys 'Search Media Files ([Search])'}"
+                         ToolTip.Tip="{views:WithKeys 'Search media by filename or relative path ([Search])'}"/>
+                <ToggleButton IsChecked="{Binding IsInspectorOpen, Mode=TwoWay}"
+                              AutomationProperties.Name="{views:WithKeys 'Toggle Media Inspector Panel ([CloseInspector])'}"
+                              Classes="secondary compact"
+                              ToolTip.Tip="{views:WithKeys 'Toggle Media Inspector Panel ([CloseInspector])'}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <controls:Icon Data="{StaticResource IconSidePanel}"/>
+                        <TextBlock Text="Inspector" AutomationProperties.AccessibilityView="Raw"/>
+                    </StackPanel>
+                </ToggleButton>
+                <Button AutomationProperties.Name="Toggle Column Visibility"
+                        Classes="secondary compact">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="Columns" AutomationProperties.AccessibilityView="Raw"/>
+                        <controls:Icon Data="{StaticResource IconExpand}"/>
+                    </StackPanel>
+                    <Button.Flyout>
+                        <Flyout Placement="BottomEdgeAlignedRight">
+                            <Border Classes="panel" TextElement.FontFamily="{StaticResource FontText}">
+                                <StackPanel Spacing="6" MinWidth="140">
+                                    <TextBlock Text="Columns" Classes="caption" Margin="0,0,0,4"/>
+                                    <CheckBox Content="File Type" IsChecked="{Binding ShowTypeColumn}" FontSize="{StaticResource FontSizeSmall}"/>
+                                    <CheckBox Content="File Name" IsChecked="{Binding ShowFileColumn}" FontSize="{StaticResource FontSizeSmall}"/>
+                                    <CheckBox Content="Size" IsChecked="{Binding ShowSizeColumn}" FontSize="{StaticResource FontSizeSmall}"/>
+                                    <CheckBox Content="Status" IsChecked="{Binding ShowStatusColumn}" FontSize="{StaticResource FontSizeSmall}"/>
+                                    <CheckBox Content="Backups" IsChecked="{Binding ShowBackupColumns}" FontSize="{StaticResource FontSizeSmall}"/>
+                                    <CheckBox Content="Folder" IsChecked="{Binding ShowFolderColumn}" FontSize="{StaticResource FontSizeSmall}"/>
+                                </StackPanel>
+                            </Border>
+                        </Flyout>
+                    </Button.Flyout>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

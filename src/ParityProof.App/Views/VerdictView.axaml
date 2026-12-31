@@ -104,8 +104,8 @@
                             </Button.Flyout>
                         </Button>
                         <Button Content="{Binding CopyButtonText}" Command="{Binding CopyMissingCommand}"
-                                AutomationProperties.Name="{Binding CopyButtonText, StringFormat='{}{0} to the backups (Ctrl+Shift+C)'}"
-                                ToolTip.Tip="Copies the files to every backup that needs them, then checks again (Ctrl+Shift+C)"
+                                AutomationProperties.Name="{Binding CopyButtonText, StringFormat={views:WithKeys '{}{0} to the backups ([Copy])'}}"
+                                ToolTip.Tip="{views:WithKeys 'Copies the files to every backup that needs them, then checks again ([Copy])'}"
                                 IsVisible="{Binding HasUnprotectedFiles}"
                                 Classes.primary="{Binding IsCopyNext}" Classes.secondary="{Binding !IsCopyNext}"/>
                     </StackPanel>

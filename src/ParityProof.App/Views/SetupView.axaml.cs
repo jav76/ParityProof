@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -13,6 +14,7 @@ namespace ParityProof.App.Views;
 public partial class SetupView : UserControl
 {
     private SetupViewModel? _setup;
+    private Window? _window;
 
     public SetupView()
     {
@@ -33,6 +35,28 @@ public partial class SetupView : UserControl
             _setup.ProblemFocusRequested += OnProblemFocusRequested;
         }
     }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _window = TopLevel.GetTopLevel(this) as Window;
+        if (_window is not null)
+        {
+            _window.Activated += OnWindowActivated;
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (_window is not null)
+        {
+            _window.Activated -= OnWindowActivated;
+        }
+    }
+
+    // A folder can come or go without a drive event, for example on a network share.
+    private void OnWindowActivated(object? sender, EventArgs e) => _setup?.RefreshBackups();
 
     // Later, because the problem takes no room before the next layout, and has to be scrolled into view with its field.
     private void OnProblemFocusRequested(object? sender, EventArgs e) =>
