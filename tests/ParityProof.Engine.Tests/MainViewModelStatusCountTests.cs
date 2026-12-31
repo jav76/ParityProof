@@ -58,7 +58,7 @@ public sealed class MainViewModelStatusCountTests
 
             Assert.Equal(
                 "2 files are missing from every backup. 1 file has a corrupt or unreadable copy. " +
-                "Another 3 files are on only some of the backups.",
+                "Another 3 files are on only some of the backups. Checked 2 backups: ssd and nas.",
                 vm.Verdict.Explanation);
         });
     }
@@ -71,7 +71,9 @@ public sealed class MainViewModelStatusCountTests
             using VerdictTestHarness harness = new();
             await harness.VerifySafeCardAsync();
 
-            Assert.Equal("The only file has a good copy on every backup.", harness.ViewModel.Verdict.Explanation);
+            Assert.Equal(
+                "The only file has a good copy on every backup. Checked 1 backup: ssd.",
+                harness.ViewModel.Verdict.Explanation);
         });
     }
 

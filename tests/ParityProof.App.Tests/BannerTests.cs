@@ -71,9 +71,17 @@ public sealed class BannerTests : MainWindowTest
     }
 
     [AvaloniaTheory]
-    [InlineData(960, 650, 5)]
-    [InlineData(1440, 900, 2)]
-    public async Task Notice_IsShownNextToTheVerdictAndLeavesRoomForTheFiles(double width, double height, int backupCount)
+    [InlineData(
+        960,
+        650,
+        5,
+        "40 files are missing from every backup. Checked 5 backups: Backup 1, Backup 2, Backup 3 and 2 more.")]
+    [InlineData(1440, 900, 2, "40 files are missing from every backup. Checked 2 backups: Backup 1 and Backup 2.")]
+    public async Task Notice_IsShownNextToTheVerdictAndLeavesRoomForTheFiles(
+        double width,
+        double height,
+        int backupCount,
+        string explanation)
     {
         MainWindowHarness app = Open(width, height, backupCount);
         app.Engine.Files = Enumerable.Repeat(MediaStatus.Missing, 40).ToArray();
@@ -83,7 +91,7 @@ public sealed class BannerTests : MainWindowTest
         RemoveAnotherDrive(app);
 
         app.AssertFullyVisible(FindText(app, "Do not format this card"));
-        app.AssertFullyVisible(FindText(app, "40 files are missing from every backup."));
+        app.AssertFullyVisible(FindText(app, explanation));
         app.AssertFullyVisible(FindText(app, "Drive removed: /media/other-drive"));
         DataGridRowsPresenter rows = app.Window.GetVisualDescendants().OfType<DataGridRowsPresenter>().Single();
         double visibleRows = app.VisibleHeight(rows) / ROW_HEIGHT;

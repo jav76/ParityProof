@@ -11,6 +11,7 @@ namespace ParityProof.Core.Models;
 public sealed record SafetyVerdict
 {
     private const int MAX_NAMED_FILE_TYPES = 3;
+    private const int MAX_NAMED_BACKUPS = 3;
 
     private SafetyVerdict(SafetyVerdictKind kind, string headline, string explanation)
     {
@@ -38,30 +39,90 @@ public sealed record SafetyVerdict
 
     public static SafetyVerdict From(VerificationSummary summary) => summary.SafetyStatus switch
     {
-        OverallSafetyStatus.SafeToFormat => new SafetyVerdict(
+        OverallSafetyStatus.SafeToFormat when !HasDisconnectedBackup(summary) => new SafetyVerdict(
             SafetyVerdictKind.Safe,
             "This card is safe to format",
-            ExplainSafe(summary) + ExplainSkippedFiles(summary)),
-        OverallSafetyStatus.NotFullyChecked => new SafetyVerdict(
-            SafetyVerdictKind.NotFullyChecked,
-            "Not every file on this card was checked",
-            $"{ExplainSafe(summary)}{ExplainSkippedFiles(summary)} " +
-            "Choose a wider filter and verify again before you format the card."),
+            ExplainSafe(summary) + ExplainSkippedFiles(summary) + ExplainBackups(summary)),
+        OverallSafetyStatus.SafeToFormat or OverallSafetyStatus.NotFullyChecked => ExplainNotFullyChecked(summary),
         OverallSafetyStatus.PartiallyBackedUp => new SafetyVerdict(
             SafetyVerdictKind.Partial,
             "Some backups are missing files",
             $"Every file is on at least one backup, but {FormatFiles(summary.PartiallyVerifiedFiles, "is", "are")} " +
-            "not on all of them." + ExplainSkippedFiles(summary)),
+            "not on all of them." + ExplainSkippedFiles(summary) + ExplainBackups(summary)),
         OverallSafetyStatus.NoMediaFound => new SafetyVerdict(
             SafetyVerdictKind.NoMedia,
             summary.SkippedFileTypes.Count == 0 ? "No photos or videos found" : "No files match the file filter",
             "Nothing was checked, so do not format this card. Check the folder and the file filter." +
-            ExplainSkippedFiles(summary)),
+            ExplainSkippedFiles(summary) + ExplainUncheckedBackups(summary)),
         _ => new SafetyVerdict(
             SafetyVerdictKind.Unsafe,
             "Do not format this card",
-            ExplainUnsafe(summary) + ExplainSkippedFiles(summary))
+            ExplainUnsafe(summary) + ExplainSkippedFiles(summary) + ExplainBackups(summary))
     };
+
+    private static bool HasDisconnectedBackup(VerificationSummary summary) =>
+        summary.Backups is { NotConnected.Count: > 0 };
+
+    private static SafetyVerdict ExplainNotFullyChecked(VerificationSummary summary)
+    {
+        (string headline, string advice) = (HasDisconnectedBackup(summary), summary.SkippedFileTypes.Any(type => type.IsMedia())) switch
+        {
+            (true, true) => (
+                "Not everything was checked",
+                "Connect every backup, choose a wider filter"),
+            (true, false) => (
+                "Not every backup was checked",
+                summary.Backups!.NotConnected.Count == 1 ? "Connect it" : "Connect them"),
+            _ => (
+                "Not every file on this card was checked",
+                "Choose a wider filter")
+        };
+        return new SafetyVerdict(
+            SafetyVerdictKind.NotFullyChecked,
+            headline,
+            $"{ExplainSafe(summary)}{ExplainSkippedFiles(summary)}{ExplainBackups(summary)} " +
+            $"{advice} and verify again before you format the card.");
+    }
+
+    private static string FormatEveryBackup(VerificationSummary summary) =>
+        summary.Backups is { NotConnected.Count: > 0 } or { TurnedOff.Count: > 0 } ? "every checked backup" : "every backup";
+
+    // Without this, a card that was checked with fewer backups than usual would look like any other.
+    private static string ExplainBackups(VerificationSummary summary)
+    {
+        if (summary.Backups is not { Checked.Count: > 0 } backups)
+        {
+            return ExplainUncheckedBackups(summary);
+        }
+
+        int total = backups.Checked.Count + backups.NotConnected.Count + backups.TurnedOff.Count;
+        string count = backups.Checked.Count == total ? $"{total}" : $"{backups.Checked.Count} of {total}";
+        return $" Checked {count} {(total == 1 ? "backup" : "backups")}: {FormatNames(backups.Checked)}." +
+            ExplainUncheckedBackups(summary);
+    }
+
+    private static string ExplainUncheckedBackups(VerificationSummary summary) => summary.Backups is null
+        ? string.Empty
+        : ExplainUnchecked(summary.Backups.NotConnected, "not connected") +
+            ExplainUnchecked(summary.Backups.TurnedOff, "turned off");
+
+    private static string ExplainUnchecked(IReadOnlyList<BackupDestination> backups, string reason) => backups.Count switch
+    {
+        0 => string.Empty,
+        1 => $" {backups[0].Name} was {reason}.",
+        _ => $" {FormatNames(backups)} were {reason}."
+    };
+
+    private static string FormatNames(IReadOnlyList<BackupDestination> backups)
+    {
+        List<string> names = backups.Take(MAX_NAMED_BACKUPS).Select(backup => backup.Name).ToList();
+        if (backups.Count > MAX_NAMED_BACKUPS)
+        {
+            names.Add($"{backups.Count - MAX_NAMED_BACKUPS} more");
+        }
+
+        return names.Count == 1 ? names[0] : $"{string.Join(", ", names.SkipLast(1))} and {names[^1]}";
+    }
 
     private static string ExplainSafe(VerificationSummary summary)
     {
@@ -69,8 +130,8 @@ public sealed record SafetyVerdict
         string files = summary.TotalFiles == 1 ? $"The only {kind}file" : $"All {summary.TotalFiles} {kind}files";
         string verb = summary.TotalFiles == 1 ? "has" : "have";
         return summary.Mode == VerificationMode.SuperFast
-            ? $"{files} {verb} a match on every backup by name and size. Super-Fast does not read the files."
-            : $"{files} {verb} a good copy on every backup.";
+            ? $"{files} {verb} a match on {FormatEveryBackup(summary)} by name and size. Super-Fast does not read the files."
+            : $"{files} {verb} a good copy on {FormatEveryBackup(summary)}.";
     }
 
     private static string ExplainUnsafe(VerificationSummary summary)
@@ -84,7 +145,7 @@ public sealed record SafetyVerdict
 
         if (summary.MissingFiles > 0)
         {
-            sentences.Add($"{FormatFiles(summary.MissingFiles, "is", "are")} missing from every backup.");
+            sentences.Add($"{FormatFiles(summary.MissingFiles, "is", "are")} missing from {FormatEveryBackup(summary)}.");
         }
 
         // One backup can hold a good copy of a file while another holds a bad one, so this must not say that the

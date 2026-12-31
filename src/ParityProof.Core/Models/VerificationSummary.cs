@@ -30,5 +30,21 @@ public sealed record VerificationSummary(
     /// </summary>
     public IReadOnlyList<SkippedFileType> SkippedFileTypes { get; init; } = [];
 
+    /// <summary>
+    /// Null when the check was not started for a list of backups that the user has set up.
+    /// </summary>
+    public BackupCoverage? Backups { get; init; }
+
+    /// <summary>
+    /// Adds which backups were checked. A card is never safe when one of them should have been checked and was not.
+    /// </summary>
+    public VerificationSummary WithBackups(BackupCoverage backups) => this with
+    {
+        Backups = backups,
+        SafetyStatus = SafetyStatus == OverallSafetyStatus.SafeToFormat && backups.NotConnected.Count > 0
+            ? OverallSafetyStatus.NotFullyChecked
+            : SafetyStatus
+    };
+
     public string GetFolderLabel(string folder) => folder == "." ? SourcePath : folder;
 }

@@ -11,7 +11,10 @@ namespace ParityProof.Engine.Reporting;
 
 public sealed record JsonReportPayload(
     VerificationSummary Summary,
-    IReadOnlyList<VerificationResultItem> Results);
+    IReadOnlyList<VerificationResultItem> Results)
+{
+    public SafetyVerdict Verdict => SafetyVerdict.From(Summary);
+}
 
 // HexUInt64JsonConverter applies to every ulong in the report graph, so report models reserve ulong for hashes.
 // ReportGeneratorTests.JsonReportModels_ReserveUInt64ForHashes fails if a non-hash ulong is added.

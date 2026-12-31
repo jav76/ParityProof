@@ -252,6 +252,38 @@ public sealed class PreferencesStoreTests : IDisposable
     }
 
     [Fact]
+    public void ARemovedBackup_LeavesTheFileEvenIfTheFirstSaveFails()
+    {
+        WriteFile("""
+            {
+              "backups": {
+                "/media/nas/": { "name": "NAS", "color": "red" },
+                "/media/ssd": { "name": "SSD", "isEnabled": false, "volumeId": "8202-B53A" }
+              }
+            }
+            """);
+        PreferencesStore store = new(_filePath);
+        AppPreferences loaded = store.Load();
+        AppPreferences changes = new AppPreferences
+        {
+            Backups = new Dictionary<string, SavedBackup> { ["/MEDIA/NAS"] = new() { Name = "Studio NAS", IsEnabled = true } }
+        }.ChangesSince(loaded);
+
+        using (File.Open(_filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            store.Save(changes);
+        }
+
+        store.Save(new AppPreferences { TextScale = 1.2 });
+
+        AppPreferences saved = new PreferencesStore(_filePath).Load();
+        KeyValuePair<string, SavedBackup> backup = Assert.Single(saved.Backups!);
+        Assert.Equal(("/media/nas/", "Studio NAS", true), (backup.Key, backup.Value.Name, backup.Value.IsEnabled));
+        Assert.Equal("red", backup.Value.UnknownValues?["color"].GetString());
+        Assert.Equal(1.2, saved.TextScale);
+    }
+
+    [Fact]
     public void Save_WithoutChanges_CreatesNothing()
     {
         new PreferencesStore(_filePath).Save(new AppPreferences());

@@ -11,7 +11,8 @@ internal static class BackupNames
 {
     /// <summary>
     /// Adds parent folders to names that occur more than once: "Photos" becomes "Samsung T7/Photos". The names get as
-    /// short as possible, but long enough to tell the backups apart.
+    /// short as possible, but long enough to tell the backups apart. A name that the user chose stays in front of them:
+    /// "Archive (Samsung T7/Photos)".
     /// </summary>
     public static IReadOnlyList<BackupDestination> MakeDistinct(IReadOnlyList<BackupDestination> backups)
     {
@@ -31,8 +32,22 @@ internal static class BackupNames
 
             foreach ((int index, string[] path) in sameName.Zip(folders))
             {
-                named[index] = backups[index] with { Name = GetEnd(path, depth) };
+                string name = backups[index].Name;
+                string end = GetEnd(path, depth);
+                named[index] = backups[index] with
+                {
+                    Name = string.Equals(name, path.LastOrDefault(), StringComparison.OrdinalIgnoreCase) ? end : $"{name} ({end})"
+                };
             }
+        }
+
+        // The user can also choose a name that looks like one of these.
+        foreach (int index in Enumerable.Range(0, named.Length)
+            .GroupBy(index => named[index].Name, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.Count() > 1)
+            .SelectMany(group => group))
+        {
+            named[index] = named[index] with { Name = $"{backups[index].Name} ({backups[index].RootPath})" };
         }
 
         return named;

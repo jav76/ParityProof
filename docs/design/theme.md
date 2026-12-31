@@ -132,6 +132,14 @@ Show an icon with the `Icon` control: `<controls:Icon Data="{StaticResource Icon
 **Source and license:** all icons were drawn for ParityProof and use the license of the project (MIT). None comes from an
 icon set.
 
+## Backups
+
+- **`BackupCard`:** one backup in the setup. It says "Checking..." when a drive takes more than half a second to answer, and
+  shows the "Not checked" mark with "Not connected", "Different drive" or "Blocked by Flatpak". Free space is only shown
+  while the backup is connected.
+- **`BackupQuestionView`:** a `notice warning` with buttons below the banner. It appears when an operation needs a backup that
+  is not there. The keyboard focus moves to its first button, and back when it is answered.
+
 ## File list
 
 `FileTable` is the `DataGrid` for the files of a check. It adds one status column per backup after the overall status.

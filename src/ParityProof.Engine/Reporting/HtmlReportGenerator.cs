@@ -44,6 +44,7 @@ public sealed class HtmlReportGenerator : IReportGenerator
         sb.AppendLine("  <div class=\"container\">");
         AppendVerdict(sb, summary);
         AppendBackups(sb, summary, results);
+        AppendBackupFolders(sb, summary);
 
         sb.AppendLine("    <div class=\"meta-grid\">");
         sb.AppendLine($"      <div class=\"card\"><div>Source Path</div><div class=\"val\" style=\"font-size: 1rem; word-break: break-all;\">{WebUtility.HtmlEncode(summary.SourcePath)}</div></div>");
@@ -92,7 +93,7 @@ public sealed class HtmlReportGenerator : IReportGenerator
             StringBuilder destDetails = new();
             foreach (FileMatchStatus status in item.DestinationStatuses.Values)
             {
-                destDetails.Append(FormatDestinationLine(status));
+                destDetails.Append(FormatDestinationLine(summary, status));
             }
             string destText = destDetails.ToString();
 
@@ -187,7 +188,7 @@ public sealed class HtmlReportGenerator : IReportGenerator
         VerificationSummary summary,
         IReadOnlyList<VerificationResultItem> results)
     {
-        BackupDestination[] destinations = ReportFormatting.CollectDestinations(results)
+        BackupDestination[] destinations = ReportFormatting.CollectDestinations(summary, results)
             .Select(destination => new BackupDestination(destination.Id, destination.Label, destination.Label))
             .ToArray();
         if (destinations.Length == 0)
@@ -217,6 +218,24 @@ public sealed class HtmlReportGenerator : IReportGenerator
             ? " Super-Fast compares only names and sizes, so a verified file is one with the same name and size."
             : string.Empty;
         sb.AppendLine($"    <p class=\"supporting\">{marks} Only these backups were checked.{superFast}</p>");
+    }
+
+    // The strips have only the names, which the user can choose freely.
+    private static void AppendBackupFolders(StringBuilder sb, VerificationSummary summary)
+    {
+        if (summary.Backups is null)
+        {
+            return;
+        }
+
+        sb.AppendLine("    <ul>");
+        foreach ((BackupDestination backup, string coverage) in ReportFormatting.DescribeCoverage(summary.Backups))
+        {
+            sb.AppendLine(
+                $"      <li>{WebUtility.HtmlEncode(backup.Name)}: {coverage}, " +
+                $"<code>{WebUtility.HtmlEncode(backup.RootPath)}</code></li>");
+        }
+        sb.AppendLine("    </ul>");
     }
 
     private static void AppendBackup(StringBuilder sb, ParityMap map, ParityMapRow row)
@@ -314,9 +333,9 @@ public sealed class HtmlReportGenerator : IReportGenerator
     }
 
     // Root paths can contain ": " and ", ", so each destination gets its own line with the path set apart.
-    private static string FormatDestinationLine(FileMatchStatus status)
+    private static string FormatDestinationLine(VerificationSummary summary, FileMatchStatus status)
     {
-        string encodedLabel = WebUtility.HtmlEncode(ReportFormatting.GetDestinationLabel(status));
+        string encodedLabel = WebUtility.HtmlEncode(ReportFormatting.GetDestinationLabel(summary, status));
         return $"<div class=\"dest-line\"><code class=\"dest-label\">{encodedLabel}</code>: {status.Status}</div>";
     }
 

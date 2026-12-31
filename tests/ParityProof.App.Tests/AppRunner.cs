@@ -21,11 +21,12 @@ internal static class AppRunner
     public static void Run(
         IIndexCache indexCache,
         IDriveDetector driveDetector,
+        IVolumeIdentifier volumeIdentifier,
         string preferencesPath,
         Func<Window, MainViewModel, ClassicDesktopStyleApplicationLifetime, Task> script)
     {
         using ClassicDesktopStyleApplicationLifetime desktop = new();
-        App.CreateMainWindow(desktop, indexCache, driveDetector, new PreferencesStore(preferencesPath));
+        App.CreateMainWindow(desktop, indexCache, driveDetector, volumeIdentifier, new PreferencesStore(preferencesPath));
         Window window = desktop.MainWindow!;
         Exception? failure = null;
         Dispatcher.UIThread.Post(async () =>

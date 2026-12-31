@@ -22,11 +22,15 @@ public partial class MainWindow : Window
     private Point _dragStartPoint;
     private double _dragStartWidth;
     private bool _closeRequested;
+    private bool _hasBackupQuestion;
     private MainViewModel? _viewModel;
 
     public MainWindow()
     {
         InitializeComponent();
+
+        // A folder can come or go without a drive event, for example on a network share.
+        Activated += OnActivated;
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -83,7 +87,33 @@ public partial class MainWindow : Window
                 _closeRequested = false;
             }
         }
+        else if (e.PropertyName == nameof(MainViewModel.BackupQuestion))
+        {
+            bool isNew = vm.HasBackupQuestion && !_hasBackupQuestion;
+            _hasBackupQuestion = vm.HasBackupQuestion;
+            Dispatcher.UIThread.Post(() => MoveFocusForBackupQuestion(isNew), DispatcherPriority.Loaded);
+        }
     }
+
+    // The question comes after a click on a button that is disabled by then, and hides itself when it is answered. Both
+    // would lose the keyboard focus. A question that only changes its text leaves the focus where it is.
+    private void MoveFocusForBackupQuestion(bool isNew)
+    {
+        bool isFocusLost = FocusManager?.GetFocusedElement() is null;
+        if (_viewModel?.HasBackupQuestion == true)
+        {
+            if (isNew || isFocusLost)
+            {
+                BackupQuestionPanel.FocusFirstAnswer();
+            }
+        }
+        else if (isFocusLost)
+        {
+            (_viewModel?.IsOperationActive == true ? PauseButton : VerifyButton).Focus();
+        }
+    }
+
+    private void OnActivated(object? sender, EventArgs e) => _viewModel?.RefreshBackups();
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
