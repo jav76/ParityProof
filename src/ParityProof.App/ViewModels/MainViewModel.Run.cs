@@ -43,7 +43,7 @@ public sealed partial class MainViewModel
         {
             OnPropertyChanged(nameof(StripProgress));
             OnPropertyChanged(nameof(IsStripShown));
-            ListNewProblems();
+            _ = ListNewProblemsAsync();
         }
     }
 }

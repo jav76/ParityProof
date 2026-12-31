@@ -88,6 +88,43 @@ public sealed class PanelSplitterTests : MainWindowTest
         Assert.Equal(expected, (app.ViewModel.SidebarWidth, app.ViewModel.InspectorWidth));
     }
 
+    // A hand moves the mouse a little during a double click.
+    [AvaloniaTheory]
+    [InlineData(SETUP, 420)]
+    [InlineData(SETUP, 260)]
+    [InlineData(INSPECTOR, 420)]
+    [InlineData(INSPECTOR, 300)]
+    public void DoubleClick_BringsTheFirstWidthBackAlsoWhenTheMouseMoves(string splitterName, double width)
+    {
+        MainWindowHarness app = OpenWithInspector(1440, 900);
+        app.ViewModel.SidebarWidth = width;
+        app.ViewModel.InspectorWidth = width;
+        app.Settle();
+        PanelSplitter splitter = app.Find<PanelSplitter>(splitterName);
+        (double, double) expected = splitterName == SETUP ? (300, width) : (width, 360);
+        Point position = app.BoundsInWindow(splitter).Center;
+
+        app.Window.MouseDown(position, MouseButton.Left);
+        app.Window.MouseUp(position, MouseButton.Left);
+        app.Window.MouseDown(position, MouseButton.Left);
+        app.Settle();
+        app.Window.MouseMove(position + new Point(1, 0));
+        app.Settle();
+        app.Window.MouseMove(position + new Point(3, 1));
+        app.Settle();
+        app.Window.MouseUp(position + new Point(3, 1), MouseButton.Left);
+        app.Settle();
+        Assert.Equal(expected, (app.ViewModel.SidebarWidth, app.ViewModel.InspectorWidth));
+
+        position = app.BoundsInWindow(splitter).Center;
+        app.Window.MouseDown(position, MouseButton.Left);
+        app.Window.MouseMove(position + new Point(20, 0));
+        app.Window.MouseUp(position + new Point(20, 0), MouseButton.Left);
+        app.Settle();
+        expected = splitterName == SETUP ? (320, width) : (width, 340);
+        Assert.Equal(expected, (app.ViewModel.SidebarWidth, app.ViewModel.InspectorWidth));
+    }
+
     [AvaloniaFact]
     public void BothEdges_CanBeReachedWithTab()
     {
@@ -130,6 +167,64 @@ public sealed class PanelSplitterTests : MainWindowTest
         splitter.Focus(NavigationMethod.Tab);
         Press(app, PhysicalKey.ArrowRight);
         Assert.Equal((310, 310), (WidthOf(app, "SetupColumn"), app.ViewModel.SidebarWidth));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LargerText_MovesTheFocusFromTheEdgeThatItDisables(bool hasFiles)
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 1);
+        if (hasFiles)
+        {
+            app.Engine.Files = [MediaStatus.Verified, MediaStatus.Missing];
+            await app.VerifyAsync();
+        }
+
+        PanelSplitter splitter = app.Find<PanelSplitter>(SETUP);
+        splitter.Focus(NavigationMethod.Tab);
+        app.Window.KeyPressQwerty(PhysicalKey.Equal, RawInputModifiers.Control);
+        app.Window.KeyReleaseQwerty(PhysicalKey.Equal, RawInputModifiers.Control);
+        app.Settle();
+
+        Assert.False(splitter.IsEffectivelyEnabled);
+        Assert.True(FindNamed(app, "CheckButton").IsKeyboardFocusWithin, "The keyboard focus is lost");
+        app.AssertFullyVisible(app.Window.GetVisualDescendants().OfType<TextBlock>()
+            .Single(text => text.Text == (hasFiles ? "Do not format this card" : "Not checked yet") && text.IsEffectivelyVisible));
+    }
+
+    [AvaloniaFact]
+    public void ClosingTheInspectorWithoutFiles_MovesTheFocusToTheCheckButton()
+    {
+        MainWindowHarness app = OpenWithInspector(1440, 900);
+        app.Find<PanelSplitter>(INSPECTOR).Focus(NavigationMethod.Tab);
+
+        Press(app, PhysicalKey.Escape);
+
+        Assert.False(app.ViewModel.IsInspectorOpen);
+        Assert.True(FindNamed(app, "CheckButton").IsKeyboardFocusWithin, "The keyboard focus is lost");
+    }
+
+    [AvaloniaFact]
+    public async Task ACopyThatClosesTheInspector_MovesTheFocusToTheOperation()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 1);
+        await app.StartCopyingAsync(beforeCopy: () =>
+        {
+            app.ViewModel.SelectedMediaItem = app.ViewModel.FilteredItems[0];
+            app.Settle();
+            PanelSplitter splitter = app.Find<PanelSplitter>(INSPECTOR);
+            splitter.Focus(NavigationMethod.Tab);
+            Assert.True(splitter.IsFocused);
+        });
+
+        while (app.ViewModel.IsInspectorOpen)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        app.Settle();
+        Assert.Same(app.Find<Button>("Pause or Resume"), app.Window.FocusManager.GetFocusedElement());
     }
 
     [AvaloniaFact]

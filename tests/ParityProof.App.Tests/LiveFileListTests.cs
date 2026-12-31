@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.VisualTree;
@@ -179,6 +180,74 @@ public sealed class LiveFileListTests : MainWindowTest
 
         Assert.False(FindList(app).IsEffectivelyVisible);
         Assert.Same(app.Find<Button>("Pause or Resume"), app.Window.FocusManager!.GetFocusedElement());
+    }
+
+    // The next key would otherwise press the button that starts a new check, and take the result away.
+    [AvaloniaTheory]
+    [InlineData("list")]
+    [InlineData("Search Media Files")]
+    [InlineData("Toggle Column Visibility")]
+    [InlineData("Close Inspector")]
+    public async Task TheEndOfTheCheck_LeavesTheFocusWhereItWas(string focused)
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 2);
+        app.Engine.Files = [MediaStatus.Missing, MediaStatus.Verified];
+        await app.StartVerifyingAsync();
+        await ReportAsync(app, 1, 0);
+        app.ViewModel.SelectedMediaItem = app.ViewModel.FilteredItems[0];
+        app.Settle();
+        Control control = focused == "list" ? FindList(app) : app.Find<Control>(focused);
+        control.Focus(NavigationMethod.Tab);
+        object? before = app.Window.FocusManager!.GetFocusedElement();
+        Assert.NotNull(before);
+        Assert.True(control.IsKeyboardFocusWithin);
+        List<object?> focusedLater = [];
+        app.Window.AddHandler(InputElement.GotFocusEvent, (_, e) => focusedLater.Add(e.Source), handledEventsToo: true);
+
+        app.Engine.Finish();
+        await app.WaitUntilOperationEndsAsync();
+
+        Assert.Same(before, app.Window.FocusManager!.GetFocusedElement());
+        Assert.Empty(focusedLater);
+        Assert.True(app.ViewModel.IsInspectorOpen);
+        Assert.Equal("IMG_0001.CR3", app.ViewModel.Inspector.Item?.FileName);
+        Assert.Same(app.ViewModel.SelectedMediaItem, app.ViewModel.Inspector.Item);
+
+        app.Window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        app.Window.KeyReleaseQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        app.Settle();
+        Assert.False(app.ViewModel.IsOperationActive);
+        Assert.NotNull(app.ViewModel.LastVerificationSummary);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFilterThatFindsFilesAgain_MovesTheFocusFromItsMessageToTheList(bool isAtTheEnd)
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 2);
+        app.Engine.Files = [MediaStatus.Missing, MediaStatus.Corrupt];
+        await app.StartVerifyingAsync();
+        await ReportAsync(app, 1, 0);
+        app.ViewModel.ActiveTab = "Corrupt";
+        app.Settle();
+        Button clear = app.Window.GetVisualDescendants().OfType<Button>()
+            .Single(button => button.Content as string == "Clear filter" && button.IsEffectivelyVisible);
+        clear.Focus(NavigationMethod.Tab);
+        Assert.True(clear.IsKeyboardFocusWithin);
+
+        if (isAtTheEnd)
+        {
+            app.Engine.Finish();
+            await app.WaitUntilOperationEndsAsync();
+        }
+        else
+        {
+            await ReportAsync(app, 2, 1);
+        }
+
+        Assert.False(clear.IsEffectivelyVisible);
+        Assert.True(FindList(app).IsKeyboardFocusWithin);
     }
 
     private static async Task ReportAsync(MainWindowHarness app, int problemCount, params int[] fileIndexes)

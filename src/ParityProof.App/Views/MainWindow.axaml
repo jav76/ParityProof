@@ -75,7 +75,7 @@
             </Grid>
 
             <controls:PanelSplitter x:Name="SetupHandle" Grid.Column="1" PanelColumn="0" Classes="handle right"
-                                    PanelWidth="{Binding SidebarWidth}"
+                                    PanelWidth="{Binding SidebarWidth}" LostFocus="OnSetupHandleLostFocus"
                                     DefaultPanelWidth="{x:Static vm:MainViewModel.DEFAULT_SIDEBAR_WIDTH}"
                                     MinPanelWidth="{x:Static views:PanelWidthLimits.MIN_SETUP_WIDTH}"
                                     MaxPanelWidth="{Binding $parent[Window].Bounds.Width, Converter={x:Static views:PanelWidthLimits.LargestSetup}}"
@@ -89,7 +89,7 @@
             <Grid RowDefinitions="Auto,Auto,*">
                 <views:VerdictView x:Name="VerdictArea" Grid.Row="0"/>
                 <views:FileToolbarView Grid.Row="1"/>
-                <views:FileListView Grid.Row="2" IsVisible="{Binding !IsDuplicatesTabActive}"/>
+                <views:FileListView Grid.Row="2" IsVisible="{Binding !IsDuplicatesTabActive}" FocusLost="OnFocusLost"/>
                 <views:DuplicatesView x:Name="DuplicatesView" Grid.Row="2" IsVisible="{Binding IsDuplicatesTabActive}"/>
             </Grid>
             </Border>

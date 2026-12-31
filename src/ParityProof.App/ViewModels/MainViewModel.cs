@@ -400,6 +400,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     // The list deselects the selected file and selects it again when its files are replaced.
     private bool _isReplacingListedFiles;
 
+    // The final results take the place of the live ones. In between there are none for a moment, and nothing may be hidden
+    // because of that: the keyboard focus would move on to the button that starts the next check.
+    private bool _isReplacingResults;
+
     public bool IsRangeShown => _fileFilter.Range is not null && !IsDuplicatesTabActive;
 
     public string RangeText => _fileFilter.Range is ParityMapRange range && CardMap is not null
@@ -430,7 +434,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
             if (IsFileListLive)
             {
-                conditions.Add("Until the check ends, only problems are listed.");
+                conditions.Add(LiveFilterDetail);
             }
 
             return string.Join(' ', conditions);
@@ -470,7 +474,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnSelectedMediaItemChanged(MediaItemViewModel? value)
     {
-        if (_isReplacingListedFiles)
+        if (_isReplacingListedFiles || _isReplacingResults)
         {
             return;
         }
@@ -1047,6 +1051,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         // too, because it could hide the problems.
         VerificationResultItem? selectedFile = HighlightedFile;
         bool wasInspectorOpen = IsInspectorOpen;
+        _isReplacingResults = true;
         ClearVerificationResults("Verification completed");
 
         LastVerificationSummary = summary;
@@ -1078,6 +1083,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         HasResults = true;
         UnprotectedFileCount = summary.MissingFiles + summary.PartiallyVerifiedFiles + summary.CorruptFiles;
 
+        _isReplacingResults = false;
         ApplyFilter();
         if (AllItems.FirstOrDefault(item => item.Item == selectedFile) is { } selected)
         {

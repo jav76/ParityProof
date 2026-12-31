@@ -88,6 +88,9 @@ hidden. `PanelWidthLimits` holds the limits. They only apply when the user moves
 | Left, Right | Resizes the panel by 10 |
 | Double click, Home | Brings the first width back |
 
+An edge can lose the keyboard focus. When the inspector closes, the files get it. When there are none, or when larger text leaves
+the setup only one width, a running operation gets it, or else the button that starts a check.
+
 **Without files,** the place of the list says what to do next: `SetupSteps` before the first check, otherwise one sentence.
 
 ## Colors
@@ -246,8 +249,11 @@ copy use nothing but the final results.
 - **Status colors:** a file has its final status as soon as it is reported, so its cell looks as it will at the end. A cell with
   a file that is not checked yet never looks verified. The label before the legend and "check not finished" in the text of
   every lane must stay, because a green lane without them would look like a verdict.
-- **List:** only problems, in the order they were found, and only the first 500. A line above it says so (`IsFileListLive`).
-  Selection, scroll position and sort order stay. All files are listed at the end, problems first.
+- **List:** only problems, at most 500 of each status, so that many missing files never hide a corrupt one. A line above it
+  says so (`IsFileListLive`). Selection, scroll position and sort order stay. All files are listed at the end, problems first.
+- **New rows:** 25 at a time, corrupt files first. Hundreds at once in a sorted list would stop the window for a moment.
+- **Keyboard focus:** it stays in the list, the search and the inspector when the final results arrive. If it moved to
+  "Check again", the next key would start a new check and take the result away.
 - **No longer valid:** `ClearVerificationResults` takes live results away like every other result. That happens when the check
   is cancelled or fails, and at once when the setup changes. Nothing more is shown until the next check.
 
