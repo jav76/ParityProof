@@ -242,7 +242,7 @@
                             <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{TemplateBinding Foreground}" IsVisible="False"/>
                         </Panel>
                         <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-                                          VerticalAlignment="Center"/>
+                                          VerticalAlignment="Center" Margin="0,0,4,0"/>
                     </StackPanel>
                 </ControlTemplate>
             </Setter>

@@ -12,6 +12,13 @@
     <Color x:Key="DarkControlAccentColor">#767672</Color>
     <Color x:Key="DarkStatusMissingColor">#E4572E</Color>
 
+    <Color x:Key="LightSurfaceWindowColor">#F4F4F2</Color>
+    <Color x:Key="LightSurfacePanelColor">#FFFFFF</Color>
+    <Color x:Key="LightSurfaceRaisedColor">#E8E8E6</Color>
+    <Color x:Key="LightTextPrimaryColor">#1A1A19</Color>
+    <Color x:Key="LightControlAccentColor">#6E6E6A</Color>
+    <Color x:Key="LightStatusMissingColor">#AB1116</Color>
+
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
             <SolidColorBrush x:Key="SurfaceWindow" Color="{StaticResource DarkSurfaceWindowColor}"/>
@@ -35,6 +42,42 @@
             <SolidColorBrush x:Key="ActionPrimaryPressed" Color="#C8C8C4"/>
             <SolidColorBrush x:Key="ActionPrimaryText" Color="{StaticResource DarkSurfaceWindowColor}"/>
             <SolidColorBrush x:Key="ActionBorder" Color="#5A5A5A"/>
+        </ResourceDictionary>
+
+        <ResourceDictionary x:Key="Light">
+            <SolidColorBrush x:Key="SurfaceWindow" Color="{StaticResource LightSurfaceWindowColor}"/>
+            <SolidColorBrush x:Key="SurfacePanel" Color="{StaticResource LightSurfacePanelColor}"/>
+            <SolidColorBrush x:Key="SurfaceRaised" Color="{StaticResource LightSurfaceRaisedColor}"/>
+            <SolidColorBrush x:Key="Line" Color="#D8D8D6"/>
+
+            <SolidColorBrush x:Key="TextPrimary" Color="{StaticResource LightTextPrimaryColor}"/>
+            <SolidColorBrush x:Key="TextSecondary" Color="#4C4C49"/>
+            <SolidColorBrush x:Key="TextMuted" Color="#5E5E5A"/>
+
+            <SolidColorBrush x:Key="StatusVerified" Color="#0A6852"/>
+            <SolidColorBrush x:Key="StatusPartial" Color="#977300"/>
+            <SolidColorBrush x:Key="StatusMissing" Color="{StaticResource LightStatusMissingColor}"/>
+            <SolidColorBrush x:Key="StatusCorrupt" Color="#7F50C8"/>
+            <SolidColorBrush x:Key="StatusNotChecked" Color="#2A2A28"/>
+
+            <SolidColorBrush x:Key="ControlAccent" Color="{StaticResource LightControlAccentColor}"/>
+            <SolidColorBrush x:Key="ActionPrimary" Color="#2A2A28"/>
+            <SolidColorBrush x:Key="ActionPrimaryHover" Color="#454542"/>
+            <SolidColorBrush x:Key="ActionPrimaryPressed" Color="#0E0E0D"/>
+            <SolidColorBrush x:Key="ActionPrimaryText" Color="#FFFFFF"/>
+            <SolidColorBrush x:Key="ActionBorder" Color="#858581"/>
+
+            <!-- The stock colors of these are too close to each other on light surfaces: selected text, and what a
+                 disabled control shows, such as the backups in use while a check runs. -->
+            <SolidColorBrush x:Key="TextControlSelectionHighlightColor" Color="#C4C4C0"/>
+            <StaticResource x:Key="TextControlBackgroundFocused" ResourceKey="SurfacePanel"/>
+            <StaticResource x:Key="TextControlBackgroundDisabled" ResourceKey="SurfaceRaised"/>
+            <StaticResource x:Key="TextControlForegroundDisabled" ResourceKey="TextMuted"/>
+            <StaticResource x:Key="ComboBoxBackgroundDisabled" ResourceKey="SurfaceRaised"/>
+            <StaticResource x:Key="ComboBoxForegroundDisabled" ResourceKey="TextMuted"/>
+            <StaticResource x:Key="CheckBoxForegroundCheckedDisabled" ResourceKey="TextMuted"/>
+            <StaticResource x:Key="CheckBoxForegroundUncheckedDisabled" ResourceKey="TextMuted"/>
+            <StaticResource x:Key="CheckBoxCheckBackgroundFillCheckedDisabled" ResourceKey="ActionBorder"/>
         </ResourceDictionary>
     </ResourceDictionary.ThemeDictionaries>
 

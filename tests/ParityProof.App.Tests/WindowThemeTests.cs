@@ -5,8 +5,10 @@ using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
+using Avalonia.Controls.Documents;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -19,7 +21,8 @@ using Xunit;
 namespace ParityProof.App.Tests;
 
 /// <summary>
-/// Checks the text that is really shown in the parts of the window that use the theme.
+/// Checks the text that is really shown in the parts of the window that use the theme. Every check switches the open
+/// window to dark and then to light.
 /// </summary>
 public sealed class WindowThemeTests : MainWindowTest
 {
@@ -163,7 +166,8 @@ public sealed class WindowThemeTests : MainWindowTest
         flyout.ShowAt(button);
         app.Settle();
 
-        Assert.True(AssertReadable(Assert.IsAssignableFrom<Control>(flyout.Content)) > 3);
+        Control content = Assert.IsAssignableFrom<Control>(flyout.Content);
+        ForEachTheme(app, () => Assert.True(AssertReadable(content) > 3));
         flyout.Hide();
     }
 
@@ -171,12 +175,39 @@ public sealed class WindowThemeTests : MainWindowTest
     public void SelectedRow_KeepsItsTextAndMarksVisible()
     {
         MainWindowHarness app = Open(1280, 800, backupCount: 1);
-        Color row = Find<SolidColorBrush>(app.Window, "Line").Color;
 
-        Assert.All(["TextPrimary", "TextSecondary"], token => AssertContrast(app, token, row, MINIMUM_CONTRAST));
-        Assert.All(
-            ["StatusVerified", "StatusPartial", "StatusMissing", "StatusCorrupt", "StatusNotChecked"],
-            token => AssertContrast(app, token, row, MINIMUM_MARK_CONTRAST));
+        ForEachTheme(app, () =>
+        {
+            Color row = Find<SolidColorBrush>(app.Window, "Line").Color;
+            Assert.All(["TextPrimary", "TextSecondary"], token => AssertContrast(app, token, row, MINIMUM_CONTRAST));
+            Assert.All(
+                ["StatusVerified", "StatusPartial", "StatusMissing", "StatusCorrupt", "StatusNotChecked"],
+                token => AssertContrast(app, token, row, MINIMUM_MARK_CONTRAST));
+        });
+    }
+
+    // The path and the check marks say what is being checked, so they must stay clear while they cannot be changed.
+    [AvaloniaFact]
+    public async Task LightTheme_ShowsTheCardAndBackupsWhileACheckRuns()
+    {
+        MainWindowHarness app = Open(1280, 950, backupCount: 1);
+        app.ViewModel.Theme = ThemeChoice.Light;
+        await app.StartVerifyingAsync();
+
+        TextBox path = app.Find<TextBox>("Source Media Storage Path");
+        Assert.False(path.IsEffectivelyEnabled);
+        Border field = path.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "PART_BorderElement");
+        TextPresenter text = path.GetVisualDescendants().OfType<TextPresenter>().Single();
+        double textContrast = ColorMeasurements.Contrast(
+            GetColor(text.GetValue(TextElement.ForegroundProperty)), GetColor(field.Background));
+        Assert.True(textContrast >= MINIMUM_CONTRAST, $"The path has a contrast of only {textContrast:F2}");
+
+        CheckBox use = app.Find<CheckBox>("Use Backup 1");
+        Assert.True(use.IsChecked);
+        Border box = use.GetVisualDescendants().OfType<Border>().Single(border => border.Name == "NormalRectangle");
+        Path mark = use.GetVisualDescendants().OfType<Path>().Single(shape => shape.Name == "CheckGlyph");
+        double markContrast = ColorMeasurements.Contrast(GetColor(mark.Fill), GetColor(box.Background));
+        Assert.True(markContrast >= MINIMUM_MARK_CONTRAST, $"The check mark has a contrast of only {markContrast:F2}");
     }
 
     [AvaloniaFact]
@@ -219,16 +250,31 @@ public sealed class WindowThemeTests : MainWindowTest
 
     private static void AssertThemedAreasAreReadable(MainWindowHarness app)
     {
-        int texts = ThemedAreas.Sum(area =>
-            AssertReadable(FindArea(app, area)));
-        Assert.True(texts > 30);
+        ForEachTheme(app, () => Assert.True(ThemedAreas.Sum(area => AssertReadable(FindArea(app, area))) > 30));
     }
 
     private static void AssertAreaIsReadable(MainWindowHarness app, string area, int minimumTexts)
     {
-        int texts = AssertReadable(FindArea(app, area));
-        Assert.True(texts >= minimumTexts, $"Only {texts} texts were checked in {area}");
+        ForEachTheme(app, () =>
+        {
+            int texts = AssertReadable(FindArea(app, area));
+            Assert.True(texts >= minimumTexts, $"Only {texts} texts were checked in {area}");
+        });
     }
+
+    private static void ForEachTheme(MainWindowHarness app, Action check)
+    {
+        foreach ((ThemeChoice choice, ThemeVariant variant) in new[]
+            { (ThemeChoice.Dark, ThemeVariant.Dark), (ThemeChoice.Light, ThemeVariant.Light) })
+        {
+            app.ViewModel.Theme = choice;
+            app.Settle();
+            Assert.Equal(variant, app.Window.ActualThemeVariant);
+            check();
+        }
+    }
+
+    private static Color GetColor(IBrush? brush) => Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color;
 
     private static Control FindArea(MainWindowHarness app, string name) =>
         app.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == name);
@@ -273,5 +319,5 @@ public sealed class WindowThemeTests : MainWindowTest
             .Color;
 
     private static T Find<T>(Control area, string token) =>
-        Assert.IsType<T>(area.FindResource(ThemeVariant.Dark, token));
+        Assert.IsType<T>(area.FindResource(area.ActualThemeVariant, token));
 }

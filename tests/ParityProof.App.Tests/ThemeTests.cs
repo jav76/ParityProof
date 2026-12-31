@@ -59,14 +59,27 @@ public sealed class ThemeTests : IDisposable
     }
 
     [AvaloniaFact]
-    public void StatusColors_CanBeToldApartAlsoWithColorBlindness()
+    public void EveryColor_HasALightValueOfItsOwn()
     {
+        string[] tokens = GetColorTokens(ThemeVariant.Dark);
+        Assert.Contains("StatusVerified", tokens);
+
+        Assert.Empty(tokens.Except(GetColorTokens(ThemeVariant.Light)));
+        Assert.All(tokens, token => Assert.NotEqual(FindColor(token, ThemeVariant.Dark), FindColor(token, ThemeVariant.Light)));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public void StatusColors_CanBeToldApartAlsoWithColorBlindness(string theme)
+    {
+        ThemeVariant variant = GetVariant(theme);
         for (int i = 0; i < Statuses.Length; i++)
         {
             for (int j = i + 1; j < Statuses.Length; j++)
             {
-                Color first = FindColor(Statuses[i]);
-                Color second = FindColor(Statuses[j]);
+                Color first = FindColor(Statuses[i], variant);
+                Color second = FindColor(Statuses[j], variant);
                 double distance = ColorMeasurements.Distance(first, second);
                 double colorBlindDistance = ColorMeasurements.ColorBlindDistance(first, second);
                 Assert.True(
@@ -89,17 +102,32 @@ public sealed class ThemeTests : IDisposable
             1);
     }
 
-    [AvaloniaFact]
-    public void StockControls_UseTheThemeColors()
+    [AvaloniaTheory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public void StockControls_UseTheThemeColors(string theme)
     {
-        Assert.Equal(FindColor("SurfaceWindow"), Find<Color>("SystemRegionColor"));
-        Assert.Equal(FindColor("SurfaceRaised"), Find<Color>("SystemChromeMediumLowColor"));
-        Assert.Equal(FindColor("TextPrimary"), Find<Color>("SystemBaseHighColor"));
-        Color accent = Find<Color>("SystemAccentColor");
-        Assert.Equal(FindColor("ControlAccent"), accent);
+        ThemeVariant variant = GetVariant(theme);
+        Assert.Equal(FindColor("SurfaceWindow", variant), Find<Color>("SystemRegionColor", variant));
+        Assert.Equal(FindColor("SurfaceRaised", variant), Find<Color>("SystemChromeMediumLowColor", variant));
+        Assert.Equal(FindColor("TextPrimary", variant), Find<Color>("SystemBaseHighColor", variant));
+        Assert.Equal(FindColor("StatusMissing", variant), Find<Color>("SystemErrorTextColor", variant));
+        Color accent = Find<Color>("SystemAccentColor", variant);
+        Assert.Equal(FindColor("ControlAccent", variant), accent);
         Assert.True(ColorMeasurements.Contrast(accent, Colors.White) >= MINIMUM_TEXT_CONTRAST);
         Assert.All(Surfaces, surface =>
-            Assert.True(ColorMeasurements.Contrast(accent, FindColor(surface)) >= MINIMUM_MARK_CONTRAST));
+            Assert.True(ColorMeasurements.Contrast(accent, FindColor(surface, variant)) >= MINIMUM_MARK_CONTRAST));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("TextPrimary", "TextControlSelectionHighlightColor")]
+    [InlineData("TextControlForegroundDisabled", "TextControlBackgroundDisabled")]
+    [InlineData("ComboBoxForegroundDisabled", "ComboBoxBackgroundDisabled")]
+    [InlineData("CheckBoxForegroundCheckedDisabled", "SurfacePanel")]
+    [InlineData("CheckBoxForegroundUncheckedDisabled", "SurfacePanel")]
+    public void StockControls_StayReadableOnLightSurfaces(string text, string background)
+    {
+        AssertContrast(MINIMUM_TEXT_CONTRAST, text, background, ThemeVariant.Light);
     }
 
     [AvaloniaTheory]
@@ -173,41 +201,53 @@ public sealed class ThemeTests : IDisposable
     }
 
     [AvaloniaTheory]
-    [InlineData("primary", "ActionPrimary", "ActionPrimaryHover", "ActionPrimaryText")]
-    [InlineData("secondary", null, "SurfaceRaised", "TextPrimary")]
-    [InlineData("quiet", null, "SurfaceRaised", "TextPrimary")]
-    public void Buttons_FollowTheThemeAlsoUnderThePointer(string buttonClass, string? normal, string hover, string text)
+    [InlineData("Dark", "primary", "ActionPrimary", "ActionPrimaryHover", "ActionPrimaryText")]
+    [InlineData("Dark", "secondary", null, "SurfaceRaised", "TextPrimary")]
+    [InlineData("Dark", "quiet", null, "SurfaceRaised", "TextPrimary")]
+    [InlineData("Light", "primary", "ActionPrimary", "ActionPrimaryHover", "ActionPrimaryText")]
+    [InlineData("Light", "secondary", null, "SurfaceRaised", "TextPrimary")]
+    [InlineData("Light", "quiet", null, "SurfaceRaised", "TextPrimary")]
+    public void Buttons_FollowTheThemeAlsoUnderThePointer(
+        string theme,
+        string buttonClass,
+        string? normal,
+        string hover,
+        string text)
     {
+        ThemeVariant variant = GetVariant(theme);
         Button button = new() { Content = "Verify", Classes = { buttonClass } };
-        Window window = Show(button);
+        Window window = Show(button, variant);
         ContentPresenter face = button.GetVisualDescendants().OfType<ContentPresenter>().First();
-        Assert.Equal(normal is null ? Colors.Transparent : FindColor(normal), ColorOf(face.Background));
-        Assert.Equal(FindColor(text), ColorOf(face.Foreground));
+        Assert.Equal(normal is null ? Colors.Transparent : FindColor(normal, variant), ColorOf(face.Background));
+        Assert.Equal(FindColor(text, variant), ColorOf(face.Foreground));
 
         window.MouseMove(button.Bounds.Center);
         Dispatcher.UIThread.RunJobs();
 
         Assert.True(button.IsPointerOver);
-        Assert.Equal(FindColor(hover), ColorOf(face.Background));
-        Assert.Equal(FindColor(text), ColorOf(face.Foreground));
+        Assert.Equal(FindColor(hover, variant), ColorOf(face.Background));
+        Assert.Equal(FindColor(text, variant), ColorOf(face.Foreground));
 
         button.IsEnabled = false;
         Dispatcher.UIThread.RunJobs();
 
-        Assert.Equal(FindColor("TextMuted"), ColorOf(face.Foreground));
+        Assert.Equal(FindColor("TextMuted", variant), ColorOf(face.Foreground));
     }
 
-    [AvaloniaFact]
-    public void PanelAndCaption_FollowTheTheme()
+    [AvaloniaTheory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public void PanelAndCaption_FollowTheTheme(string theme)
     {
+        ThemeVariant variant = GetVariant(theme);
         TextBlock caption = new() { Text = "Free space", Classes = { "caption" } };
         Border panel = new() { Child = caption, Classes = { "panel" } };
-        Show(panel);
+        Show(panel, variant);
 
-        Assert.Equal(FindColor("SurfacePanel"), ColorOf(panel.Background));
-        Assert.Equal(FindColor("Line"), ColorOf(panel.BorderBrush));
+        Assert.Equal(FindColor("SurfacePanel", variant), ColorOf(panel.Background));
+        Assert.Equal(FindColor("Line", variant), ColorOf(panel.BorderBrush));
         Assert.Equal(Find<CornerRadius>("ControlRadius"), panel.CornerRadius);
-        Assert.Equal(FindColor("TextMuted"), ColorOf(caption.Foreground));
+        Assert.Equal(FindColor("TextMuted", variant), ColorOf(caption.Foreground));
         Assert.Equal(Find<double>("FontSizeCaption"), caption.FontSize);
     }
 
@@ -219,29 +259,42 @@ public sealed class ThemeTests : IDisposable
         }
     }
 
+    private static ThemeVariant GetVariant(string theme) => theme == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+
     private static void AssertContrast(double minimum, string foreground, string background)
     {
-        double contrast = ColorMeasurements.Contrast(FindColor(foreground), FindColor(background));
-        Assert.True(contrast >= minimum, $"{foreground} on {background} has a contrast of only {contrast:F2}");
+        AssertContrast(minimum, foreground, background, ThemeVariant.Dark);
+        AssertContrast(minimum, foreground, background, ThemeVariant.Light);
     }
 
-    private static Color FindColor(string token) => Find<SolidColorBrush>(token).Color;
+    private static void AssertContrast(double minimum, string foreground, string background, ThemeVariant variant)
+    {
+        double contrast = ColorMeasurements.Contrast(FindColor(foreground, variant), FindColor(background, variant));
+        Assert.True(contrast >= minimum, $"{variant}: {foreground} on {background} has a contrast of only {contrast:F2}");
+    }
+
+    private static string[] GetColorTokens(ThemeVariant variant) =>
+        Assert.IsAssignableFrom<IResourceDictionary>(Application.Current!.Resources.ThemeDictionaries[variant])
+            .Keys.Cast<string>().ToArray();
+
+    private static Color FindColor(string token, ThemeVariant variant) =>
+        Assert.IsAssignableFrom<ISolidColorBrush>(Find<object>(token, variant)).Color;
 
     private static Color ColorOf(IBrush? brush) => Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color;
 
-    private static T Find<T>(string token)
+    private static T Find<T>(string token) => Find<T>(token, ThemeVariant.Default);
+
+    private static T Find<T>(string token, ThemeVariant variant)
     {
-        Assert.True(
-            Application.Current!.TryGetResource(token, ThemeVariant.Dark, out object? value),
-            $"{token} does not exist");
-        return Assert.IsType<T>(value);
+        Assert.True(Application.Current!.TryGetResource(token, variant, out object? value), $"{token} does not exist");
+        return Assert.IsAssignableFrom<T>(value);
     }
 
-    private Window Show(Control content)
+    private Window Show(Control content, ThemeVariant? variant = null)
     {
         content.HorizontalAlignment = HorizontalAlignment.Left;
         content.VerticalAlignment = VerticalAlignment.Top;
-        Window window = new() { Width = 400, Height = 200, Content = content };
+        Window window = new() { Width = 400, Height = 200, Content = content, RequestedThemeVariant = variant };
         _windows.Add(window);
         window.Show();
         Dispatcher.UIThread.RunJobs();

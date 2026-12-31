@@ -22,6 +22,9 @@ internal sealed record AppPreferences
     public double? TextScale { get; init; }
 
     [JsonConverter(typeof(InvalidAsNullConverter<string>))]
+    public string? Theme { get; init; }
+
+    [JsonConverter(typeof(InvalidAsNullConverter<string>))]
     public string? VerificationMode { get; init; }
 
     [JsonConverter(typeof(InvalidAsNullConverter<string>))]
@@ -54,6 +57,7 @@ internal sealed record AppPreferences
     public AppPreferences ChangesSince(AppPreferences earlier) => new()
     {
         TextScale = TextScale == earlier.TextScale ? null : TextScale,
+        Theme = Theme == earlier.Theme ? null : Theme,
         VerificationMode = VerificationMode == earlier.VerificationMode ? null : VerificationMode,
         FileFilter = FileFilter == earlier.FileFilter ? null : FileFilter,
         ScanForDuplicates = ScanForDuplicates == earlier.ScanForDuplicates ? null : ScanForDuplicates,
@@ -68,6 +72,7 @@ internal sealed record AppPreferences
     public AppPreferences With(AppPreferences changes) => this with
     {
         TextScale = changes.TextScale ?? TextScale,
+        Theme = changes.Theme ?? Theme,
         VerificationMode = changes.VerificationMode ?? VerificationMode,
         FileFilter = changes.FileFilter ?? FileFilter,
         ScanForDuplicates = changes.ScanForDuplicates ?? ScanForDuplicates,
