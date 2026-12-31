@@ -43,7 +43,7 @@
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
             <!-- Media Grid -->
             <controls:FileTable x:Name="FileList" Grid.Column="0" ItemsSource="{Binding FilteredItems}" Classes="files" Margin="12,0,0,0"
-                      IsVisible="{Binding !IsFileListEmpty}"
+                      IsVisible="{Binding !IsFileListEmpty}" AutomationProperties.Name="Files"
                       Backups="{Binding CheckedBackups}" ShowBackups="{Binding ShowBackupColumns}" FirstBackupColumn="4"
                       SelectedItem="{Binding SelectedMediaItem, Mode=TwoWay}"
                       AutoGenerateColumns="False"

@@ -72,8 +72,12 @@ column, both before the text size is applied.
 - Up to 880 px high: smaller gaps, and thin lanes from four backups on. More than seven lanes scroll.
 - Right column up to 1020 px wide: search and columns go below the tabs. Up to 900 px: the actions go below the reason,
   and the answers to a question about a backup go below its text. Up to 560 px: `RunView` has a smaller headline, so that
-  counting does not add a line.
-- Window up to 900 px wide, for example with large text: the setup is always 240 px wide, and the right column scrolls.
+  counting does not add a line. Up to 510 px: on the Duplicates tab, the totals are in two rows and each path has its own
+  line. Up to 400 px: the buttons of `RunView` are narrower.
+- Window up to 900 px wide, for example with large text: the setup is always 240 px wide, and the right column scrolls up and
+  down. It never scrolls to the side, because then nobody could read a line in one go.
+
+`WindowSceneTests` checks every state at every supported size. `KnownLimit.cs` lists what needs scrolling, with the reason.
 
 **Edges of the side panels.** A `PanelSplitter` sets the width of the column with the panel, and closes the column while it is
 hidden. `PanelWidthLimits` holds the limits. They only apply when the user moves the edge.

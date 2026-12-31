@@ -22,7 +22,9 @@
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                     <TextBox x:Name="CardBox" Grid.Column="0" Text="{Binding SourcePath, Mode=TwoWay}" PlaceholderText="Card or folder"
                              AutomationProperties.Name="Source Media Storage Path"
-                             AutomationProperties.HelpText="{Binding CardProblem}" TabIndex="1"/>
+                             AutomationProperties.HelpText="{Binding CardProblem}" TabIndex="1"
+                             ToolTip.Tip="{Binding SourcePath}" ToolTip.ShowOnDisabled="True"
+                             ToolTip.ServiceEnabled="{Binding SourcePath, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                     <Button Grid.Column="1" Content="Browse" Command="{Binding BrowseForCardCommand}"
                             AutomationProperties.Name="Browse for Source Storage Folder" TabIndex="2"
                             Classes="secondary compact" VerticalAlignment="Stretch" VerticalContentAlignment="Center"/>
@@ -110,7 +112,7 @@
             <StackPanel Spacing="6">
                 <TextBlock Text="Files to include" Classes="section"/>
                 <ComboBox ItemsSource="{Binding FilterPresets}" SelectedItem="{Binding SelectedPreset}"
-                          HorizontalAlignment="Stretch">
+                          AutomationProperties.Name="Files to include" HorizontalAlignment="Stretch">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="models:FilterPreset">
                             <TextBlock Text="{Binding Name}"/>

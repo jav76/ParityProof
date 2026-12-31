@@ -15,13 +15,53 @@
         <x:Static Member="vm:DesignTimeData.MainViewModel" />
     </Design.DataContext>
 
+    <UserControl.Styles>
+        <Style Selector="UniformGrid#Totals">
+            <Setter Property="Columns" Value="4"/>
+        </Style>
+        <Style Selector="StackPanel.reclaimable">
+            <Setter Property="Grid.Column" Value="1"/>
+        </Style>
+        <Style Selector="TextBlock.role">
+            <Setter Property="MinWidth" Value="90"/>
+        </Style>
+        <Style Selector="TextBlock.drive">
+            <Setter Property="MaxWidth" Value="240"/>
+        </Style>
+        <Style Selector="TextBlock.path">
+            <Setter Property="Grid.Column" Value="2"/>
+        </Style>
+        <!-- The names of the totals do not fit beside each other, and longer texts of a group need their own line. -->
+        <ContainerQuery Name="results" Query="max-width:510">
+            <Style Selector="UniformGrid#Totals">
+                <Setter Property="Columns" Value="2"/>
+            </Style>
+            <Style Selector="StackPanel.reclaimable">
+                <Setter Property="Grid.Column" Value="0"/>
+                <Setter Property="Grid.Row" Value="1"/>
+                <Setter Property="Margin" Value="0,4,0,0"/>
+            </Style>
+            <Style Selector="TextBlock.role">
+                <Setter Property="MinWidth" Value="0"/>
+            </Style>
+            <Style Selector="TextBlock.drive">
+                <Setter Property="MaxWidth" Value="84"/>
+            </Style>
+            <Style Selector="TextBlock.path">
+                <Setter Property="Grid.Row" Value="1"/>
+                <Setter Property="Grid.Column" Value="0"/>
+                <Setter Property="Grid.ColumnSpan" Value="4"/>
+            </Style>
+        </ContainerQuery>
+    </UserControl.Styles>
+
     <Grid RowDefinitions="Auto,Auto,*" Margin="24,16,24,20">
-        <Grid Grid.Row="0" ColumnDefinitions="*,*,*,*" ColumnSpacing="8" Margin="0,0,0,12" IsVisible="{Binding HasDuplicateScanResult}">
+        <UniformGrid x:Name="Totals" Grid.Row="0" ColumnSpacing="8" RowSpacing="8" Margin="0,0,0,12" IsVisible="{Binding HasDuplicateScanResult}">
             <HeaderedContentControl Classes="total" Header="Duplicate groups" Content="{Binding FilteredDuplicateGroups.Count}"/>
-            <HeaderedContentControl Grid.Column="1" Classes="total" Header="Duplicate copies" Content="{Binding DuplicateFilesCount}"/>
-            <HeaderedContentControl Grid.Column="2" Classes="total" Header="Reclaimable" Content="{Binding ReclaimableSpaceFormatted}"/>
-            <HeaderedContentControl Grid.Column="3" Classes="total" Header="Multi-drive files" Content="{Binding CrossDestinationRedundantCount}"/>
-        </Grid>
+            <HeaderedContentControl Classes="total" Header="Duplicate copies" Content="{Binding DuplicateFilesCount}"/>
+            <HeaderedContentControl Classes="total" Header="Reclaimable" Content="{Binding ReclaimableSpaceFormatted}"/>
+            <HeaderedContentControl Classes="total" Header="Multi-drive files" Content="{Binding CrossDestinationRedundantCount}"/>
+        </UniformGrid>
 
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="0,0,0,12" IsVisible="{Binding CanScanDuplicatesAgain}">
             <WrapPanel ItemSpacing="4" VerticalAlignment="Center" IsVisible="{Binding CanFilterDuplicateGroups}">
@@ -56,17 +96,20 @@
             </StackPanel>
         </Border>
 
-        <!-- Virtualized ListBox of Duplicate Groups -->
+        <!-- Virtualized ListBox of Duplicate Groups. Tab would skip the buttons in it otherwise. It also needs the groups just out
+             of sight (CacheLength), because it leaves the list after the last one that exists. -->
         <ListBox Grid.Row="2" ItemsSource="{Binding FilteredDuplicateGroups}"
                  IsVisible="{Binding HasVisibleDuplicateGroups}"
+                 AutomationProperties.Name="Duplicate groups" KeyboardNavigation.TabNavigation="Continue"
                  Background="Transparent" BorderThickness="0" Padding="0">
             <ListBox.ItemsPanel>
                 <ItemsPanelTemplate>
-                    <VirtualizingStackPanel />
+                    <VirtualizingStackPanel CacheLength="1"/>
                 </ItemsPanelTemplate>
             </ListBox.ItemsPanel>
             <ListBox.Styles>
-                <Style Selector="ListBoxItem">
+                <Style Selector="ListBoxItem" x:DataType="vm:DuplicateGroupViewModel">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding FileName}"/>
                     <Setter Property="Padding" Value="0,0,0,8"/>
                     <Setter Property="Background" Value="Transparent"/>
                 </Style>
@@ -81,15 +124,15 @@
                 <DataTemplate x:DataType="vm:DuplicateGroupViewModel">
                     <Border Classes="panel" Padding="12,10,12,4">
                         <StackPanel Spacing="8">
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12">
+                                <WrapPanel Grid.Column="0" ItemSpacing="8" LineSpacing="4">
                                     <TextBlock Text="{Binding FileName}" Classes="heading" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding FileSizeFormatted}" Classes="supporting" VerticalAlignment="Center"/>
                                     <Border Classes="badge" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding RedundancyText}" Classes="supporting"/>
                                     </Border>
-                                </StackPanel>
-                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                </WrapPanel>
+                                <StackPanel Classes="reclaimable" Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="Reclaimable" Classes="caption" VerticalAlignment="Center"/>
                                     <TextBlock Text="{Binding ReclaimableBytesFormatted}" Classes="figures" FontWeight="SemiBold" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextPrimary}"/>
@@ -117,10 +160,11 @@
                                                     </MenuItem>
                                                 </ContextMenu>
                                             </Border.ContextMenu>
-                                            <Grid ColumnDefinitions="90,Auto,*,Auto" ColumnSpacing="8">
-                                                <TextBlock Grid.Column="0" Text="{Binding RoleText}" Classes="supporting" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding DestinationName}" Classes="supporting" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                                                <TextBlock Grid.Column="2" Text="{Binding FullPath}" Classes="data"
+                                            <Grid ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
+                                                <TextBlock Grid.Column="0" Text="{Binding RoleText}" Classes="supporting role" VerticalAlignment="Center"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding DestinationName}" Classes="supporting drive" FontWeight="SemiBold"
+                                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DestinationName}"/>
+                                                <TextBlock Text="{Binding FullPath}" Classes="data path"
                                                            VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FullPath}"/>
                                                 <Button Grid.Column="3" Content="Reveal in Folder" Command="{Binding RevealInFolderCommand}"
                                                         Classes="secondary compact" VerticalAlignment="Center"/>

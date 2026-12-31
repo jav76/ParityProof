@@ -85,7 +85,7 @@
             <!-- 2. What the last check says. It never shrinks below the smallest supported layout, so large text scales
                  scroll instead of cutting controls off. -->
             <controls:FillScrollViewer Grid.Column="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-            <Border x:Name="Results" MinWidth="380" Container.Name="results" Container.Sizing="Width">
+            <Border x:Name="Results" MinWidth="350" Container.Name="results" Container.Sizing="Width">
             <Grid RowDefinitions="Auto,Auto,*">
                 <views:VerdictView x:Name="VerdictArea" Grid.Row="0"/>
                 <views:FileToolbarView Grid.Row="1"/>

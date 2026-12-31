@@ -17,11 +17,11 @@
 
     <UserControl.Styles>
         <!-- The tools of the file list go beside its tabs, or below them when there is not enough room. -->
-        <Style Selector="StackPanel#FileTools">
+        <Style Selector="WrapPanel#FileTools">
             <Setter Property="Grid.Column" Value="1"/>
         </Style>
         <ContainerQuery Name="results" Query="max-width:1020">
-            <Style Selector="StackPanel#FileTools">
+            <Style Selector="WrapPanel#FileTools">
                 <Setter Property="Grid.Column" Value="0"/>
                 <Setter Property="Grid.ColumnSpan" Value="2"/>
                 <Setter Property="Grid.Row" Value="1"/>
@@ -83,8 +83,8 @@
             </WrapPanel>
 
             <!-- Search Box & Column Visibility Flyout & Inspector Toggle -->
-            <StackPanel x:Name="FileTools" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
-                        IsVisible="{Binding AreFileToolsShown}">
+            <WrapPanel x:Name="FileTools" ItemSpacing="8" LineSpacing="6" VerticalAlignment="Center"
+                       IsVisible="{Binding AreFileToolsShown}">
                 <TextBox x:Name="SearchBox" Text="{Binding SearchText, Mode=TwoWay}" PlaceholderText="{views:WithKeys 'Search files... ([Search])'}" Width="200"
                          AutomationProperties.Name="{views:WithKeys 'Search Media Files ([Search])'}"
                          ToolTip.Tip="{views:WithKeys 'Search media by filename or relative path ([Search])'}"/>
@@ -119,7 +119,7 @@
                         </Flyout>
                     </Button.Flyout>
                 </Button>
-            </StackPanel>
+            </WrapPanel>
         </Grid>
     </Border>
 </UserControl>
