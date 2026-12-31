@@ -15,6 +15,13 @@ namespace ParityProof.Engine.Tests;
 /// </summary>
 public sealed class SkippedFileTypeTests : IDisposable
 {
+    private static readonly FilterPreset[] _presets =
+    [
+        FilterPreset.PhotosOnly,
+        FilterPreset.PhotosAndVideos,
+        FilterPreset.AllCameraMediaWithSidecars
+    ];
+
     private readonly string _rootDir;
     private readonly string _cardDir;
     private readonly string _backupDir;
@@ -125,6 +132,90 @@ public sealed class SkippedFileTypeTests : IDisposable
         Assert.Equal(expected, (await VerifyAsync(FilterPreset.PhotosOnly, mode)).SafetyStatus);
     }
 
+    [Theory]
+    [InlineData("DCIM/A0001.XYZ")]
+    [InlineData("DCIM/no extension")]
+    [InlineData("DCIM/IMG_0002.CR3.part")]
+    public async Task FileOfAnUnknownType_IsNeverSafeWithAnyFilter(string name)
+    {
+        WriteOnCardAndBackup("IMG_0001.JPG");
+        WriteOnCard(name);
+
+        foreach (FilterPreset preset in _presets)
+        {
+            VerificationSummary summary = await VerifyAsync(preset);
+
+            Assert.Equal(OverallSafetyStatus.NotFullyChecked, summary.SafetyStatus);
+            Assert.True(Assert.Single(summary.SkippedFileTypes).IsUnknown());
+            Assert.Equal(SafetyVerdictKind.NotFullyChecked, SafetyVerdict.From(summary).Kind);
+        }
+    }
+
+    // Cards always hold files like these. If they turned the verdict yellow, nobody would take yellow seriously.
+    [Fact]
+    public async Task IndexFilesOfCommonCameras_KeepTheCardSafe()
+    {
+        WriteOnCardAndBackup("DCIM/100CANON/IMG_0001.JPG");
+        WriteOnCard("DCIM/CANONMSC/M0100.CTG");
+        WriteOnCard("DCIM/NC_FLLST.DAT");
+        WriteOnCard("NIKON001.DSC");
+        WriteOnCard("MISC/AUTPRINT.MRK");
+        WriteOnCard("PRIVATE/AVCHD/BDMV/INDEX.BDM");
+        WriteOnCard("PRIVATE/AVCHD/BDMV/CLIPINF/00000.CPI");
+        WriteOnCard("PRIVATE/AVCHD/BDMV/PLAYLIST/00000.MPL");
+        WriteOnCard("PRIVATE/AVCHD/AVCHDTN/THUMB.TDT");
+        WriteOnCard("PRIVATE/AVCHD/AVCHDTN/THUMB.TID");
+        WriteOnCard("PRIVATE/M4ROOT/MEDIAPRO.XML");
+        WriteOnCard("PRIVATE/SONY/SONYCARD.IND");
+        WriteOnCard("CONTENTS/CLIPS001/INDEX.MIF");
+
+        VerificationSummary summary = await VerifyAsync(FilterPreset.PhotosOnly);
+
+        Assert.Equal(OverallSafetyStatus.SafeToFormat, summary.SafetyStatus);
+        Assert.Equal(12, summary.SkippedFileTypes.Sum(type => type.FileCount));
+    }
+
+    [Theory]
+    [InlineData(0, OverallSafetyStatus.SafeToFormat)]
+    [InlineData(1, OverallSafetyStatus.NotFullyChecked)]
+    public async Task IndexFile_IsIgnoredOnlyIfItIsSmall(int bytesOverTheLimit, OverallSafetyStatus expected)
+    {
+        WriteOnCardAndBackup("IMG_0001.JPG");
+        WriteOnCard("DCIM/NC_FLLST.DAT");
+        SetLength(WriteOnCard("DCIM/MVI_0002.DAT"), SkippedFileType.MAX_CAMERA_FILE_BYTES + bytesOverTheLimit);
+        WriteOnCard("DCIM/OTHER.DAT");
+
+        VerificationSummary summary = await VerifyAsync(FilterPreset.PhotosAndVideos);
+
+        Assert.Equal(expected, summary.SafetyStatus);
+        Assert.Equal([new(".dat", 3) { HasLargeFiles = bytesOverTheLimit > 0 }], summary.SkippedFileTypes);
+    }
+
+    [Fact]
+    public async Task MissingPhoto_StaysUnsafeNextToAFileOfAnUnknownType()
+    {
+        WriteOnCard("IMG_0001.JPG");
+        WriteOnCard("A0001.XYZ");
+
+        Assert.Equal(OverallSafetyStatus.UnsafeToFormat, (await VerifyAsync(FilterPreset.PhotosOnly)).SafetyStatus);
+    }
+
+    [Fact]
+    public void CameraFiles_AreNoKnownMedia()
+    {
+        Assert.Empty(MediaFileTypes.CameraFiles.Intersect(FilterPreset.AllCameraMediaWithSidecars.Extensions));
+    }
+
+    [Fact]
+    public void CameraFilesInTheReadme_AreTheOnesThatAreIgnored()
+    {
+        string line = File.ReadLines(FindReadme()).Single(text => text.StartsWith("- **Ignored if small**:", StringComparison.Ordinal));
+
+        Assert.Equal(
+            MediaFileTypes.CameraFiles.Order(),
+            Regex.Matches(line, @"`(\.\w+)`").Select(match => match.Groups[1].Value).Order());
+    }
+
     [Fact]
     public async Task MissingPhoto_StaysUnsafeWhenVideosAreLeftOut()
     {
@@ -193,6 +284,12 @@ public sealed class SkippedFileTypeTests : IDisposable
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, $"Content of {relativePath}");
         return path;
+    }
+
+    private static void SetLength(string path, long length)
+    {
+        using FileStream stream = File.OpenWrite(path);
+        stream.SetLength(length);
     }
 
     private async Task<VerificationSummary> VerifyAsync(

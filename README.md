@@ -22,16 +22,16 @@ The top of the window answers one question: can you format this card? The edge b
 
 | Verdict | Edge | What it means |
 | :--- | :--- | :--- |
-| **This card is safe to format** | Green | Every photo, video and recording in a [format that ParityProof knows](#supported-camera--media-formats) has a match on every backup that is turned on. |
+| **This card is safe to format** | Green | Every photo, video and recording in a [format that ParityProof knows](#supported-camera--media-formats) has a match on every backup that is turned on, and the card holds no files of an unknown type. |
 | **Some backups are missing files** | Yellow | Every checked file is on at least one backup, but some are not on all of them. |
-| **Not every file on this card was checked** | Yellow | Every checked file has a match, but **Files to include** left out photos, videos or recordings in a known format. |
+| **Not every file on this card was checked** | Yellow | Every checked file has a match, but **Files to include** left out photos, videos or recordings in a known format, or the card holds files of an unknown type. |
 | **Not every backup was checked** | Yellow | Every checked file has a match on the checked backups, but you left out a backup that was not connected. |
 | **Not everything was checked** | Yellow | Both of the two above. |
 | **Do not format this card** | Red | A file is missing from every backup or has a corrupt copy, or a folder on the card could not be read. |
 | **No photos or videos found** | Gray | Nothing was checked. If **Files to include** left out every file, it says **No files match the file filter**. |
 | **Check this card again before you format it** | Gray | The card, the backups or the settings changed, so the last result no longer applies. |
 
-Files of any other type are not checked, for example MP3 recordings. The verdict can still be green, but it says how many files were left out: look at that number before you format the card.
+ParityProof cannot check files of an unknown type. It names those types, and the verdict stays yellow even after you copy the files yourself. Small files that cameras write for their own use do not count: see [Files that are not checked](#files-that-are-not-checked).
 
 After a **Super-Fast** check, a match only means a file with the same name and size.
 
@@ -126,13 +126,23 @@ The info button next to **Aa** lists all of them.
 
 ## Supported Camera & Media Formats
 
-ParityProof knows these formats. **Files to include** decides which of them are checked. Files of any other type are not checked, whatever you choose. The verdict can still be green, but it says how many files were left out.
+ParityProof knows these formats. **Files to include** decides which of them are checked. Files of any other type are not checked, whatever you choose.
 
 - **RAW Photos**: Canon (`.cr2`, `.cr3`, `.crw`), Sony (`.arw`, `.sr2`, `.srf`, `.arq`), Nikon (`.nef`, `.nrw`), Fujifilm (`.raf`), Adobe DNG (`.dng`), Panasonic Lumix (`.rw2`, `.raw`), Leica (`.rwl`), Olympus/OM System (`.orf`, `.ori`), Pentax (`.pef`, `.ptx`), Samsung (`.srw`), GoPro (`.gpr`), Phase One and Capture One (`.iiq`, `.cap`, `.eip`), Hasselblad (`.3fr`, `.fff`), Sigma (`.x3f`), Minolta (`.mrw`, `.mdc`), Mamiya (`.mef`), Leaf (`.mos`), Epson (`.erf`), Kodak (`.dcr`, `.kdc`, `.k25`, `.dcs`, `.drf`), Casio (`.bay`), Sinar (`.cs1`).
 - **Standard Images**: JPEG (`.jpg`, `.jpeg`, `.jpe`, `.jfif`), JPEG XL (`.jxl`), JPEG 2000 (`.jp2`, `.j2k`), HEIC/HEIF (`.heic`, `.heif`, `.hif`), AVIF (`.avif`), TIFF (`.tif`, `.tiff`), PNG (`.png`), WebP (`.webp`), GIF (`.gif`), BMP (`.bmp`), 3D (`.mpo`, `.jps`), Insta360 (`.insp`).
 - **Video Media**: MP4 (`.mp4`, `.m4v`), QuickTime (`.mov`, `.qt`, `.mqv`), MXF (`.mxf`), Blackmagic RAW (`.braw`), RED RAW (`.r3d`), Canon Cinema RAW (`.crm`, `.rmf`), Nikon N-RAW (`.nev`), ARRI RAW (`.ari`, `.arx`), Z CAM (`.zraw`), Kinefinity (`.krw`), Panasonic V-RAW (`.vrw`), DPX frames (`.dpx`), Phantom (`.cine`), Magic Lantern (`.mlv`), AVCHD and transport streams (`.mts`, `.m2ts`, `.m2t`, `.ts`), DV (`.dv`), MPEG (`.mpg`, `.mpeg`, `.m2v`, `.mod`, `.tod`, `.vob`, `.vro`), 3GP (`.3gp`, `.3gpp`, `.3g2`), AVI (`.avi`, `.divx`), Windows Media (`.wmv`, `.asf`), Matroska and WebM (`.mkv`, `.webm`), Flash (`.flv`), plain H.264 and H.265 (`.264`, `.h264`, `.265`, `.h265`, `.hevc`), Insta360 (`.insv`), GoPro (`.360`), DJI (`.osv`), Kandao (`.kvar`), Dahua (`.dav`), and interrupted recordings from Sony (`.rsv`) and GoPro (`.trec`).
 - **Audio**: WAV and Broadcast Wave (`.wav`, `.bwf`, `.rf64`, `.w64`), AIFF (`.aif`, `.aiff`, `.aifc`), Core Audio (`.caf`), FLAC (`.flac`), DSD (`.dsf`, `.dff`), MP3 (`.mp3`, `.mp2`), AAC and phone voice memos (`.m4a`, `.aac`, `.qta`, `.3ga`, `.amr`, `.awb`), Ogg and Opus (`.ogg`, `.oga`, `.opus`), Matroska (`.mka`), Windows Media (`.wma`), dictation recorders (`.dss`, `.ds2`, `.dvf`, `.msv`).
 - **Workflow Sidecars**: Lightroom/Capture One metadata sidecars (`.xmp`), iPhone edits (`.aae`), camera thumbnails (`.thm`), camera proxies (`.lrv`, `.lrf`), and subtitles or flight data (`.srt`).
+
+---
+
+## Files that are not checked
+
+The verdict says how many files on the card were not checked. What that means depends on the type:
+
+- **Ignored if small**: indexes, settings and notes that cameras write for their own use (`.ctg`, `.csd`, `.cif`, `.cpf`, `.mif`, `.sif`, `.bdm`, `.cpi`, `.mpl`, `.tdt`, `.tid`, `.bdt`, `.bnp`, `.inp`, `.int`, `.ind`, `.bim`, `.smi`, `.ppn`, `.xml`, `.bin`, `.dat`, `.dsc`, `.moi`, `.pgi`, `.tpl`, `.ifo`, `.bup`, `.rmd`, `.rtn`, `.mrk`, `.list`, `.txt`, `.url`). They do not change the verdict up to 1 MB. A larger one counts as unknown, because Canon cameras can keep an interrupted video as a DAT file.
+- **Left out by your choice**: known photos, videos and recordings make the verdict yellow until you include them. Sidecars do not change it.
+- **Unknown**: every other type makes the verdict yellow. Look at these files yourself and copy what you need.
 
 ---
 

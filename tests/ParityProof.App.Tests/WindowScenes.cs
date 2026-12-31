@@ -129,6 +129,22 @@ internal static class WindowScenes
             Counts = ["All 1,169", "Verified 1,169", "Missing 0", "Partial 0", "Corrupt 0"],
             Facts = FACTS
         },
+        new("unknown-types", "The card has files of an unknown type", "Not every file on this card was checked", CheckWithUnknownTypesAsync)
+        {
+            PrimaryAction = CHECK_AGAIN,
+            Actions = [EXPORT],
+            ListsFiles = true,
+            Successes =
+            [
+                "All 1,169 checked files have a good copy on every backup. The file filter left out 14 files that were not " +
+                "checked (.mp4, .xyz, no extension). Checked 2 backups: Studio SSD and Travel drive. Choose a wider filter " +
+                "and check again before you format the card. ParityProof cannot check 2 files of an unknown type (.xyz, no " +
+                "extension). Look at them yourself and copy what you need before you format the card."
+            ],
+            Strips = StripContent.Final,
+            Counts = ["All 1,169", "Verified 1,169", "Missing 0", "Partial 0", "Corrupt 0"],
+            Facts = FACTS
+        },
         new("partial", "One backup has every file, the other one does not", "Some backups are missing files", CheckPartialCardAsync)
         {
             PrimaryAction = "Copy 177 files to the backups (Ctrl+Shift+C)",
@@ -293,6 +309,12 @@ internal static class WindowScenes
     private static Task CheckWithSkippedVideosAsync(MainWindowHarness app)
     {
         app.Engine.SkippedFileTypes = [new SkippedFileType(".MP4", 12)];
+        return CheckAsync(app, OverallSafetyStatus.NotFullyChecked, (_, _) => MediaStatus.Verified);
+    }
+
+    private static Task CheckWithUnknownTypesAsync(MainWindowHarness app)
+    {
+        app.Engine.SkippedFileTypes = [new(".mp4", 12), new(".xyz", 1), new("", 1)];
         return CheckAsync(app, OverallSafetyStatus.NotFullyChecked, (_, _) => MediaStatus.Verified);
     }
 

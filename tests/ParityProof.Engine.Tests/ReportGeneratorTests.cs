@@ -111,7 +111,9 @@ public sealed class ReportGeneratorTests : IDisposable
             "partial",
             "Not every file on this card was checked",
             $"All 5 checked files have a good copy on every backup. The file filter left out {1202:N0} files that were not " +
-            "checked (.mp4, .&lt;b&gt;, no extension). Choose a wider filter and check again before you format the card.");
+            "checked (.mp4, .&lt;b&gt;, no extension). Choose a wider filter and check again before you format the card. " +
+            "ParityProof cannot check 2 files of an unknown type (.&lt;b&gt;, no extension). Look at them yourself and copy " +
+            "what you need before you format the card.");
         Assert.Contains($"<li><code>.mp4</code>: {1200:N0}</li>", html);
         Assert.Contains("<li><code>.&lt;b&gt;</code>: 1</li>", html);
 

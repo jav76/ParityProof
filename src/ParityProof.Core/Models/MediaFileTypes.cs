@@ -37,6 +37,15 @@ public static class MediaFileTypes
 
     public static readonly IReadOnlySet<string> Sidecars = CreateSet(".xmp", ".aae", ".thm", ".lrv", ".lrf", ".srt");
 
+    /// <summary>
+    /// Indexes, settings and clip notes that cameras write next to the media. Only small files of these types can be
+    /// ignored, see <see cref="SkippedFileType.HasLargeFiles"/>.
+    /// </summary>
+    public static readonly IReadOnlySet<string> CameraFiles = CreateSet(
+        ".ctg", ".csd", ".cif", ".cpf", ".mif", ".sif", ".bdm", ".cpi", ".mpl", ".tdt", ".tid", ".bdt", ".bnp", ".inp",
+        ".int", ".ind", ".bim", ".smi", ".ppn", ".xml", ".bin", ".dat", ".dsc", ".moi", ".pgi", ".tpl", ".ifo", ".bup",
+        ".rmd", ".rtn", ".mrk", ".list", ".txt", ".url");
+
     public static MediaCategory GetCategory(string extension)
     {
         if (RawPhotos.Contains(extension))

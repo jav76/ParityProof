@@ -65,23 +65,37 @@ public sealed record SafetyVerdict
 
     private static SafetyVerdict ExplainNotFullyChecked(VerificationSummary summary)
     {
-        (string headline, string advice) = (HasDisconnectedBackup(summary), summary.SkippedFileTypes.Any(type => type.IsMedia())) switch
+        bool hasDisconnectedBackup = HasDisconnectedBackup(summary);
+        bool hasUnknownFiles = summary.SkippedFileTypes.Any(type => type.IsUnknown());
+        string headline = (hasDisconnectedBackup, summary.SkippedFileTypes.Any(type => type.MayHoldMedia())) switch
         {
-            (true, true) => (
-                "Not everything was checked",
-                "Connect every backup, choose a wider filter"),
-            (true, false) => (
-                "Not every backup was checked",
-                summary.Backups!.NotConnected.Count == 1 ? "Connect it" : "Connect them"),
-            _ => (
-                "Not every file on this card was checked",
-                "Choose a wider filter")
+            (true, true) => "Not everything was checked",
+            (true, false) => "Not every backup was checked",
+            _ => "Not every file on this card was checked"
+        };
+        string? advice = (hasDisconnectedBackup, summary.SkippedFileTypes.Any(type => type.IsMedia())) switch
+        {
+            (true, true) => "Connect every backup, choose a wider filter",
+            (true, false) => summary.Backups!.NotConnected.Count == 1 ? "Connect it" : "Connect them",
+            (false, false) when hasUnknownFiles => null,
+            _ => "Choose a wider filter"
         };
         return new SafetyVerdict(
             SafetyVerdictKind.NotFullyChecked,
             headline,
-            $"{ExplainSafe(summary)}{ExplainSkippedFiles(summary)}{ExplainBackups(summary)} " +
-            $"{advice} and check again before you format the card.");
+            $"{ExplainSafe(summary)}{ExplainSkippedFiles(summary)}{ExplainBackups(summary)}" +
+            (advice is null ? string.Empty : $" {advice} and check again before you format the card.") +
+            (hasUnknownFiles ? ExplainUnknownFiles(summary) : string.Empty));
+    }
+
+    // A wider filter does not help here, because no filter includes a type that ParityProof does not know.
+    private static string ExplainUnknownFiles(VerificationSummary summary)
+    {
+        SkippedFileType[] types = summary.SkippedFileTypes.Where(type => type.IsUnknown()).ToArray();
+        int files = types.Sum(type => type.FileCount);
+        return $" ParityProof cannot check {(files == 1 ? "1 file" : $"{files:N0} files")} of an unknown type " +
+            $"({FormatTypes(types)}). Look at {(files == 1 ? "it" : "them")} yourself and copy what you need before you " +
+            "format the card.";
     }
 
     private static string FormatEveryBackup(VerificationSummary summary) =>
@@ -179,9 +193,13 @@ public sealed record SafetyVerdict
         int files = summary.SkippedFileTypes.Sum(type => type.FileCount);
         string noun = files == 1 ? "file" : "files";
         string verb = files == 1 ? "was" : "were";
-        string types = string.Join(", ", summary.SkippedFileTypes.Take(MAX_NAMED_FILE_TYPES).Select(type => type.GetLabel()));
-        string more = summary.SkippedFileTypes.Count > MAX_NAMED_FILE_TYPES ? " and more" : string.Empty;
-        return $" The file filter left out {files:N0} {noun} that {verb} not checked ({types}{more}).";
+        return $" The file filter left out {files:N0} {noun} that {verb} not checked ({FormatTypes(summary.SkippedFileTypes)}).";
+    }
+
+    private static string FormatTypes(IReadOnlyList<SkippedFileType> types)
+    {
+        string names = string.Join(", ", types.Take(MAX_NAMED_FILE_TYPES).Select(type => type.GetLabel()));
+        return types.Count > MAX_NAMED_FILE_TYPES ? $"{names} and more" : names;
     }
 
     private static string FormatFolders(VerificationSummary summary)
