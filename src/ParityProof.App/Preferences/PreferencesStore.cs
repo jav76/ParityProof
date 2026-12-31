@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using ParityProof.Core.Logging;
 using Serilog;
 
@@ -17,6 +18,9 @@ internal sealed class PreferencesStore
     // Increase it when a saved value gets another meaning, so that Load can tell old files apart.
     private const int CURRENT_VERSION = 1;
 
+    private const int LOAD_ATTEMPTS = 5;
+
+    private static readonly TimeSpan _loadRetryDelay = TimeSpan.FromMilliseconds(50);
     private static readonly ILogger _logger = AppLogger.ForContext<PreferencesStore>();
 
     private readonly string _filePath;
@@ -27,7 +31,21 @@ internal sealed class PreferencesStore
         _filePath = filePath;
     }
 
-    public AppPreferences Load() => ReadFile() ?? new AppPreferences();
+    /// <summary>
+    /// Returns the saved values. A backup or virus scanner can have the file open for a moment, so this tries again for
+    /// a fifth of a second before it returns no values.
+    /// </summary>
+    public AppPreferences Load()
+    {
+        AppPreferences? preferences = ReadFile();
+        for (int attempt = 1; preferences is null && attempt < LOAD_ATTEMPTS; attempt++)
+        {
+            Thread.Sleep(_loadRetryDelay);
+            preferences = ReadFile();
+        }
+
+        return preferences ?? new AppPreferences();
+    }
 
     /// <summary>
     /// Stores the given values. The file keeps all its other values, which can come from another running instance or

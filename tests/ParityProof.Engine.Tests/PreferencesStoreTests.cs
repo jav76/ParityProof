@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.Versioning;
+using System.Threading;
 using ParityProof.App.Preferences;
 using Xunit;
 
@@ -143,6 +144,24 @@ public sealed class PreferencesStoreTests : IDisposable
         AppPreferences saved = new PreferencesStore(_filePath).Load();
         Assert.Equal(("Full", "PhotosAndVideos"), (saved.VerificationMode, saved.FileFilter));
         Assert.Equal(["preferences.json"], FileNames());
+    }
+
+    [Fact]
+    public void Load_WaitsForAFileThatIsInUseForAMoment()
+    {
+        WriteFile("{ \"textScale\": 1.2 }");
+        FileStream lockedFile = File.Open(_filePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Thread release = new(() =>
+        {
+            Thread.Sleep(20);
+            lockedFile.Dispose();
+        });
+        release.Start();
+
+        AppPreferences loaded = new PreferencesStore(_filePath).Load();
+        release.Join();
+
+        Assert.Equal(1.2, loaded.TextScale);
     }
 
     [Theory]
