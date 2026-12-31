@@ -79,8 +79,8 @@ public sealed class MainViewModelDuplicateStateTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             harness.WritePhoto(harness.BackupDir, "IMG_0001.JPG");
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
 
             await RunDuplicateCheckAsync(vm, operation);
 
@@ -140,18 +140,18 @@ public sealed class MainViewModelDuplicateStateTests
             switch (input)
             {
                 case "source":
-                    vm.SourcePath = harness.CreateDirectory("OTHER_CARD");
+                    vm.Setup.SourcePath = harness.CreateDirectory("OTHER_CARD");
                     break;
                 case "destination":
-                    vm.AddDestination(harness.CreateDirectory("nas"));
+                    vm.Setup.AddDestination(harness.CreateDirectory("nas"));
                     break;
                 case "mode":
-                    vm.SelectedMode = vm.SelectedMode == VerificationMode.Full
+                    vm.Setup.SelectedMode = vm.Setup.SelectedMode == VerificationMode.Full
                         ? VerificationMode.Quick
                         : VerificationMode.Full;
                     break;
                 default:
-                    vm.SelectedPreset = FilterPreset.AllCameraMediaWithSidecars;
+                    vm.Setup.SelectedPreset = FilterPreset.AllCameraMediaWithSidecars;
                     break;
             }
 
@@ -206,7 +206,7 @@ public sealed class MainViewModelDuplicateStateTests
             Task run = vm.ScanDuplicatesCommand.ExecuteAsync(null);
             await harness.DuplicateAudit.Entered;
 
-            vm.AddDestination(harness.CreateDirectory("nas"));
+            vm.Setup.AddDestination(harness.CreateDirectory("nas"));
             harness.DuplicateAudit.Gate.Open();
             await run;
 
@@ -225,7 +225,7 @@ public sealed class MainViewModelDuplicateStateTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = SetUpBackedUpCard(harness);
             string unplugged = harness.CreateDirectory("nas");
-            vm.AddDestination(unplugged);
+            vm.Setup.AddDestination(unplugged);
             Directory.Delete(unplugged);
 
             await RunDuplicateCheckAsync(vm, operation);
@@ -261,8 +261,8 @@ public sealed class MainViewModelDuplicateStateTests
     {
         MainViewModel vm = harness.ViewModel;
         harness.WriteBackedUpPhoto("IMG_0001.JPG");
-        vm.SourcePath = harness.CardDir;
-        vm.AddDestination(harness.BackupDir);
+        vm.Setup.SourcePath = harness.CardDir;
+        vm.Setup.AddDestination(harness.BackupDir);
         return vm;
     }
 
@@ -280,7 +280,7 @@ public sealed class MainViewModelDuplicateStateTests
             return vm.ScanDuplicatesCommand.ExecuteAsync(null);
         }
 
-        vm.ScanDuplicatesDuringVerification = true;
+        vm.Setup.ScanDuplicatesDuringVerification = true;
         return vm.VerifyCommand.ExecuteAsync(null);
     }
 

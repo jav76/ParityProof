@@ -159,8 +159,8 @@ public sealed class MainViewModelOperationStateTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             harness.WriteBackedUpPhoto(BACKED_UP_PHOTO);
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
 
             harness.Engine.Gate.Close();
             Task verify = vm.VerifyCommand.ExecuteAsync(null);
@@ -290,10 +290,10 @@ public sealed class MainViewModelOperationStateTests
                 harness.WriteBackedUpPhoto(photo);
             }
 
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
-            vm.SelectedMode = VerificationMode.Full;
-            vm.ScanDuplicatesDuringVerification = operation == "verify-with-duplicate-scan";
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
+            vm.Setup.SelectedMode = VerificationMode.Full;
+            vm.Setup.ScanDuplicatesDuringVerification = operation == "verify-with-duplicate-scan";
 
             harness.DuplicateAudit.Gate.Close();
             Task run = operation switch
@@ -392,9 +392,9 @@ public sealed class MainViewModelOperationStateTests
             }
 
             string secondBackup = harness.CreateDirectory("ssd2");
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
-            vm.AddDestination(secondBackup);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
+            vm.Setup.AddDestination(secondBackup);
 
             await vm.VerifyCommand.ExecuteAsync(null);
 
@@ -435,8 +435,8 @@ public sealed class MainViewModelOperationStateTests
             corruptContent[0] ^= 0xFF;
             File.WriteAllBytes(corruptBackup, corruptContent);
 
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
             await vm.VerifyCommand.ExecuteAsync(null);
 
             Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
@@ -466,8 +466,8 @@ public sealed class MainViewModelOperationStateTests
             harness.WritePhoto(harness.CardDir, photo);
         }
 
-        harness.ViewModel.SourcePath = harness.CardDir;
-        harness.ViewModel.AddDestination(harness.BackupDir);
+        harness.ViewModel.Setup.SourcePath = harness.CardDir;
+        harness.ViewModel.Setup.AddDestination(harness.BackupDir);
     }
 
     private static async Task VerifyCardWithMissingPhotosAsync(VerdictTestHarness harness)

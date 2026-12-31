@@ -62,9 +62,9 @@ internal sealed class PreferencesKeeper : IDisposable
     [
         nameof(MainViewModel.TextScale),
         nameof(MainViewModel.Theme),
-        nameof(MainViewModel.SelectedMode),
-        nameof(MainViewModel.SelectedPreset),
-        nameof(MainViewModel.ScanDuplicatesDuringVerification),
+        nameof(SetupViewModel.SelectedMode),
+        nameof(SetupViewModel.SelectedPreset),
+        nameof(SetupViewModel.ScanDuplicatesDuringVerification),
         .. _columns.Select(column => column.PropertyName),
         .. _panels.Select(panel => panel.PropertyName),
     ];
@@ -100,14 +100,15 @@ internal sealed class PreferencesKeeper : IDisposable
         _defaults = Capture();
         AppPreferences saved = store.Load();
         Apply(saved);
-        _viewModel.RestoreBackups(saved.Backups ?? []);
+        _viewModel.Setup.RestoreBackups(saved.Backups ?? []);
         _lastCaptured = Capture();
 
         _saveTimer = new DispatcherTimer { Interval = _saveDelay };
         _saveTimer.Tick += OnSaveTimerTick;
         _placement.Changed += OnPlacementChanged;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-        _viewModel.BackupsChanged += OnBackupsChanged;
+        _viewModel.Setup.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.Setup.BackupsChanged += OnBackupsChanged;
         _viewModel.PreferencesResetRequested += OnResetRequested;
     }
 
@@ -119,7 +120,8 @@ internal sealed class PreferencesKeeper : IDisposable
         _saveTimer.Stop();
         _placement.Changed -= OnPlacementChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
-        _viewModel.BackupsChanged -= OnBackupsChanged;
+        _viewModel.Setup.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.Setup.BackupsChanged -= OnBackupsChanged;
         _viewModel.PreferencesResetRequested -= OnResetRequested;
         SaveInBackground();
         _lastSave.GetAwaiter().GetResult();
@@ -130,13 +132,13 @@ internal sealed class PreferencesKeeper : IDisposable
     {
         TextScale = _viewModel.TextScale,
         Theme = _viewModel.Theme.ToString(),
-        VerificationMode = _viewModel.SelectedMode.ToString(),
-        FileFilter = _fileFilters.FirstOrDefault(filter => filter.Preset == _viewModel.SelectedPreset).Name,
-        ScanForDuplicates = _viewModel.ScanDuplicatesDuringVerification,
+        VerificationMode = _viewModel.Setup.SelectedMode.ToString(),
+        FileFilter = _fileFilters.FirstOrDefault(filter => filter.Preset == _viewModel.Setup.SelectedPreset).Name,
+        ScanForDuplicates = _viewModel.Setup.ScanDuplicatesDuringVerification,
         Columns = _columns.ToDictionary(column => column.Name, column => column.Get(_viewModel)),
         PanelWidths = _panels.ToDictionary(panel => panel.Name, panel => panel.Get(_viewModel)),
         Window = _placement.Current,
-        Backups = _viewModel.SaveBackups(),
+        Backups = _viewModel.Setup.SaveBackups(),
     };
 
     // Leaves everything alone that is missing, unknown or out of range. The backups are not here, because a reset keeps
@@ -160,7 +162,7 @@ internal sealed class PreferencesKeeper : IDisposable
         {
             if (mode.ToString() == preferences.VerificationMode)
             {
-                _viewModel.SelectedMode = mode;
+                _viewModel.Setup.SelectedMode = mode;
             }
         }
 
@@ -168,13 +170,13 @@ internal sealed class PreferencesKeeper : IDisposable
         {
             if (name == preferences.FileFilter)
             {
-                _viewModel.SelectedPreset = preset;
+                _viewModel.Setup.SelectedPreset = preset;
             }
         }
 
         if (preferences.ScanForDuplicates is { } scanForDuplicates)
         {
-            _viewModel.ScanDuplicatesDuringVerification = scanForDuplicates;
+            _viewModel.Setup.ScanDuplicatesDuringVerification = scanForDuplicates;
         }
 
         foreach (Column column in _columns)

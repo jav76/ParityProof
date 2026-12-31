@@ -23,7 +23,7 @@ public sealed class SetupGuideTests : MainWindowTest
     public async Task FirstRun_SaysWhatToDoNextAndTicksOffWhatIsDone(double width, double height)
     {
         MainWindowHarness app = Open(width, height, backupCount: 0);
-        app.ViewModel.SourcePath = string.Empty;
+        app.ViewModel.Setup.SourcePath = string.Empty;
         app.WaitForCard();
         string[] nothingDone =
         [
@@ -35,12 +35,12 @@ public sealed class SetupGuideTests : MainWindowTest
         AssertShown(app, nothingDone);
         Assert.Equal(0, CountTicks(app));
 
-        app.ViewModel.SourcePath = app.CardDir;
+        app.ViewModel.Setup.SourcePath = app.CardDir;
         app.WaitForCard();
         AssertShown(app, ["Choose the card", app.CardDir, .. nothingDone[3..]]);
         Assert.Equal(1, CountTicks(app));
 
-        app.ViewModel.AddDestination(app.CreateDirectory("Archive"));
+        app.ViewModel.Setup.AddDestination(app.CreateDirectory("Archive"));
         app.Settle();
         AssertShown(app, ["Choose the card", app.CardDir, "Add your backups", "Archive", .. nothingDone[6..]]);
         Assert.Equal(2, CountTicks(app));
@@ -57,15 +57,15 @@ public sealed class SetupGuideTests : MainWindowTest
         MainWindowHarness app = Open(960, 650, backupCount: 0);
         string card = app.CardDir + "2";
 
-        app.ViewModel.SourcePath = card;
+        app.ViewModel.Setup.SourcePath = card;
         app.WaitForCard();
-        Assert.Equal(new SetupStep(1, "Choose the card", "This folder was not found.", IsDone: false), app.ViewModel.SetupSteps[0]);
+        Assert.Equal(new SetupStep(1, "Choose the card", "This folder was not found.", IsDone: false), app.ViewModel.Setup.SetupSteps[0]);
         Assert.Equal(0, CountTicks(app));
 
         app.CreateDirectory("EOS_DIGITAL2");
-        app.ViewModel.RefreshBackups();
+        app.ViewModel.Setup.RefreshBackups();
         app.WaitForCard();
-        Assert.Equal(new SetupStep(1, "Choose the card", card, IsDone: true), app.ViewModel.SetupSteps[0]);
+        Assert.Equal(new SetupStep(1, "Choose the card", card, IsDone: true), app.ViewModel.Setup.SetupSteps[0]);
         Assert.Equal(1, CountTicks(app));
 
         Directory.Delete(card);
@@ -94,7 +94,7 @@ public sealed class SetupGuideTests : MainWindowTest
         app.CreateDirectory("EOS_DIGITAL");
         app.WriteCardPhoto();
         ActivateWindow(app);
-        Assert.True(app.ViewModel.SetupSteps[0].IsDone);
+        Assert.True(app.ViewModel.Setup.SetupSteps[0].IsDone);
         Assert.Equal(SafetyVerdictKind.InputsChanged, app.ViewModel.Verdict.Kind);
     }
 
@@ -106,9 +106,9 @@ public sealed class SetupGuideTests : MainWindowTest
         app.WaitForCard();
         Assert.Equal(1, CountTicks(app));
 
-        app.ViewModel.SourcePath = app.CardDir + "2";
+        app.ViewModel.Setup.SourcePath = app.CardDir + "2";
 
-        Assert.Equal(new SetupStep(1, "Choose the card", app.CardDir + "2", IsDone: false), app.ViewModel.SetupSteps[0]);
+        Assert.Equal(new SetupStep(1, "Choose the card", app.CardDir + "2", IsDone: false), app.ViewModel.Setup.SetupSteps[0]);
     }
 
     [AvaloniaFact]
@@ -117,7 +117,7 @@ public sealed class SetupGuideTests : MainWindowTest
         MainWindowHarness app = Open(960, 650, backupCount: 1);
         app.Engine.Files = [MediaStatus.Verified];
         await app.VerifyAsync();
-        app.ViewModel.SelectedMode = VerificationMode.Full;
+        app.ViewModel.Setup.SelectedMode = VerificationMode.Full;
         app.Settle();
         AssertShown(app, "Your files are listed here after the next check.");
         Assert.False(app.Find<TextBox>("Search Media Files").IsEffectivelyVisible);

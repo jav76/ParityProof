@@ -51,7 +51,7 @@ public sealed class MainViewModelBackupTests
             Assert.Equal("Not every backup was checked", vm.Verdict.Headline);
             Assert.Contains("Checked 1 of 2 backups: ssd. nas was not connected.", vm.Verdict.Explanation);
             Assert.Equal(["ssd"], vm.CheckedBackups.Select(backup => backup.Name));
-            Assert.True(vm.Destinations[1].IsEnabled);
+            Assert.True(vm.Setup.Destinations[1].IsEnabled);
 
             // Only for that run.
             await vm.VerifyCommand.ExecuteAsync(null);
@@ -105,7 +105,7 @@ public sealed class MainViewModelBackupTests
         {
             Directory.Move(nas, nas + " unplugged");
             await vm.VerifyCommand.ExecuteAsync(null);
-            Assert.Equal("Not connected", vm.Destinations[1].UnavailableText);
+            Assert.Equal("Not connected", vm.Setup.Destinations[1].UnavailableText);
             Directory.Move(nas + " unplugged", nas);
 
             switch (cause)
@@ -117,7 +117,7 @@ public sealed class MainViewModelBackupTests
                     await vm.RetryWithBackupsCommand.ExecuteAsync(null);
                     break;
                 default:
-                    vm.RefreshBackups();
+                    vm.Setup.RefreshBackups();
                     break;
             }
 
@@ -125,7 +125,7 @@ public sealed class MainViewModelBackupTests
 
             Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
             Assert.Equal(BOTH_CHECKED, vm.Verdict.Explanation);
-            Assert.Null(vm.Destinations[1].UnavailableText);
+            Assert.Null(vm.Setup.Destinations[1].UnavailableText);
             Assert.False(vm.HasBackupQuestion);
         });
     }
@@ -136,7 +136,7 @@ public sealed class MainViewModelBackupTests
         Run(async (_, vm, nas) =>
         {
             Directory.Delete(nas, recursive: true);
-            vm.Destinations[1].IsEnabled = false;
+            vm.Setup.Destinations[1].IsEnabled = false;
 
             await vm.VerifyCommand.ExecuteAsync(null);
 
@@ -175,7 +175,7 @@ public sealed class MainViewModelBackupTests
             Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
             Directory.Delete(nas, recursive: true);
 
-            vm.RefreshBackups();
+            vm.Setup.RefreshBackups();
             await BackupReadings.WaitAsync(vm);
 
             Assert.Equal("nas was disconnected, so the last result no longer applies.", vm.Verdict.Explanation);
@@ -196,7 +196,7 @@ public sealed class MainViewModelBackupTests
             harness.ChangeDrive(nas, DriveEventType.Inserted);
             await BackupReadings.WaitAsync(vm);
 
-            Assert.Equal(BackupAvailability.Connected, vm.Destinations[1].Availability);
+            Assert.Equal(BackupAvailability.Connected, vm.Setup.Destinations[1].Availability);
             Assert.Equal(SafetyVerdictKind.NotFullyChecked, vm.Verdict.Kind);
             Assert.True(vm.HasResults);
         });
@@ -227,7 +227,7 @@ public sealed class MainViewModelBackupTests
     {
         Run(async (harness, vm, nas) =>
         {
-            vm.Destinations[1].VolumeId = FIRST_ID;
+            vm.Setup.Destinations[1].VolumeId = FIRST_ID;
             harness.Volumes.Ids["nas"] = SECOND_ID;
 
             await StartAsync(vm, operation);
@@ -238,14 +238,14 @@ public sealed class MainViewModelBackupTests
                 $"Connect the right drive to continue, or use this one if {nas} is the right folder. " +
                 "You can also turn it off for this run. The result will say so.",
                 vm.BackupQuestion?.Detail);
-            Assert.Equal("Different drive", vm.Destinations[1].UnavailableText);
-            Assert.False(vm.Destinations[1].HasSpaceInfo);
+            Assert.Equal("Different drive", vm.Setup.Destinations[1].UnavailableText);
+            Assert.False(vm.Setup.Destinations[1].HasSpaceInfo);
 
             await vm.UseDifferentDriveCommand.ExecuteAsync(null);
 
             Assert.False(vm.HasBackupQuestion);
-            Assert.Equal(SECOND_ID, vm.Destinations[1].VolumeId);
-            Assert.True(vm.Destinations[1].HasSpaceInfo);
+            Assert.Equal(SECOND_ID, vm.Setup.Destinations[1].VolumeId);
+            Assert.True(vm.Setup.Destinations[1].HasSpaceInfo);
             Assert.Equal(operation == "verify", vm.Verdict.Kind == SafetyVerdictKind.Safe);
             Assert.Equal(operation == "duplicates", vm.HasDuplicateScanResult);
         });
@@ -261,7 +261,7 @@ public sealed class MainViewModelBackupTests
         Run(async (harness, vm, _) =>
         {
             SetId(earlierId);
-            vm.Destinations[1].VolumeId = null;
+            vm.Setup.Destinations[1].VolumeId = null;
             await vm.VerifyCommand.ExecuteAsync(null);
             Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
             SetId(id);
@@ -288,13 +288,13 @@ public sealed class MainViewModelBackupTests
         Run(async (harness, vm, nas) =>
         {
             harness.Volumes.Ids["ssd"] = FIRST_ID;
-            vm.Destinations[0].VolumeId = null;
+            vm.Setup.Destinations[0].VolumeId = null;
 
             await vm.VerifyCommand.ExecuteAsync(null);
 
             Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
-            Assert.Equal(harness.BackupDir, vm.Destinations[0].PathDescription);
-            Assert.StartsWith($"{nas}\nThis drive has no ID", vm.Destinations[1].PathDescription);
+            Assert.Equal(harness.BackupDir, vm.Setup.Destinations[0].PathDescription);
+            Assert.StartsWith($"{nas}\nThis drive has no ID", vm.Setup.Destinations[1].PathDescription);
         });
     }
 
@@ -304,11 +304,11 @@ public sealed class MainViewModelBackupTests
         Run(async (harness, vm, _) =>
         {
             harness.Volumes.Ids["nas"] = SECOND_ID;
-            vm.Destinations[1].VolumeId = FIRST_ID;
+            vm.Setup.Destinations[1].VolumeId = FIRST_ID;
             await vm.VerifyCommand.ExecuteAsync(null);
             Assert.True(vm.HasBackupQuestion);
 
-            vm.Destinations[1].UseThisDriveCommand.Execute(null);
+            vm.Setup.Destinations[1].UseThisDriveCommand.Execute(null);
             await WaitForResultsAsync(vm);
 
             Assert.Equal(BOTH_CHECKED, vm.Verdict.Explanation);
@@ -353,7 +353,7 @@ public sealed class MainViewModelBackupTests
                 Task run = vm.VerifyCommand.ExecuteAsync(null);
                 Assert.True(vm.IsOperationActive);
                 await WaitUntilAsync(() => vm.OperationStatusText == "Checking if the backups are connected..." &&
-                    vm.Destinations[1].IsChecking);
+                    vm.Setup.Destinations[1].IsChecking);
 
                 vm.ConfirmCancelCommand.Execute(null);
                 await run.WaitAsync(_timeout);
@@ -369,7 +369,7 @@ public sealed class MainViewModelBackupTests
             }
 
             await BackupReadings.WaitAsync(vm);
-            Assert.Equal(BackupAvailability.Connected, vm.Destinations[1].Availability);
+            Assert.Equal(BackupAvailability.Connected, vm.Setup.Destinations[1].Availability);
             Assert.False(vm.IsOperationActive);
         });
     }
@@ -410,7 +410,7 @@ public sealed class MainViewModelBackupTests
     {
         Run(async (harness, vm, nas) =>
         {
-            BackupDestinationViewModel backup = vm.Destinations[1];
+            BackupDestinationViewModel backup = vm.Setup.Destinations[1];
             backup.VolumeId = FIRST_ID;
             harness.Volumes.Ids["nas"] = SECOND_ID;
             await vm.VerifyCommand.ExecuteAsync(null);
@@ -488,23 +488,24 @@ public sealed class MainViewModelBackupTests
     {
         Run(async (harness, vm, card) =>
         {
-            BackupDestinationViewModel backup = vm.Destinations[1];
+            BackupDestinationViewModel backup = vm.Setup.Destinations[1];
             backup.RootPath = Path.Combine(harness.RootDir, folder);
             backup.VolumeId = FIRST_ID;
             harness.Volumes.Ids["nas"] = SECOND_ID;
             harness.ChangeDrive(card, DriveEventType.Inserted);
             await BackupReadings.WaitAsync(vm);
             Assert.Equal(availability, backup.UnavailableText);
-            vm.SourcePath = card;
+            vm.Setup.SourcePath = card;
 
             await vm.VerifyCommand.ExecuteAsync(null);
 
             AssertNothingRan(harness);
             Assert.Equal(
                 "nas is not connected, and the card is at its path now. Clear the checkbox of nas to check the card without it.",
-                vm.Notice?.Message);
+                backup.Problem);
 
             backup.IsEnabled = false;
+            Assert.Null(backup.Problem);
             await vm.VerifyCommand.ExecuteAsync(null);
             Assert.EndsWith("Checked 1 of 2 backups: ssd. nas was turned off.", vm.Verdict.Explanation);
         });
@@ -518,22 +519,22 @@ public sealed class MainViewModelBackupTests
             using VerdictTestHarness harness = new();
             string drive = harness.CreateDirectory("T7");
             string photos = Path.Combine(drive, "Photos");
-            harness.ViewModel.RestoreBackups(new Dictionary<string, SavedBackup>
+            harness.ViewModel.Setup.RestoreBackups(new Dictionary<string, SavedBackup>
             {
                 [photos] = new() { Name = "Studio NAS", IsEnabled = true }
             });
             await BackupReadings.WaitAsync(harness.ViewModel);
-            Assert.Equal("Not connected", harness.ViewModel.Destinations[0].UnavailableText);
+            Assert.Equal("Not connected", harness.ViewModel.Setup.Destinations[0].UnavailableText);
             Directory.CreateDirectory(photos);
 
             harness.ChangeDrive(drive, DriveEventType.Inserted);
             await BackupReadings.WaitAsync(harness.ViewModel);
 
-            Assert.Equal(string.Empty, harness.ViewModel.SourcePath);
-            Assert.Null(harness.ViewModel.Destinations[0].UnavailableText);
+            Assert.Equal(string.Empty, harness.ViewModel.Setup.SourcePath);
+            Assert.Null(harness.ViewModel.Setup.Destinations[0].UnavailableText);
 
             harness.ChangeDrive(harness.CardDir, DriveEventType.Inserted);
-            Assert.Equal(harness.CardDir, harness.ViewModel.SourcePath);
+            Assert.Equal(harness.CardDir, harness.ViewModel.Setup.SourcePath);
         });
     }
 
@@ -546,8 +547,8 @@ public sealed class MainViewModelBackupTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             harness.WriteBackedUpPhoto("IMG_0001.JPG");
-            vm.SourcePath = harness.CardDir;
-            vm.RestoreBackups(new Dictionary<string, SavedBackup>
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.RestoreBackups(new Dictionary<string, SavedBackup>
             {
                 ["/run/user/1000/doc/1a2b3c4d/Photos"] = new() { Name = "Photos", IsEnabled = true }
             });
@@ -555,8 +556,8 @@ public sealed class MainViewModelBackupTests
             await vm.VerifyCommand.ExecuteAsync(null);
 
             Assert.Equal(0, harness.Engine.RunCount);
-            Assert.Equal("Blocked by Flatpak", vm.Destinations[0].UnavailableText);
-            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Flatpak blocks direct access to 'Photos'.");
+            Assert.Equal("Blocked by Flatpak", vm.Setup.Destinations[0].UnavailableText);
+            Assert.StartsWith("Flatpak blocks direct access to 'Photos'.", vm.Setup.Destinations[0].Problem);
         });
     }
 
@@ -569,7 +570,7 @@ public sealed class MainViewModelBackupTests
             vm.SelectedMediaItem = vm.AllItems[0];
             vm.IsInspectorOpen = false;
 
-            Rename(vm.Destinations[1], " Studio\nNAS ");
+            Rename(vm.Setup.Destinations[1], " Studio\nNAS ");
 
             Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
             Assert.EndsWith("Checked 2 backups: ssd and Studio NAS.", vm.Verdict.Explanation);
@@ -581,7 +582,7 @@ public sealed class MainViewModelBackupTests
             Assert.Same(vm.AllItems[0], vm.SelectedMediaItem);
             Assert.False(vm.IsInspectorOpen);
 
-            Rename(vm.Destinations[1], " ");
+            Rename(vm.Setup.Destinations[1], " ");
             Assert.Equal(BOTH_CHECKED, vm.Verdict.Explanation);
         });
     }
@@ -592,7 +593,7 @@ public sealed class MainViewModelBackupTests
     {
         Run(async (harness, vm, nas) =>
         {
-            vm.Destinations[1].VolumeId = FIRST_ID;
+            vm.Setup.Destinations[1].VolumeId = FIRST_ID;
             harness.Volumes.Ids["nas"] = SECOND_ID;
             await vm.VerifyCommand.ExecuteAsync(null);
             Assert.True(vm.BackupQuestion?.IsAboutADifferentDrive);
@@ -601,11 +602,11 @@ public sealed class MainViewModelBackupTests
             harness.Volumes.Slow = ("ssd", answer);
             try
             {
-                vm.RefreshBackups();
-                await WaitUntilAsync(() => vm.Destinations[0].IsChecking);
+                vm.Setup.RefreshBackups();
+                await WaitUntilAsync(() => vm.Setup.Destinations[0].IsChecking);
                 Directory.Move(nas, nas + " unplugged");
                 harness.ChangeDrive(nas, DriveEventType.Removed);
-                await WaitUntilAsync(() => vm.Destinations[1].Availability == BackupAvailability.NotConnected);
+                await WaitUntilAsync(() => vm.Setup.Destinations[1].Availability == BackupAvailability.NotConnected);
 
                 Assert.Equal("nas is on a different drive than before.", vm.BackupQuestion?.Message);
             }
@@ -628,25 +629,25 @@ public sealed class MainViewModelBackupTests
         Run(async (harness, vm, _) =>
         {
             string first = harness.CreateDirectory("T7/Photos");
-            string second = harness.CreateDirectory("NAS/Photos");
-            vm.AddDestination(first);
-            vm.AddDestination(second);
+            string second = harness.CreateDirectory("LaCie/Photos");
+            vm.Setup.AddDestination(first);
+            vm.Setup.AddDestination(second);
             Directory.Delete(first);
             Directory.Delete(second);
 
             await vm.VerifyCommand.ExecuteAsync(null);
-            Assert.Equal("T7/Photos, NAS/Photos are not connected.", vm.BackupQuestion?.Message);
+            Assert.Equal("T7/Photos, LaCie/Photos are not connected.", vm.BackupQuestion?.Message);
 
-            Rename(vm.Destinations[3], "Studio NAS");
+            Rename(vm.Setup.Destinations[3], "Studio NAS");
             Assert.Equal("Photos, Studio NAS are not connected.", vm.BackupQuestion?.Message);
-            Rename(vm.Destinations[3], "Photos");
+            Rename(vm.Setup.Destinations[3], "Photos");
 
             Directory.CreateDirectory(first);
             Directory.CreateDirectory(second);
-            vm.RefreshBackups();
+            vm.Setup.RefreshBackups();
             await WaitForResultsAsync(vm);
             harness.ChangeDrive(second, DriveEventType.Removed);
-            Assert.Equal("NAS/Photos was disconnected, so the last result no longer applies.", vm.Verdict.Explanation);
+            Assert.Equal("LaCie/Photos was disconnected, so the last result no longer applies.", vm.Verdict.Explanation);
         });
     }
 
@@ -660,7 +661,7 @@ public sealed class MainViewModelBackupTests
             await vm.CopyMissingCommand.ExecuteAsync(null);
             Assert.Equal("Nothing was copied. nas is not connected.", vm.BackupQuestion?.Message);
 
-            Rename(vm.Destinations[1], "Studio NAS");
+            Rename(vm.Setup.Destinations[1], "Studio NAS");
 
             Assert.Equal("Nothing was copied. Studio NAS is not connected.", vm.BackupQuestion?.Message);
             Assert.Equal(
@@ -676,7 +677,7 @@ public sealed class MainViewModelBackupTests
         Run(async (harness, vm, _) =>
         {
             BackupFolder nearlyFull = new(IsConnected: true, VolumeId: null, TotalBytes: 1024 * 1024, FreeBytes: 1024);
-            BackupDestinationViewModel backup = vm.Destinations[0];
+            BackupDestinationViewModel backup = vm.Setup.Destinations[0];
             harness.WritePhoto(harness.CardDir, "IMG_0002.JPG");
             await vm.VerifyCommand.ExecuteAsync(null);
             await BackupReadings.WaitAsync(vm);
@@ -708,7 +709,7 @@ public sealed class MainViewModelBackupTests
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
             Assert.Equal(["nas", "nas", "ssd"], ShownNames());
 
-            Rename(vm.Destinations[1], "Studio NAS");
+            Rename(vm.Setup.Destinations[1], "Studio NAS");
 
             Assert.Equal(["ssd", "Studio NAS", "Studio NAS"], ShownNames());
             Assert.Equal(1, vm.DuplicateFilesCount);
@@ -729,9 +730,9 @@ public sealed class MainViewModelBackupTests
         string nas = harness.CreateDirectory("nas");
         harness.WriteBackedUpPhoto("IMG_0001.JPG");
         harness.WritePhoto(nas, "IMG_0001.JPG");
-        harness.ViewModel.SourcePath = harness.CardDir;
-        harness.ViewModel.AddDestination(harness.BackupDir);
-        harness.ViewModel.AddDestination(nas);
+        harness.ViewModel.Setup.SourcePath = harness.CardDir;
+        harness.ViewModel.Setup.AddDestination(harness.BackupDir);
+        harness.ViewModel.Setup.AddDestination(nas);
         await BackupReadings.WaitAsync(harness.ViewModel);
         await test(harness, harness.ViewModel, nas);
     });
@@ -744,10 +745,10 @@ public sealed class MainViewModelBackupTests
     {
         harness.WritePhoto(harness.CardDir, "IMG_0002.JPG");
         harness.Volumes.Ids["nas"] = FIRST_ID;
-        vm.Destinations[1].VolumeId = null;
+        vm.Setup.Destinations[1].VolumeId = null;
         await vm.VerifyCommand.ExecuteAsync(null);
         await BackupReadings.WaitAsync(vm);
-        Assert.Equal(FIRST_ID, vm.Destinations[1].VolumeId);
+        Assert.Equal(FIRST_ID, vm.Setup.Destinations[1].VolumeId);
         Assert.True(vm.CanStartCopy);
     }
 
@@ -770,7 +771,7 @@ public sealed class MainViewModelBackupTests
             harness.Volumes.Slow = ("nas", secondAnswer);
             harness.ChangeDrive(harness.CreateDirectory("other"), DriveEventType.Inserted);
             await WaitUntilAsync(() => harness.Volumes.SlowLookCount == 2 &&
-                (!isAnswerSlow || harness.ViewModel.Destinations[1].IsChecking));
+                (!isAnswerSlow || harness.ViewModel.Setup.Destinations[1].IsChecking));
 
             // Long enough for a decision that does not wait for the newer look.
             firstAnswer.Set();
@@ -789,7 +790,7 @@ public sealed class MainViewModelBackupTests
     private static async Task UnplugAsync(MainViewModel vm, string backup)
     {
         Directory.Move(backup, backup + " unplugged");
-        vm.RefreshBackups();
+        vm.Setup.RefreshBackups();
         await BackupReadings.WaitAsync(vm);
     }
 

@@ -121,22 +121,22 @@ public sealed class MainViewModelFileFilterTests
             switch (change)
             {
                 case "card":
-                    vm.SourcePath = harness.CreateDirectory("OTHER_CARD");
+                    vm.Setup.SourcePath = harness.CreateDirectory("OTHER_CARD");
                     break;
                 case "card removed":
                     harness.ChangeDrive(harness.CardDir, DriveEventType.Removed);
                     break;
                 case "backup added":
-                    vm.AddDestination(harness.CreateDirectory("nas"));
+                    vm.Setup.AddDestination(harness.CreateDirectory("nas"));
                     break;
                 case "backup disabled":
-                    vm.Destinations[0].IsEnabled = false;
+                    vm.Setup.Destinations[0].IsEnabled = false;
                     break;
                 case "mode":
-                    vm.SelectedMode = VerificationMode.Deep;
+                    vm.Setup.SelectedMode = VerificationMode.Deep;
                     break;
                 case "media filter":
-                    vm.SelectedPreset = FilterPreset.PhotosOnly;
+                    vm.Setup.SelectedPreset = FilterPreset.PhotosOnly;
                     break;
                 case "new verification":
                     harness.Engine.Gate.FailureToThrow = new InvalidOperationException("Card reader failed");
@@ -161,7 +161,7 @@ public sealed class MainViewModelFileFilterTests
             MainViewModel vm = await VerifyCardWithGapAsync(harness);
             vm.SetActiveTabCommand.Execute("Duplicates");
 
-            vm.AddDestination(harness.CreateDirectory("nas"));
+            vm.Setup.AddDestination(harness.CreateDirectory("nas"));
             Assert.Equal("Duplicates", vm.ActiveTab);
 
             await vm.VerifyCommand.ExecuteAsync(null);
@@ -231,9 +231,9 @@ public sealed class MainViewModelFileFilterTests
         harness.WriteBackedUpPhoto("IMG_0005.JPG");
 
         MainViewModel vm = harness.ViewModel;
-        vm.SelectedPreset = FilterPreset.PhotosAndVideos;
-        vm.SourcePath = harness.CardDir;
-        vm.AddDestination(harness.BackupDir);
+        vm.Setup.SelectedPreset = FilterPreset.PhotosAndVideos;
+        vm.Setup.SourcePath = harness.CardDir;
+        vm.Setup.AddDestination(harness.BackupDir);
         await vm.VerifyCommand.ExecuteAsync(null);
         return vm;
     }

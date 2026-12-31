@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Threading;
 using System.Threading.Tasks;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
@@ -17,10 +15,6 @@ public sealed partial class MainViewModel
 {
     private int _cardMapCellCount = CARD_MAP_CELL_COUNT;
     private bool _isFittingCardMap;
-    private int _cardLookCount;
-
-    // Null until the first look at the folder has ended.
-    private bool? _isCardFound;
 
     /// <summary>
     /// Copying is the action to highlight. Never together with <see cref="IsCheckNext"/>.
@@ -50,7 +44,7 @@ public sealed partial class MainViewModel
     /// </summary>
     public IReadOnlyList<ParityStripProgress>? UncheckedBackups => InputsChangedReason is null && CardMap is { CellCount: > 0 }
         ? null
-        : NameBackups()
+        : Setup.Inputs.Backups
             .Where(backup => backup.IsEnabled)
             .Select(backup => new ParityStripProgress(backup.Name, CheckedCount: 0, FileCount: 0))
             .ToList();
@@ -72,44 +66,6 @@ public sealed partial class MainViewModel
     public bool AreFileToolsShown => !IsFileListEmpty || IsDuplicatesTabActive;
 
     public bool IsSetupGuideShown => !IsOperationActive && Verdict.Kind == SafetyVerdictKind.NotChecked;
-
-    /// <summary>
-    /// Tells if the folder of the card is there. Can take minutes to answer.
-    /// </summary>
-    internal Func<string, bool> DoesCardFolderExist { get; set; } = Directory.Exists;
-
-    /// <summary>
-    /// The look at the folder of the card that began last.
-    /// </summary>
-    internal Task LatestCardLook { get; private set; } = Task.CompletedTask;
-
-    public IReadOnlyList<SetupStep> SetupSteps
-    {
-        get
-        {
-            string card = (string.IsNullOrWhiteSpace(SourcePath), _isCardFound) switch
-            {
-                (true, _) => "Insert it, or browse to its folder.",
-                (_, false) => "This folder was not found.",
-                _ => SourcePath
-            };
-            string backups = string.Join(", ", NameBackups().Where(backup => backup.IsEnabled).Select(backup => backup.Name));
-            return
-            [
-                new SetupStep(1, "Choose the card", card, IsDone: _isCardFound == true),
-                new SetupStep(
-                    2,
-                    "Add your backups",
-                    backups.Length > 0 ? backups : "Choose the folder on each drive that should hold the same files.",
-                    backups.Length > 0),
-                new SetupStep(
-                    3,
-                    "Check the backups",
-                    "Press Check backups. This only reads: nothing changes on the card or the backups.",
-                    IsDone: false)
-            ];
-        }
-    }
 
     public string EmptyFileListText => (IsOperationActive, Verdict.Kind) switch
     {
@@ -160,45 +116,6 @@ public sealed partial class MainViewModel
         _ = FitCardMapAsync();
     }
 
-    private void LookForNewCard()
-    {
-        _isCardFound = null;
-        OnPropertyChanged(nameof(SetupSteps));
-        LookForCard();
-    }
-
-    private void LookForCard() => LatestCardLook = LookForCardAsync();
-
-    private async Task LookForCardAsync()
-    {
-        int look = ++_cardLookCount;
-        string path = SourcePath?.Trim() ?? string.Empty;
-
-        // Its own thread, because a server that is switched off can keep it waiting for minutes.
-        bool isFound = await Task.Factory.StartNew(
-            () => DoesCardFolderExist(path),
-            CancellationToken.None,
-            TaskCreationOptions.LongRunning,
-            TaskScheduler.Default).ConfigureAwait(
-                ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding);
-        if (look != _cardLookCount)
-        {
-            return;
-        }
-
-        if (isFound != _isCardFound)
-        {
-            _isCardFound = isFound;
-            OnPropertyChanged(nameof(SetupSteps));
-        }
-
-        // Another card can be in its place when it is back, so the results do not come back with it.
-        if (!isFound && (HasAnyResults || IsOperationActive))
-        {
-            InvalidateVerificationResults("The card was disconnected");
-        }
-    }
-
     private void NotifyVerdictChanged()
     {
         OnPropertyChanged(nameof(Verdict));
@@ -218,9 +135,8 @@ public sealed partial class MainViewModel
         ExportReportCommand.NotifyCanExecuteChanged();
     }
 
-    private void NotifySetupChanged()
+    private void NotifyBackupsShownChanged()
     {
-        OnPropertyChanged(nameof(SetupSteps));
         OnPropertyChanged(nameof(UncheckedBackups));
         OnPropertyChanged(nameof(IsStripShown));
     }

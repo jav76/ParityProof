@@ -61,7 +61,7 @@ public sealed class MainViewModelExportStateTests
             Assert.True(observedCanExecute[^1]);
 
             observedCanExecute.Clear();
-            vm.SourcePath = harness.CreateDirectory("CARD_B");
+            vm.Setup.SourcePath = harness.CreateDirectory("CARD_B");
 
             Assert.NotEmpty(observedCanExecute);
             Assert.False(observedCanExecute[^1]);
@@ -122,7 +122,7 @@ public sealed class MainViewModelExportStateTests
             using VerdictTestHarness harness = new();
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
-            vm.AddDestination(harness.CreateDirectory("BACKUP_B"));
+            vm.Setup.AddDestination(harness.CreateDirectory("BACKUP_B"));
             await vm.VerifyCommand.ExecuteAsync(null);
             Assert.Equal(SafetyVerdictKind.Partial, vm.Verdict.Kind);
             Assert.True(vm.ExportReportCommand.CanExecute("html"));
@@ -270,8 +270,8 @@ public sealed class MainViewModelExportStateTests
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
 
             await vm.VerifyCommand.ExecuteAsync(null);
 

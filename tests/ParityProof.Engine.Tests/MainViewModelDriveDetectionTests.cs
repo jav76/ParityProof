@@ -33,9 +33,9 @@ public sealed class MainViewModelDriveDetectionTests
         using VerdictTestHarness harness = new();
         MainViewModel vm = harness.ViewModel;
         int? threadId = null;
-        vm.PropertyChanged += (_, e) =>
+        vm.Setup.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(MainViewModel.SourcePath))
+            if (e.PropertyName == nameof(SetupViewModel.SourcePath))
             {
                 threadId = Environment.CurrentManagedThreadId;
             }
@@ -43,7 +43,7 @@ public sealed class MainViewModelDriveDetectionTests
 
         harness.ChangeDrive(harness.CardDir, DriveEventType.Inserted);
 
-        Assert.Equal(harness.CardDir, vm.SourcePath);
+        Assert.Equal(harness.CardDir, vm.Setup.SourcePath);
         Assert.Equal(Environment.CurrentManagedThreadId, threadId);
     }
 }

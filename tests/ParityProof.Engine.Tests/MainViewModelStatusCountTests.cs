@@ -85,7 +85,7 @@ public sealed class MainViewModelStatusCountTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = await VerifyCardWithEveryStatusAsync(harness);
 
-            vm.SourcePath = harness.CreateDirectory("OTHER_CARD");
+            vm.Setup.SourcePath = harness.CreateDirectory("OTHER_CARD");
 
             Assert.Equal(0, vm.PartialCount);
         });
@@ -116,9 +116,9 @@ public sealed class MainViewModelStatusCountTests
         content[0] ^= 0xFF;
         File.WriteAllBytes(corruptCopy, content);
 
-        vm.SourcePath = harness.CardDir;
-        vm.AddDestination(harness.BackupDir);
-        vm.AddDestination(secondBackup);
+        vm.Setup.SourcePath = harness.CardDir;
+        vm.Setup.AddDestination(harness.BackupDir);
+        vm.Setup.AddDestination(secondBackup);
         await vm.VerifyCommand.ExecuteAsync(null);
         return vm;
     }

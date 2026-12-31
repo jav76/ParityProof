@@ -52,6 +52,12 @@ public sealed partial class BackupDestinationViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(PathDescription))]
     private string? _volumeId;
 
+    /// <summary>
+    /// Why a check could not start with this backup, or null.
+    /// </summary>
+    [ObservableProperty]
+    private string? _problem;
+
     [ObservableProperty]
     private bool _isRenaming;
 
@@ -152,6 +158,11 @@ public sealed partial class BackupDestinationViewModel : ViewModelBase
     internal void Show(BackupFolder folder, string blockedReason)
     {
         IsBeingRead = false;
+        if (Problem == BlockedReason && blockedReason != BlockedReason)
+        {
+            Problem = null;
+        }
+
         BlockedReason = blockedReason;
         _folder = folder;
         if (blockedReason.Length > 0)

@@ -42,8 +42,8 @@ shows the window, but at most 250 ms. A slower desktop shows a light window firs
 
 `MainWindow` has two columns. [`ui-review.html`](ui-review.html) is the visual reference.
 
-- **Left, `SetupPanel`:** card, backups, check depth and files to include. The check button stays below them, outside the
-  part that scrolls.
+- **Left, `SetupPanel`:** `SetupView` with the card, backups, check depth and files to include. The check button stays below
+  it, outside the part that scrolls.
 - **Right, from top to bottom:** `VerdictView`, the progress panel while something runs, the tabs with the search, then the
   files or duplicates, with the inspector beside the files.
 
@@ -166,6 +166,18 @@ Show an icon with the `Icon` control: `<controls:Icon Data="{StaticResource Icon
 **Source and license:** all icons were drawn for ParityProof and use the license of the project (MIT). None comes from an
 icon set.
 
+## Setup
+
+`SetupView` shows a `SetupViewModel`. It needs nothing from the rest of the window.
+
+- **Problems:** each one is a `notice error` below its field: the card (`CardProblem`), the list of backups (`BackupsProblem`)
+  or one backup (`BackupDestinationViewModel.Problem`). The field has the same text as `AutomationProperties.HelpText`, and
+  the text itself is a polite live region. Never repeat it as a `Notice`. It goes away when the field is corrected.
+- **Focus:** when a check cannot start, the focus moves to the field with the problem.
+- **Check depth:** a `StepList` with the class `scale`. Every step up to the chosen one is filled. Its name and one sentence
+  are below the scale, and the button beside the heading explains all steps. Arrow keys, Home and End choose a step. The scale
+  ends at both sides, so that one key too many never turns Full into Super-Fast.
+
 ## Backups
 
 - **`BackupCard`:** one backup in the setup. It says "Checking..." when a drive takes more than half a second to answer, and
@@ -266,6 +278,7 @@ Barlow has no Cyrillic, Greek or Asian letters. File names with those letters us
 | `capacity` | `ProgressBar` | Used space of a drive: add `low` or `critical` |
 | `tab` | `RadioButton` | One of several views of the same list |
 | `choices` | `ChoiceList` | A short list with one choice, drawn as radio buttons |
+| `scale` | `StepList` | Steps from the least to the most, drawn as a bar |
 | `files` | `DataGrid` | A table of files |
 | `heading` | `TextBlock` | Headings. Add `verdict` for the verdict |
 | `section` | `TextBlock` | The name of a group of settings |

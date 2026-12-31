@@ -120,7 +120,7 @@ public sealed class VerdictViewTests : MainWindowTest
         await app.VerifyAsync();
         AssertEdge(app, expectedToken);
 
-        app.ViewModel.SourcePath = app.CardDir + "2";
+        app.ViewModel.Setup.SourcePath = app.CardDir + "2";
         app.Settle();
         AssertEdge(app, "StatusNotChecked");
     }
@@ -191,14 +191,14 @@ public sealed class VerdictViewTests : MainWindowTest
         MainWindowHarness app = Open(960, 650, backupCount: 1);
         app.Engine.Files = [MediaStatus.Verified, MediaStatus.Verified];
         app.Engine.Duration = TimeSpan.FromSeconds(seconds);
-        app.ViewModel.SelectedMode = mode;
+        app.ViewModel.Setup.SelectedMode = mode;
 
         await app.VerifyAsync();
         app.AssertFullyVisible(FindText(app, expected));
 
-        app.ViewModel.ScanDuplicatesDuringVerification = true;
+        app.ViewModel.Setup.ScanDuplicatesDuringVerification = true;
         Assert.True(IsTextShown(app, expected));
-        app.ViewModel.Destinations[0].IsEnabled = false;
+        app.ViewModel.Setup.Destinations[0].IsEnabled = false;
         app.Settle();
         Assert.False(IsTextShown(app, expected));
     }
@@ -233,7 +233,7 @@ public sealed class VerdictViewTests : MainWindowTest
         Assert.Same(app.ViewModel.OpenLastReportCommand, items[3].Command);
         menu.Hide();
 
-        app.ViewModel.SelectedMode = VerificationMode.Full;
+        app.ViewModel.Setup.SelectedMode = VerificationMode.Full;
         app.Settle();
         Assert.False(export.IsEffectivelyVisible);
         Assert.False(app.ViewModel.ExportReportCommand.CanExecute("html"));

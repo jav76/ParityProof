@@ -28,8 +28,8 @@ public sealed class MainViewModelNoticeTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             harness.WritePhoto(harness.CardDir, "IMG_0001.JPG");
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
             await vm.VerifyCommand.ExecuteAsync(null);
             SafetyVerdict verdict = vm.Verdict;
             Assert.Equal(SafetyVerdictKind.Unsafe, verdict.Kind);
@@ -60,7 +60,7 @@ public sealed class MainViewModelNoticeTests
     }
 
     [Fact]
-    public void RejectedBackup_ShowsAWarningAndKeepsTheVerdict()
+    public void RejectedBackup_ShowsAProblemAndKeepsTheVerdict()
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -68,25 +68,27 @@ public sealed class MainViewModelNoticeTests
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
 
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.AddDestination(harness.BackupDir);
 
-            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Destination path has already been added.");
+            Assert.Equal("This folder is already one of your backups.", vm.Setup.BackupsProblem);
+            Assert.False(vm.HasNotice);
             Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
         });
     }
 
     [Fact]
-    public void VerifyingWithoutABackup_OnlyShowsAWarning()
+    public void VerifyingWithoutABackup_OnlyShowsAProblem()
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.SourcePath = harness.CardDir;
+            vm.Setup.SourcePath = harness.CardDir;
 
             await vm.VerifyCommand.ExecuteAsync(null);
 
-            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Please add at least one backup destination.");
+            Assert.Equal("Add at least one backup first.", vm.Setup.BackupsProblem);
+            Assert.False(vm.HasNotice);
             Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
             Assert.False(vm.IsOperationActive);
         });
@@ -100,8 +102,8 @@ public sealed class MainViewModelNoticeTests
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
             harness.WritePhoto(harness.CardDir, "IMG_0001.JPG");
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
             harness.Engine.Gate.FailureToThrow = new IOException("Drive went offline");
             await vm.VerifyCommand.ExecuteAsync(null);
 
@@ -124,20 +126,21 @@ public sealed class MainViewModelNoticeTests
     }
 
     [Fact]
-    public void MissingCardWarning_GoesAwayWhenTheCardIsInserted()
+    public void MissingCardProblem_GoesAwayWhenTheCardIsInserted()
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.SourcePath = string.Empty;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = string.Empty;
+            vm.Setup.AddDestination(harness.BackupDir);
             await vm.VerifyCommand.ExecuteAsync(null);
-            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Please select a valid source directory.");
+            Assert.Equal("Choose the card or its folder first.", vm.Setup.CardProblem);
 
             harness.ChangeDrive(harness.CardDir, DriveEventType.Inserted);
 
-            Assert.Equal(harness.CardDir, vm.SourcePath);
+            Assert.Equal(harness.CardDir, vm.Setup.SourcePath);
+            Assert.Null(vm.Setup.CardProblem);
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Removable media detected: ");
         });
     }
@@ -145,18 +148,19 @@ public sealed class MainViewModelNoticeTests
     [Theory]
     [InlineData("verify")]
     [InlineData("duplicate-audit")]
-    public void MissingBackupWarning_GoesAwayWhenABackupIsAdded(string operation)
+    public void MissingBackupProblem_GoesAwayWhenABackupIsAdded(string operation)
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.SourcePath = harness.CardDir;
+            vm.Setup.SourcePath = harness.CardDir;
             await (operation == "verify" ? vm.VerifyCommand : vm.ScanDuplicatesCommand).ExecuteAsync(null);
-            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Please add at least one backup destination");
+            Assert.Equal("Add at least one backup first.", vm.Setup.BackupsProblem);
 
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.AddDestination(harness.BackupDir);
 
+            Assert.Null(vm.Setup.BackupsProblem);
             Assert.False(vm.HasNotice);
         });
     }
@@ -173,7 +177,7 @@ public sealed class MainViewModelNoticeTests
             Task run = vm.ScanDuplicatesCommand.ExecuteAsync(null);
             harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
 
-            vm.SelectedPreset = vm.FilterPresets[1];
+            vm.Setup.SelectedPreset = vm.Setup.FilterPresets[1];
 
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "Drive removed: ");
             harness.DuplicateAudit.Gate.Open();
@@ -203,7 +207,7 @@ public sealed class MainViewModelNoticeTests
                 if (e.PropertyName == announcedProperty && vm.LastVerificationSummary is null && !hasAdded)
                 {
                     hasAdded = true;
-                    vm.AddDestination(secondBackup);
+                    vm.Setup.AddDestination(secondBackup);
                 }
             };
 
@@ -222,11 +226,13 @@ public sealed class MainViewModelNoticeTests
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.AddDestination(harness.BackupDir);
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.AddDestination(harness.BackupDir);
+            vm.Setup.AddDestination(harness.BackupDir);
+            vm.Notice = new Notice(NoticeSeverity.Warning, "Copy incomplete.");
 
             harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
-            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Destination path has already been added.");
+            VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Warning, "Copy incomplete.");
+            Assert.Equal("This folder is already one of your backups.", vm.Setup.BackupsProblem);
 
             vm.DismissNoticeCommand.Execute(null);
             Assert.False(vm.HasNotice);
@@ -244,8 +250,8 @@ public sealed class MainViewModelNoticeTests
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
             await harness.VerifyCardWithNewPhotoAsync();
             harness.Copier.UnwritableDestination = harness.BackupDir;
             await vm.CopyMissingCommand.ExecuteAsync(null);
@@ -258,19 +264,21 @@ public sealed class MainViewModelNoticeTests
     }
 
     [Fact]
-    public void StartingAnOperation_ClearsTheLastNoticeButKeepsOneThatArrivesDuringIt()
+    public void StartingAnOperation_ClearsTheLastNoticeAndProblemButKeepsANoticeThatArrivesDuringIt()
     {
         UiThreadSimulator.Run(async () =>
         {
             using VerdictTestHarness harness = new();
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
-            vm.AddDestination(harness.BackupDir);
-            Assert.True(vm.HasNotice);
+            vm.Setup.AddDestination(harness.BackupDir);
+            Assert.NotNull(vm.Setup.BackupsProblem);
+            vm.Notice = new Notice(NoticeSeverity.Warning, "Copy incomplete.");
             harness.Engine.Gate.Close();
 
             Task run = vm.VerifyCommand.ExecuteAsync(null);
             Assert.False(vm.HasNotice);
+            Assert.Null(vm.Setup.BackupsProblem);
             harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
             Assert.Equal("Verification in progress", vm.OperationHeadline);
             harness.Engine.Gate.Open();
@@ -288,8 +296,8 @@ public sealed class MainViewModelNoticeTests
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
             await harness.VerifyCardWithNewPhotoAsync();
             harness.Copier.Gate.Close();
 
@@ -310,8 +318,8 @@ public sealed class MainViewModelNoticeTests
         {
             using VerdictTestHarness harness = new();
             MainViewModel vm = harness.ViewModel;
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
             await harness.VerifyCardWithNewPhotoAsync();
             harness.Copier.Gate.FailureToThrow = new IOException("Drive went offline");
             await vm.CopyMissingCommand.ExecuteAsync(null);
@@ -404,7 +412,7 @@ public sealed class MainViewModelNoticeTests
             Assert.Equal(SafetyVerdictKind.Safe, announcedKind);
             Assert.False(isActiveAnnounced);
 
-            vm.SelectedPreset = vm.FilterPresets[1];
+            vm.Setup.SelectedPreset = vm.Setup.FilterPresets[1];
             Assert.Equal(SafetyVerdictKind.InputsChanged, announcedKind);
             Assert.False(isActiveAnnounced);
 

@@ -49,8 +49,8 @@ public sealed class BannerStateTests
         {
             MainViewModel vm = harness.ViewModel;
             Record(vm, states);
-            vm.SourcePath = harness.CardDir;
-            vm.AddDestination(harness.BackupDir);
+            vm.Setup.SourcePath = harness.CardDir;
+            vm.Setup.AddDestination(harness.BackupDir);
             await vm.VerifyCommand.ExecuteAsync(null);
 
             harness.WritePhoto(harness.CardDir, "IMG_0001.JPG");
@@ -77,7 +77,7 @@ public sealed class BannerStateTests
             await vm.CopyMissingCommand.ExecuteAsync(null);
             harness.WriteBackedUpPhoto("MVI_0002.MP4");
             await vm.VerifyCommand.ExecuteAsync(null);
-            vm.AddDestination(harness.CreateDirectory("nas"));
+            vm.Setup.AddDestination(harness.CreateDirectory("nas"));
             await vm.VerifyCommand.ExecuteAsync(null);
         }
     }

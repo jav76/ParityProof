@@ -3,8 +3,9 @@ using System.Windows.Input;
 namespace ParityProof.App.ViewModels;
 
 /// <summary>
-/// Something the app needs to tell the user besides the verdict and the running operation: a missing input, a drive
-/// event, or how an operation or export ended.
+/// Something the app needs to tell the user besides the verdict and the running operation: a drive event, or how an
+/// operation or export ended. A problem with the setup is shown next to its field instead: see
+/// <see cref="SetupViewModel"/>.
 /// </summary>
 public sealed record Notice(
     NoticeSeverity Severity,
@@ -12,11 +13,6 @@ public sealed record Notice(
     string? ActionText = null,
     ICommand? Action = null)
 {
-    /// <summary>
-    /// Asks the user to correct the card, the backups or the settings, so it no longer applies once one of them changes.
-    /// </summary>
-    public bool IsInputProblem { get; init; }
-
     public string SeverityText => Severity switch
     {
         NoticeSeverity.Error => "ERROR",

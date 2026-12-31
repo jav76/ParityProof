@@ -152,7 +152,7 @@ public sealed class BackupColumnTests : MainWindowTest
         ClickHeader(app, "Backup 1");
         Assert.Equal(["IMG_0003.CR3", "IMG_0001.CR3", "IMG_0002.CR3"], GetFileNames(app));
 
-        app.ViewModel.Destinations[0].IsEnabled = false;
+        app.ViewModel.Setup.Destinations[0].IsEnabled = false;
         app.Settle();
         Assert.Empty(GetHeaders(app));
 
@@ -160,7 +160,7 @@ public sealed class BackupColumnTests : MainWindowTest
         Assert.Equal(["Type", "File", "Size", "Status", "Backup 2", "Folder"], GetHeaders(app));
         Assert.Equal(["IMG_0003.CR3", "IMG_0001.CR3", "IMG_0002.CR3"], GetFileNames(app));
 
-        app.ViewModel.Destinations[0].IsEnabled = true;
+        app.ViewModel.Setup.Destinations[0].IsEnabled = true;
         AddBackup(app, "Backup 3");
         Assert.Empty(GetHeaders(app));
 
@@ -396,7 +396,7 @@ public sealed class BackupColumnTests : MainWindowTest
     {
         string path = Directory.CreateDirectory(
             Path.Combine([Path.GetDirectoryName(app.CardDir)!, .. folders])).FullName;
-        app.ViewModel.AddDestination(path);
+        app.ViewModel.Setup.AddDestination(path);
         app.Settle();
         return path;
     }

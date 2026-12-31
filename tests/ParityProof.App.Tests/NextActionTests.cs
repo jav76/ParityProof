@@ -135,7 +135,7 @@ public sealed class NextActionTests : MainWindowTest
         app.Engine.Files = [status];
         await app.VerifyAsync();
 
-        app.ViewModel.SelectedMode = VerificationMode.Full;
+        app.ViewModel.Setup.SelectedMode = VerificationMode.Full;
         app.Settle();
 
         AssertHighlighted(app, SafetyVerdictKind.InputsChanged, CHECK_AGAIN);

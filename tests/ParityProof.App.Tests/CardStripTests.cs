@@ -30,8 +30,8 @@ public sealed class CardStripTests : MainWindowTest
     public async Task BeforeACheck_OneLanePerBackupInUseSaysNotChecked()
     {
         MainWindowHarness app = Open(1440, 900, backupCount: 3);
-        app.ViewModel.Destinations[1].IsEnabled = false;
-        app.ViewModel.Destinations[2].Name = "Studio NAS";
+        app.ViewModel.Setup.Destinations[1].IsEnabled = false;
+        app.ViewModel.Setup.Destinations[2].Name = "Studio NAS";
         app.Settle();
         AssertUnchecked(app, "Backup 1", "Studio NAS");
 
@@ -40,7 +40,7 @@ public sealed class CardStripTests : MainWindowTest
         Assert.Null(FindStrip(app).Progress);
         Assert.Equal(["Backup 1", "Studio NAS"], FindStrip(app).Map!.Rows.Select(row => row.Destination.Name));
 
-        app.ViewModel.SelectedMode = VerificationMode.Full;
+        app.ViewModel.Setup.SelectedMode = VerificationMode.Full;
         app.Settle();
         Assert.Null(FindStrip(app).Map);
         AssertUnchecked(app, "Backup 1", "Studio NAS");
@@ -52,11 +52,11 @@ public sealed class CardStripTests : MainWindowTest
         MainWindowHarness app = Open(1440, 900, backupCount: 0);
         Assert.DoesNotContain(app.Window.GetVisualDescendants(), visual => visual is ParityStrip);
 
-        app.ViewModel.AddDestination(app.CreateDirectory("Archive"));
+        app.ViewModel.Setup.AddDestination(app.CreateDirectory("Archive"));
         app.Settle();
         AssertUnchecked(app, "Archive");
 
-        app.ViewModel.RemoveDestinationCommand.Execute(app.ViewModel.Destinations[0]);
+        app.ViewModel.Setup.RemoveDestinationCommand.Execute(app.ViewModel.Setup.Destinations[0]);
         app.Settle();
         Assert.False(FindStrip(app).IsEffectivelyVisible);
     }
@@ -65,7 +65,7 @@ public sealed class CardStripTests : MainWindowTest
     public void OnlyTheNameAndTheSwitchOfABackup_ChangeTheLanes()
     {
         MainWindowHarness app = Open(1440, 900, backupCount: 1);
-        BackupDestinationViewModel backup = app.ViewModel.Destinations[0];
+        BackupDestinationViewModel backup = app.ViewModel.Setup.Destinations[0];
         int changes = 0;
         app.ViewModel.PropertyChanged += (_, e) => changes += e.PropertyName == nameof(MainViewModel.UncheckedBackups) ? 1 : 0;
 
@@ -151,7 +151,7 @@ public sealed class CardStripTests : MainWindowTest
     {
         MainWindowHarness app = Open(1440, 900, backupCount: 2);
         app.Engine.Files = [MediaStatus.Verified, MediaStatus.Missing];
-        Directory.Delete(app.ViewModel.Destinations[1].RootPath);
+        Directory.Delete(app.ViewModel.Setup.Destinations[1].RootPath);
         await app.VerifyAsync();
         await app.ViewModel.TurnOffForThisRunCommand.ExecuteAsync(null);
 
@@ -292,7 +292,7 @@ public sealed class CardStripTests : MainWindowTest
         await WaitForCellsAsync(app);
 
         app.ViewModel.FitCardMap(50);
-        app.ViewModel.SelectedMode = VerificationMode.Full;
+        app.ViewModel.Setup.SelectedMode = VerificationMode.Full;
         await Task.Delay(200, TestContext.Current.CancellationToken);
         app.Settle();
 

@@ -16,6 +16,8 @@ public partial class BackupCard : UserControl
         NameBox.LostFocus += OnNameBoxLostFocus;
     }
 
+    public void FocusProblem() => UseBox.Focus();
+
     private void OnRenameClicked(object? sender, RoutedEventArgs e) => Dispatcher.UIThread.Post(
         () =>
         {

@@ -387,8 +387,10 @@ internal static class TestViewModel
         engine ?? new MultiDestinationVerifier(),
         new DuplicateScan(duplicateAnalyzer ?? new DuplicateAnalyzer()),
         copier ?? new MediaCopier(),
-        driveDetector ?? new ScriptedDriveDetector(),
-        volumeIdentifier ?? new ScriptedVolumeIdentifier(),
+        new SetupViewModel(
+            driveDetector ?? new ScriptedDriveDetector(),
+            volumeIdentifier ?? new ScriptedVolumeIdentifier(),
+            new ScriptedFolderPicker()),
         new MediaDetailsReader());
 }
 
@@ -403,7 +405,7 @@ internal static class BackupReadings
     public static async Task WaitAsync(MainViewModel vm)
     {
         Stopwatch watch = Stopwatch.StartNew();
-        while (vm.Destinations.Any(backup => backup.IsBeingRead))
+        while (vm.Setup.Destinations.Any(backup => backup.IsBeingRead))
         {
             Assert.True(watch.Elapsed < _timeout, "A backup folder was not read in time.");
             await Task.Delay(5);
@@ -487,8 +489,8 @@ internal sealed class VerdictTestHarness : IDisposable
     public async Task VerifySafeCardAsync()
     {
         WriteBackedUpPhoto("IMG_0001.JPG");
-        ViewModel.SourcePath = CardDir;
-        ViewModel.AddDestination(BackupDir);
+        ViewModel.Setup.SourcePath = CardDir;
+        ViewModel.Setup.AddDestination(BackupDir);
 
         await ViewModel.VerifyCommand.ExecuteAsync(null);
 

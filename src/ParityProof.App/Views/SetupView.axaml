@@ -1,0 +1,125 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ParityProof.App.ViewModels"
+             xmlns:models="using:ParityProof.Core.Models"
+             xmlns:controls="using:ParityProof.App.Controls"
+             xmlns:views="using:ParityProof.App.Views"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d" d:DesignWidth="300" d:DesignHeight="700"
+             x:Class="ParityProof.App.Views.SetupView"
+             x:DataType="vm:SetupViewModel"
+             AutomationProperties.AccessibilityView="Raw">
+
+    <Design.DataContext>
+        <x:Static Member="vm:DesignTimeData.Setup" />
+    </Design.DataContext>
+
+    <ScrollViewer>
+        <StackPanel Spacing="24" Margin="20,4,12,20" IsEnabled="{Binding !IsInUse}">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Card" Classes="section"/>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <TextBox x:Name="CardBox" Grid.Column="0" Text="{Binding SourcePath, Mode=TwoWay}" PlaceholderText="Card or folder"
+                             AutomationProperties.Name="Source Media Storage Path"
+                             AutomationProperties.HelpText="{Binding CardProblem}" TabIndex="1"/>
+                    <Button Grid.Column="1" Content="Browse" Command="{Binding BrowseForCardCommand}"
+                            AutomationProperties.Name="Browse for Source Storage Folder" TabIndex="2"
+                            Classes="secondary compact" VerticalAlignment="Stretch" VerticalContentAlignment="Center"/>
+                </Grid>
+                <Border Classes="notice error" IsVisible="{Binding CardProblem, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <TextBlock Text="{Binding CardProblem}" Classes="supporting" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                </Border>
+            </StackPanel>
+
+            <StackPanel Spacing="2">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="Backups" Classes="section" VerticalAlignment="Center"/>
+                    <Button x:Name="AddButton" Grid.Column="1" Command="{Binding BrowseForBackupCommand}"
+                            AutomationProperties.Name="Add Backup Destination Folder"
+                            AutomationProperties.HelpText="{Binding BackupsProblem}" TabIndex="3"
+                            Classes="secondary compact">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <controls:Icon Data="{StaticResource IconPlus}"/>
+                            <TextBlock Text="Add backup" AutomationProperties.AccessibilityView="Raw"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+                <Border Classes="notice error" Margin="0,4,0,0"
+                        IsVisible="{Binding BackupsProblem, Converter={x:Static ObjectConverters.IsNotNull}}">
+                    <TextBlock Text="{Binding BackupsProblem}" Classes="supporting" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                </Border>
+                <ItemsControl x:Name="Backups" ItemsSource="{Binding Destinations}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:BackupDestinationViewModel">
+                            <views:BackupCard/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+
+            <StackPanel>
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Check depth" Classes="section" VerticalAlignment="Center"/>
+                    <Button Grid.Column="1" Classes="quiet compact" Padding="6"
+                            AutomationProperties.Name="What each check depth does" ToolTip.Tip="What each check depth does">
+                        <controls:Icon Data="{StaticResource IconInfo}"/>
+                        <Button.Flyout>
+                            <Flyout Placement="RightEdgeAlignedTop">
+                                <Border Classes="panel" Width="360" TextElement.FontFamily="{StaticResource FontText}">
+                                    <StackPanel Spacing="12">
+                                        <ItemsControl ItemsSource="{Binding ModeOptions}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Spacing="12"/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:VerificationModeOption">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                                                        <TextBlock Text="{Binding Details}" Classes="supporting" TextWrapping="Wrap"/>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Classes="caption" TextWrapping="Wrap"
+                                                   Text="A later check of the same depth uses the saved checksums of files that still have the same size and date."/>
+                                    </StackPanel>
+                                </Border>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+                <controls:StepList ItemsSource="{Binding ModeOptions}" Classes="scale"
+                                   SelectedValue="{Binding SelectedMode, Mode=TwoWay}"
+                                   SelectedValueBinding="{Binding Mode, DataType={x:Type vm:VerificationModeOption}}"
+                                   AutomationProperties.Name="Verification Mode">
+                    <controls:StepList.Styles>
+                        <Style Selector="ListBoxItem" x:DataType="vm:VerificationModeOption">
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                            <Setter Property="AutomationProperties.HelpText" Value="{Binding Summary}"/>
+                            <Setter Property="ToolTip.Tip" Value="{Binding Name}"/>
+                        </Style>
+                    </controls:StepList.Styles>
+                </controls:StepList>
+                <TextBlock Text="{Binding SelectedModeOption.Name}" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding SelectedModeOption.Summary}" Classes="supporting" TextWrapping="Wrap"/>
+            </StackPanel>
+
+            <StackPanel Spacing="6">
+                <TextBlock Text="Files to include" Classes="section"/>
+                <ComboBox ItemsSource="{Binding FilterPresets}" SelectedItem="{Binding SelectedPreset}"
+                          HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="models:FilterPreset">
+                            <TextBlock Text="{Binding Name}"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <CheckBox Content="Also look for duplicates" IsChecked="{Binding ScanDuplicatesDuringVerification}"
+                          FontSize="{StaticResource FontSizeSmall}"/>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

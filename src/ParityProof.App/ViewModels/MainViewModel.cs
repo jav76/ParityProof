@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.Collections.Specialized;
-using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -20,7 +18,6 @@ using ParityProof.Core.Interfaces;
 using ParityProof.Core.Logging;
 using ParityProof.Core.Models;
 using ParityProof.Core.Utils;
-using ParityProof.Engine.IO;
 using ParityProof.Engine.Matching;
 using ParityProof.Engine.Reporting;
 using ParityProof.Platform.Common;
@@ -83,11 +80,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private readonly IVerificationEngine _verificationEngine;
     private readonly IMediaCopier _mediaCopier;
-    private readonly IDriveDetector _driveDetector;
     private readonly DuplicateScan _duplicateScan;
     private readonly object _driveActivitiesLock = new();
     private readonly OperationSession _session = new();
-    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
 
     private IReadOnlyList<VerificationResultItem> _lastResults = Array.Empty<VerificationResultItem>();
     private int _verificationInputsVersion;
@@ -192,55 +187,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     // Not while an operation runs: another mode or file filter would discard its results.
     [RelayCommand(CanExecute = nameof(CanStartOperation))]
     private void ResetPreferences() => PreferencesResetRequested?.Invoke(this, EventArgs.Empty);
-
-    [ObservableProperty]
-    private string _sourcePath = string.Empty;
-
-    partial void OnSourcePathChanged(string value)
-    {
-        LookForNewCard();
-        if (LastVerificationSummary is not null && IsSamePath(value, LastVerificationSummary.SourcePath))
-        {
-            return;
-        }
-
-        InvalidateVerificationResults("Source path changed");
-    }
-
-    private int _destinationSequence;
-    private readonly List<BackupDestinationViewModel> _observedDestinations = new();
-
-    [ObservableProperty]
-    private ObservableCollection<BackupDestinationViewModel> _destinations = new();
-
-    [ObservableProperty]
-    private VerificationMode _selectedMode = VerificationMode.Quick;
-
-    public IReadOnlyList<VerificationModeOption> ModeOptions => VerificationModeOption.All;
-
-    partial void OnSelectedModeChanged(VerificationMode value)
-    {
-        InvalidateVerificationResults("Verification mode changed");
-    }
-
-    [ObservableProperty]
-    private bool _scanDuplicatesDuringVerification;
-
-    [ObservableProperty]
-    private ObservableCollection<FilterPreset> _filterPresets = new()
-    {
-        FilterPreset.PhotosOnly,
-        FilterPreset.PhotosAndVideos,
-        FilterPreset.AllCameraMediaWithSidecars
-    };
-
-    [ObservableProperty]
-    private FilterPreset _selectedPreset;
-
-    partial void OnSelectedPresetChanged(FilterPreset value)
-    {
-        InvalidateVerificationResults("Filter preset changed");
-    }
 
     public string CancelConfirmationMessage => _operationTexts.Kind == OperationKind.BackupCopy
         ? "Any partial file transfer will be safely removed."
@@ -530,6 +476,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public ObservableRangeCollection<DuplicateGroupViewModel> AllDuplicateGroups { get; } = new();
     public ObservableRangeCollection<DuplicateGroupViewModel> FilteredDuplicateGroups { get; } = new();
 
+    public SetupViewModel Setup { get; }
+
     public InspectorViewModel Inspector { get; }
 
     [ObservableProperty]
@@ -777,81 +725,32 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     /// <remarks>
-    /// Create it on the UI thread. Whoever creates the drive detector also starts and disposes it.
+    /// Create it on the UI thread. It disposes the setup.
     /// </remarks>
     public MainViewModel(
         IVerificationEngine verificationEngine,
         DuplicateScan duplicateScan,
         IMediaCopier mediaCopier,
-        IDriveDetector driveDetector,
-        IVolumeIdentifier volumeIdentifier,
+        SetupViewModel setup,
         IMediaDetailsReader mediaDetailsReader)
     {
-        _selectedPreset = FilterPresets[0];
-
         _verificationEngine = verificationEngine;
         _duplicateScan = duplicateScan;
         _mediaCopier = mediaCopier;
-        _driveDetector = driveDetector;
-        _volumeIdentifier = volumeIdentifier;
+        Setup = setup;
         Inspector = new InspectorViewModel(mediaDetailsReader);
 
-        Destinations.CollectionChanged += OnDestinationsCollectionChanged;
-        _driveDetector.DriveChanged += OnDriveChanged;
+        Setup.InputsChanged += OnInputsChanged;
+        Setup.NamesChanged += OnNamesChanged;
+        Setup.AvailabilityChanged += OnAvailabilityChanged;
+        Setup.DriveNoticed += OnDriveNoticed;
         _session.Changed += OnOperationChanged;
     }
 
-    private void OnDriveChanged(object? sender, DriveNotificationEventArgs e)
-    {
-        _dispatcher.Post(() => ApplyDriveNotification(e));
-    }
-
-    private void ApplyDriveNotification(DriveNotificationEventArgs e)
-    {
-        // A card swapped at the same mount path keeps SourcePath unchanged, so the drive event itself
-        // must retire any verdict (finished or in flight) for media on that drive.
-        bool affectsSource = IsSameOrUnderPath(LastVerificationSummary?.SourcePath, e.DrivePath) ||
-            IsSameOrUnderPath(SourcePath, e.DrivePath);
-
-        if (e.EventType == DriveEventType.Inserted)
-        {
-            if (affectsSource)
-            {
-                InvalidateVerificationResults("Source drive was remounted");
-            }
-
-            // The drive of a backup must not become the card, or its photos would be compared with themselves.
-            if (string.IsNullOrEmpty(SourcePath) &&
-                !Destinations.Any(backup => IsSameOrUnderPath(backup.RootPath, e.DrivePath)))
-            {
-                SourcePath = e.DrivePath;
-            }
-
-            ShowDriveNotice($"Removable media detected: {e.VolumeLabel} ({e.DrivePath})");
-        }
-        else if (e.EventType == DriveEventType.Removed)
-        {
-            if (affectsSource)
-            {
-                InvalidateVerificationResults("Source drive was removed");
-            }
-
-            if (string.Equals(SourcePath, e.DrivePath, StringComparison.OrdinalIgnoreCase))
-            {
-                SourcePath = string.Empty;
-            }
-
-            ShowDriveNotice($"Drive removed: {e.DrivePath}");
-        }
-
-        ApplyDriveNotificationToBackups(e);
-    }
-
-    private void ShowInputProblem(string message) =>
-        Notice = new Notice(NoticeSeverity.Warning, message) { IsInputProblem = true };
+    partial void OnIsOperationActiveChanged(bool value) => Setup.IsInUse = value;
 
     // The user did not ask for this one, so it must not take away a problem they may not have read yet.
-    private void ShowDriveNotice(string message)
+    private void OnDriveNoticed(object? sender, string message)
     {
         if (Notice is null or { Severity: NoticeSeverity.Info })
         {
@@ -859,15 +758,30 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    // The only way for a change of the setup to take results away. It runs before anything else hears of the change.
+    private void OnInputsChanged(object? sender, SetupChange change)
+    {
+        bool canKeepResults = change.Kind switch
+        {
+            SetupChangeKind.CardPath => LastVerificationSummary is not null &&
+                FolderRules.IsSame(Setup.SourcePath, LastVerificationSummary.SourcePath),
+            SetupChangeKind.CardNotFound => !HasAnyResults && !IsOperationActive,
+            SetupChangeKind.BackupConnection => !_usedBackupIds.Remove(change.Backup!.Id),
+            _ => false
+        };
+        if (!canKeepResults)
+        {
+            InvalidateVerificationResults(change.Reason);
+        }
+
+        NotifyBackupsShownChanged();
+    }
+
     private void InvalidateVerificationResults(string reason)
     {
         _verificationInputsVersion++;
         _changeSinceCopyStart ??= reason;
         BackupQuestion = null;
-        if (Notice is { IsInputProblem: true })
-        {
-            Notice = null;
-        }
 
         bool hadResults = ClearVerificationResults(reason);
         if (hadResults || IsOperationActive)
@@ -917,10 +831,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         CorruptCount = 0;
         HasResults = false;
         UnprotectedFileCount = 0;
-        foreach (BackupDestinationViewModel backup in Destinations)
-        {
-            backup.CheckRequiredSpace(0);
-        }
+        Setup.CheckRequiredSpace(0);
 
         if (hadResults)
         {
@@ -980,56 +891,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private static Task<int> CountConnectedBackupsAsync(IReadOnlyList<BackupDestination> destinations) =>
         Task.Run(() => DuplicateScan.CountConnectedBackups(destinations));
-
-    private static string CanonicalizePath(string path) =>
-        Path.GetFullPath(path.Trim()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-
-    private static bool TryCanonicalizePath(string? path, out string canonicalPath)
-    {
-        canonicalPath = string.Empty;
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
-
-        try
-        {
-            canonicalPath = CanonicalizePath(path);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            _logger.Debug(ex, "Failed to canonicalize path {Path}", path);
-            return false;
-        }
-    }
-
-    private static bool IsSamePath(string? left, string? right)
-    {
-        // Case-sensitive on purpose: on a case-sensitive volume a case-only difference is another folder,
-        // so an ambiguous match errs toward re-verification.
-        return TryCanonicalizePath(left, out string canonicalLeft) &&
-            TryCanonicalizePath(right, out string canonicalRight) &&
-            string.Equals(canonicalLeft, canonicalRight, StringComparison.Ordinal);
-    }
-
-    private static bool IsSameOrUnderPath(string? path, string rootPath)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return false;
-        }
-
-        // Paths that cannot be resolved are treated as affected so the verdict errs toward re-verification.
-        if (!TryCanonicalizePath(path, out string canonicalPath) ||
-            !TryCanonicalizePath(rootPath, out string canonicalRoot))
-        {
-            return true;
-        }
-
-        return string.Equals(canonicalPath, canonicalRoot, StringComparison.OrdinalIgnoreCase) ||
-            canonicalPath.StartsWith(canonicalRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    }
 
     private DispatcherTimer? _searchDebounceTimer;
 
@@ -1123,176 +984,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void SetActiveTab(string tabName)
     {
         ActiveTab = tabName;
-    }
-
-    public static bool TryValidateSourceAndDestinationPaths(
-        string? sourcePath,
-        string? destinationPath,
-        out string validationError)
-    {
-        if (IsOutOfFlatpakReach(sourcePath, out validationError) ||
-            IsOutOfFlatpakReach(destinationPath, out validationError))
-        {
-            return false;
-        }
-
-        return AreSeparateFolders(sourcePath, destinationPath, out validationError);
-    }
-
-    // Looks only at the paths, so a drive that does not answer cannot block it.
-    private static bool AreSeparateFolders(string? sourcePath, string? destinationPath, out string validationError)
-    {
-        validationError = string.Empty;
-        if (string.IsNullOrWhiteSpace(sourcePath) || string.IsNullOrWhiteSpace(destinationPath))
-        {
-            return true;
-        }
-
-        string canonicalSource;
-        string canonicalDest;
-        try
-        {
-            canonicalSource = CanonicalizePath(sourcePath);
-            canonicalDest = CanonicalizePath(destinationPath);
-        }
-        catch (Exception ex)
-        {
-            _logger.Warning(ex, "Failed to canonicalize path for validation: source {SourcePath}, dest {DestPath}", sourcePath, destinationPath);
-            validationError = $"Invalid path format: {ex.Message}";
-            return false;
-        }
-
-        if (string.Equals(canonicalSource, canonicalDest, StringComparison.OrdinalIgnoreCase))
-        {
-            validationError = "Destination path cannot be identical to the source storage path.";
-            return false;
-        }
-
-        string sourceWithSlash = canonicalSource + Path.DirectorySeparatorChar;
-        if (canonicalDest.StartsWith(sourceWithSlash, StringComparison.OrdinalIgnoreCase))
-        {
-            validationError = "Destination path cannot be located inside the source storage path.";
-            return false;
-        }
-
-        return true;
-    }
-
-    private static bool IsOutOfFlatpakReach(string? path, out string problem)
-    {
-        const string ALLOW_COMMAND = "flatpak override --user --filesystem=<folder> io.github.jav76.ParityProof";
-        string? advice = null;
-        if (DocumentPortal.Contains(path))
-        {
-            advice = $"Allow the folder, then restart ParityProof: {ALLOW_COMMAND} . If every folder is blocked, two " +
-                "versions are installed. Remove one: flatpak uninstall io.github.jav76.ParityProof";
-        }
-        else if (FlatpakSandbox.KeepsToItself(path))
-        {
-            advice = $"Connect the drive, then restart ParityProof. If that does not help, allow the folder and restart again: " +
-                ALLOW_COMMAND;
-        }
-
-        problem = advice is null
-            ? string.Empty
-            : $"Flatpak blocks direct access to '{Path.GetFileName(path!.Trim().TrimEnd('/'))}'. {advice}";
-        return advice is not null;
-    }
-
-    [RelayCommand]
-    public void AddDestination(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return;
-        }
-
-        string trimmed = path.Trim();
-        if (!TryValidateSourceAndDestinationPaths(SourcePath, trimmed, out string validationError))
-        {
-            ShowInputProblem(validationError);
-            return;
-        }
-
-        string canonicalDest;
-        try
-        {
-            canonicalDest = CanonicalizePath(trimmed);
-        }
-        catch (Exception ex)
-        {
-            _logger.Warning(ex, "Failed to resolve full path for destination {Path}", trimmed);
-            ShowInputProblem($"Invalid path: {ex.Message}");
-            return;
-        }
-
-        if (HasBackupAt(canonicalDest))
-        {
-            ShowInputProblem("Destination path has already been added.");
-            return;
-        }
-
-        AddBackup(trimmed, name: string.Empty, isEnabled: true, volumeId: null);
-    }
-
-    [RelayCommand]
-    private void RemoveDestination(BackupDestinationViewModel dest)
-    {
-        Destinations.Remove(dest);
-    }
-
-    private void OnDestinationsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        // Resubscribe from the live collection: a Reset (Clear) event carries no OldItems to unsubscribe.
-        foreach (BackupDestinationViewModel dest in _observedDestinations)
-        {
-            dest.PropertyChanged -= OnDestinationPropertyChanged;
-        }
-
-        _observedDestinations.Clear();
-        _observedDestinations.AddRange(Destinations);
-
-        foreach (BackupDestinationViewModel dest in _observedDestinations)
-        {
-            dest.PropertyChanged += OnDestinationPropertyChanged;
-        }
-
-        InvalidateVerificationResults("Backup destinations changed");
-        NotifySetupChanged();
-        ReadBackups(e.NewItems?.OfType<BackupDestinationViewModel>() ?? []);
-        BackupsChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void OnDestinationPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(BackupDestinationViewModel.IsEnabled) or
-            nameof(BackupDestinationViewModel.RootPath))
-        {
-            InvalidateVerificationResults("Backup destination settings changed");
-        }
-
-        switch (e.PropertyName)
-        {
-            case nameof(BackupDestinationViewModel.Availability):
-                UpdateBackupQuestion();
-                return;
-            case nameof(BackupDestinationViewModel.RootPath):
-                ReadBackups([(BackupDestinationViewModel)sender!]);
-                break;
-            case nameof(BackupDestinationViewModel.Name):
-                ShowNewNames();
-                NotifySetupChanged();
-                break;
-            case nameof(BackupDestinationViewModel.IsEnabled):
-                NotifySetupChanged();
-                break;
-        }
-
-        if (e.PropertyName is nameof(BackupDestinationViewModel.IsEnabled) or nameof(BackupDestinationViewModel.RootPath) or
-            nameof(BackupDestinationViewModel.Name) or nameof(BackupDestinationViewModel.VolumeId))
-        {
-            BackupsChanged?.Invoke(this, EventArgs.Empty);
-        }
     }
 
     [RelayCommand]
@@ -1409,63 +1100,32 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     private Task StartVerificationAsync(IReadOnlyList<string> turnedOffBackups) =>
-        _session.RunAsync(run => VerifyStepAsync(run, turnedOffBackups));
+        RunAsync(run => VerifyStepAsync(run, turnedOffBackups));
+
+    private async Task RunAsync(Func<OperationRun, Task> operation)
+    {
+        await _session.RunAsync(operation);
+        Setup.GoToProblem();
+    }
 
     private async Task VerifyStepAsync(OperationRun run, IReadOnlyList<string> turnedOffBackups)
     {
         _operationTexts = _verificationTexts;
 
-        string trimmedSource = SourcePath?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(trimmedSource))
+        if (!Setup.CanCheck())
         {
-            ShowInputProblem("Please select a valid source directory.");
             return;
         }
 
-        if (IsOutOfFlatpakReach(trimmedSource, out string sourceProblem))
-        {
-            ShowInputProblem(sourceProblem);
-            return;
-        }
-
-        if (!Directory.Exists(trimmedSource))
-        {
-            InvalidateVerificationResults("Source directory not found");
-            ShowInputProblem($"Source directory not found: {trimmedSource}");
-            return;
-        }
-
-        if (Destinations.Count == 0)
-        {
-            ShowInputProblem("Please add at least one backup destination.");
-            return;
-        }
-
-        foreach (BackupDestinationViewModel dest in Destinations.Where(d => d.IsEnabled))
-        {
-            if (!AreSeparateFolders(trimmedSource, dest.RootPath, out string validationError))
-            {
-                ShowInputProblem(dest.Availability is BackupAvailability.NotConnected or BackupAvailability.DifferentDrive
-                    ? $"{dest.Name} is not connected, and the card is at its path now. Clear the checkbox of {dest.Name} " +
-                        "to check the card without it."
-                    : $"Destination '{dest.Name}' conflict: {validationError}");
-                return;
-            }
-        }
-
-        SourcePath = trimmedSource;
-
-        VerificationMode mode = SelectedMode;
-        FilterPreset preset = SelectedPreset;
-        bool scanDuplicates = ScanDuplicatesDuringVerification;
+        SetupInputs inputs = Setup.Inputs;
         int cellCount = _cardMapCellCount;
         _operationInputsVersion = _verificationInputsVersion;
 
         _logger.Information(
             "Starting verification for source {SourcePath} with {DestCount} destinations in {Mode} mode",
-            trimmedSource,
-            Destinations.Count(d => d.IsEnabled) - turnedOffBackups.Count,
-            mode);
+            inputs.CardPath,
+            inputs.Backups.Count(backup => backup.IsEnabled) - turnedOffBackups.Count,
+            inputs.Mode);
 
         // Retire the previous verdict before the first await so a cancelled or failed run cannot leave it behind.
         InputsChangedReason = null;
@@ -1488,15 +1148,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
                 (VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results) verified =
                     await _verificationEngine.VerifyAsync(
-                        trimmedSource,
+                        inputs.CardPath,
                         backups.Checked,
-                        mode,
-                        preset,
+                        inputs.Mode,
+                        inputs.FileFilter,
                         step.Report<VerificationProgress>(OperationProgress.From),
                         step.CancellationToken,
                         step.PauseToken,
-                        scanDuplicates).ConfigureAwait(false);
-                int connectedBackups = scanDuplicates
+                        inputs.ScansForDuplicates).ConfigureAwait(false);
+                int connectedBackups = inputs.ScansForDuplicates
                     ? await CountConnectedBackupsAsync(backups.Checked).ConfigureAwait(false)
                     : 0;
                 ParityMap builtMap = ParityMap.Build(verified.Results, backups.Checked, cellCount);
@@ -1512,7 +1172,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             _logger.Warning(
                 "Discarding verification results for {SourcePath}: inputs changed during the run",
-                trimmedSource);
+                inputs.CardPath);
             Notice = new Notice(
                 NoticeSeverity.Warning,
                 "Inputs changed during verification. Results were discarded; check again before formatting.");
@@ -1523,7 +1183,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             finished.Summary.WithBackups(finished.Backups),
             finished.Results,
             finished.Map,
-            scanDuplicates,
+            inputs.ScansForDuplicates,
             finished.ConnectedBackupCount,
             finished.Backups);
     }
@@ -1588,13 +1248,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             .Where(r => !r.IsFullyVerified)
             .Sum(r => r.SourceFile.FileLength);
 
-        ReadBackups(Destinations);
-        foreach (BackupDestinationViewModel dest in Destinations)
+        Setup.ReadBackups();
+        if (HasUnprotectedFiles)
         {
-            if (HasUnprotectedFiles)
-            {
-                dest.CheckRequiredSpace(unprotectedBytes);
-            }
+            Setup.CheckRequiredSpace(unprotectedBytes);
         }
     }
 
@@ -1844,52 +1501,24 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     private Task StartDuplicateScanAsync(IReadOnlyList<string> turnedOffBackups) =>
-        _session.RunAsync(run => ScanDuplicatesStepAsync(run, turnedOffBackups));
+        RunAsync(run => ScanDuplicatesStepAsync(run, turnedOffBackups));
 
     private async Task ScanDuplicatesStepAsync(OperationRun run, IReadOnlyList<string> turnedOffBackups)
     {
         _operationTexts = _duplicateScanTexts;
 
-        string trimmedSource = SourcePath?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(trimmedSource))
+        if (!Setup.CanScanForDuplicates())
         {
-            ShowInputProblem("Please select a valid source directory to scan for duplicates.");
             return;
         }
 
-        if (IsOutOfFlatpakReach(trimmedSource, out string sourceProblem))
-        {
-            ShowInputProblem(sourceProblem);
-            return;
-        }
-
-        if (!Directory.Exists(trimmedSource))
-        {
-            InvalidateVerificationResults("Source directory not found");
-            ShowInputProblem($"Source directory not found: {trimmedSource}");
-            return;
-        }
-
-        if (Destinations.Count == 0)
-        {
-            ShowInputProblem("Please add at least one backup destination to scan for duplicates.");
-            return;
-        }
-
-        if (!Destinations.Any(d => d.IsEnabled))
-        {
-            ShowInputProblem("Please enable at least one backup destination.");
-            return;
-        }
-
-        VerificationMode mode = SelectedMode;
-        FilterPreset preset = SelectedPreset;
+        SetupInputs inputs = Setup.Inputs;
         _operationInputsVersion = _verificationInputsVersion;
 
         _logger.Information(
             "Starting duplicate scan for source {SourcePath} across {DestCount} destinations",
-            trimmedSource,
-            Destinations.Count(d => d.IsEnabled) - turnedOffBackups.Count);
+            inputs.CardPath,
+            inputs.Backups.Count(backup => backup.IsEnabled) - turnedOffBackups.Count);
 
         // Retire earlier results before the first await so a cancelled or failed scan cannot leave them behind.
         RetireDuplicateResults();
@@ -1903,10 +1532,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
 
             DuplicateScanResult result = await _duplicateScan.RunAsync(
-                trimmedSource,
+                inputs.CardPath,
                 backups.Checked,
-                mode,
-                preset,
+                inputs.Mode,
+                inputs.FileFilter,
                 step.Report<VerificationProgress>(OperationProgress.From),
                 step.CancellationToken,
                 step.PauseToken).ConfigureAwait(false);
@@ -1922,7 +1551,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             _logger.Warning(
                 "Discarding duplicate scan results for {SourcePath}: inputs changed during the scan",
-                trimmedSource);
+                inputs.CardPath);
             Notice = new Notice(
                 NoticeSeverity.Warning,
                 "Inputs changed during the duplicate scan. Results were discarded; scan again.");
@@ -1962,7 +1591,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         BatchProgressSummaryText = HasDuplicateScanResult
             ? $"{result.Groups.Count} duplicate groups found"
             : "Duplicates not checked";
-        ReadBackups(Destinations);
+        Setup.ReadBackups();
 
         _logger.Information(
             "Duplicate scan completed: {TotalDuplicates} duplicates across {GroupCount} groups, {Reclaimable} reclaimable",
@@ -1983,33 +1612,21 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     private Task StartCopyAsync(IReadOnlyList<string> turnedOffBackups) =>
-        _session.RunAsync(run => CopyThenVerifyAsync(run, turnedOffBackups));
+        RunAsync(run => CopyThenVerifyAsync(run, turnedOffBackups));
 
     private async Task CopyThenVerifyAsync(OperationRun run, IReadOnlyList<string> turnedOffBackups)
     {
         _operationTexts = _backupCopyTexts;
 
-        if (LastVerificationSummary is null || _lastResults.Count == 0 || Destinations.Count == 0)
+        if (LastVerificationSummary is null || _lastResults.Count == 0 || Setup.Destinations.Count == 0)
         {
             return;
         }
 
-        List<BackupDestinationViewModel> activeDestinations = Destinations
-            .Where(d => d.IsEnabled && !turnedOffBackups.Contains(d.Id))
-            .ToList();
-        if (activeDestinations.Count == 0)
+        List<BackupDestinationViewModel> activeDestinations = GetWantedBackups(turnedOffBackups);
+        if (!Setup.CanCopyTo(activeDestinations))
         {
-            ShowInputProblem("No active backup destinations enabled to copy to.");
             return;
-        }
-
-        foreach (BackupDestinationViewModel dest in activeDestinations)
-        {
-            if (!AreSeparateFolders(SourcePath, dest.RootPath, out string validationError))
-            {
-                ShowInputProblem($"Cannot copy to '{dest.Name}': {validationError}");
-                return;
-            }
         }
 
         List<MediaFile> unprotectedFiles = _lastResults
@@ -2023,12 +1640,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        long requiredBytes = unprotectedFiles.Sum(f => f.FileLength);
-        foreach (BackupDestinationViewModel dest in activeDestinations)
-        {
-            dest.CheckRequiredSpace(requiredBytes);
-        }
-
+        Setup.CheckRequiredSpace(unprotectedFiles.Sum(f => f.FileLength));
         _logger.Information(
             "Starting copy of {UnprotectedCount} unprotected files across {DestCount} destinations",
             unprotectedFiles.Count,
@@ -2308,7 +1920,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public void Dispose()
     {
         _searchDebounceTimer?.Stop();
-        _driveDetector.DriveChanged -= OnDriveChanged;
+        Setup.Dispose();
         Inspector.Dispose();
     }
 }
