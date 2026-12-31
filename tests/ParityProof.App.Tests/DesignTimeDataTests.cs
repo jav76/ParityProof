@@ -17,7 +17,7 @@ public sealed class DesignTimeDataTests
         Assert.Equal("Do not format this card", viewModel.Verdict.Headline);
         Assert.Equal(2, viewModel.Destinations.Count);
         Assert.Equal(
-            [FileOverallStatus.Verified, FileOverallStatus.Partial, FileOverallStatus.Missing, FileOverallStatus.Corrupt],
+            [FileOverallStatus.Corrupt, FileOverallStatus.Missing, FileOverallStatus.Partial, FileOverallStatus.Verified],
             viewModel.FilteredItems.Select(item => item.OverallStatus).Distinct());
         Assert.False(viewModel.HasNotice);
     }

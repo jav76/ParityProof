@@ -66,7 +66,7 @@ public sealed class BackupColumnTests : MainWindowTest
             Assert.True(rows.Length > 5);
             Assert.All(rows, row =>
             {
-                int file = app.ViewModel.FilteredItems.IndexOf(Assert.IsType<MediaItemViewModel>(row.DataContext));
+                int file = app.ViewModel.AllItems.IndexOf(Assert.IsType<MediaItemViewModel>(row.DataContext));
                 Assert.Equal(
                     [$"Backup 1: {onFirst[file % 4]}", $"Backup 2: {onSecond[file % 4]}"],
                     GetMarks(app, row).Select(GetAnnouncedName));
@@ -139,7 +139,7 @@ public sealed class BackupColumnTests : MainWindowTest
         Assert.Equal(["IMG_0001.CR3", "IMG_0002.CR3", "IMG_0003.CR3", "IMG_0005.CR3", "IMG_0004.CR3"], GetFileNames(app));
 
         ClickHeader(app, "Backup 1");
-        Assert.Equal(["IMG_0001.CR3", "IMG_0002.CR3", "IMG_0003.CR3", "IMG_0004.CR3", "IMG_0005.CR3"], GetFileNames(app));
+        Assert.Equal(["IMG_0004.CR3", "IMG_0003.CR3", "IMG_0005.CR3", "IMG_0001.CR3", "IMG_0002.CR3"], GetFileNames(app));
     }
 
     [AvaloniaFact]
@@ -158,7 +158,7 @@ public sealed class BackupColumnTests : MainWindowTest
 
         await app.VerifyAsync();
         Assert.Equal(["Type", "File", "Size", "Status", "Backup 2", "Folder"], GetHeaders(app));
-        Assert.Equal(["IMG_0001.CR3", "IMG_0002.CR3", "IMG_0003.CR3"], GetFileNames(app));
+        Assert.Equal(["IMG_0003.CR3", "IMG_0001.CR3", "IMG_0002.CR3"], GetFileNames(app));
 
         app.ViewModel.Destinations[0].IsEnabled = true;
         AddBackup(app, "Backup 3");
@@ -186,7 +186,7 @@ public sealed class BackupColumnTests : MainWindowTest
     }
 
     [AvaloniaFact]
-    public async Task SortingByAnotherColumn_StaysAfterANewCheck()
+    public async Task SortingByAnotherColumn_EndsWithANewCheck()
     {
         MainWindowHarness app = Open(1440, 900, backupCount: 1);
         app.Engine.Files = [MediaStatus.Verified, MediaStatus.Verified];
@@ -197,7 +197,7 @@ public sealed class BackupColumnTests : MainWindowTest
 
         await app.VerifyAsync();
 
-        Assert.Equal(["IMG_0002.CR3", "IMG_0001.CR3"], GetFileNames(app));
+        Assert.Equal(["IMG_0001.CR3", "IMG_0002.CR3"], GetFileNames(app));
     }
 
     // The list view behind the table listens to the files forever. One more for each check would slow down every filter.

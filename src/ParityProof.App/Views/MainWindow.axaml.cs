@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
@@ -34,6 +36,7 @@ public partial class MainWindow : Window
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.FilteredItems.CollectionChanged -= OnFilteredItemsChanged;
         }
 
         _viewModel = DataContext as MainViewModel;
@@ -41,6 +44,7 @@ public partial class MainWindow : Window
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _viewModel.FilteredItems.CollectionChanged += OnFilteredItemsChanged;
         }
     }
 
@@ -128,6 +132,38 @@ public partial class MainWindow : Window
             string path = folders[0].Path.LocalPath;
             vm.AddDestinationCommand.Execute(path);
         }
+    }
+
+    private void OnFilteredItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action != NotifyCollectionChangedAction.Reset || _viewModel is null)
+        {
+            return;
+        }
+
+        if (_viewModel.AllItems.Count == 0)
+        {
+            // The next card starts with its problems at the top, not with a sort order chosen for this one.
+            FileList.CollectionView?.SortDescriptions.Clear();
+            return;
+        }
+
+        // The list keeps its scroll position, which would leave the problems at its top out of sight.
+        Dispatcher.UIThread.Post(ScrollToFirstFile, DispatcherPriority.Loaded);
+    }
+
+    private void ScrollToFirstFile()
+    {
+        if (FileList.CollectionView?.Cast<object>().FirstOrDefault() is object first)
+        {
+            FileList.ScrollIntoView(first, null);
+        }
+    }
+
+    private void OnClearFilterClicked(object? sender, RoutedEventArgs e)
+    {
+        // The button hides itself, and the keyboard focus would be lost with it.
+        FileList.Focus();
     }
 
     private void OnDataGridDoubleTapped(object? sender, TappedEventArgs e)

@@ -127,6 +127,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public const double DEFAULT_TEXT_SCALE = 1.0;
     public const double TEXT_SCALE_STEP = 0.10;
 
+    /// <summary>
+    /// The parity strip stretches or squeezes a map to its own width. This is about its capacity at 1440 px.
+    /// </summary>
+    internal const int CARD_MAP_CELL_COUNT = 200;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TextScalePercentageText))]
     [NotifyPropertyChangedFor(nameof(CanIncreaseScale))]
@@ -471,7 +476,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnDuplicateFilterModeChanged(string value)
     {
-        ApplyFilter();
+        ApplyDuplicateFilter();
     }
 
     [RelayCommand]
@@ -505,10 +510,103 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public InspectorViewModel Inspector { get; }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HighlightedFile))]
     private MediaItemViewModel? _selectedMediaItem;
+
+    /// <summary>
+    /// The file to mark in the parity strip.
+    /// </summary>
+    public VerificationResultItem? HighlightedFile => SelectedMediaItem?.Item;
+
+    /// <summary>
+    /// The results of the last verification for the parity strip. Its files are in the same order as
+    /// <see cref="AllItems"/>.
+    /// </summary>
+    [ObservableProperty]
+    private ParityMap? _cardMap;
+
+    /// <summary>
+    /// The files that are selected in the parity strip, as positions in <see cref="CardMap"/>.
+    /// </summary>
+    [ObservableProperty]
+    private ParityMapRange? _selectedRange;
+
+    // The filter behind the visible list. The search text can be ahead of it.
+    private FileListFilter _fileFilter = new();
+
+    // The list deselects the selected file and selects it again when its files are replaced.
+    private bool _isReplacingListedFiles;
+
+    public bool IsRangeShown => _fileFilter.Range is not null && !IsDuplicatesTabActive;
+
+    public string RangeText => _fileFilter.Range is ParityMapRange range && CardMap is not null
+        ? $"Showing only {ParityMapText.DescribeFiles(CardMap, range)}"
+        : string.Empty;
+
+    public bool AreAllFilesHiddenByFilter => AllItems.Count > 0 && FilteredItems.Count == 0;
+
+    public string HiddenFilesDetail
+    {
+        get
+        {
+            List<string> conditions = [];
+            if (_fileFilter.Status is StatusKind status)
+            {
+                conditions.Add($"Status: {status}.");
+            }
+
+            if (_fileFilter.Range is ParityMapRange range && CardMap is not null)
+            {
+                conditions.Add($"Range: {ParityMapText.DescribeFiles(CardMap, range)}.");
+            }
+
+            if (_fileFilter.Text.Length > 0)
+            {
+                conditions.Add($"Search: \"{_fileFilter.Text}\".");
+            }
+
+            return string.Join(' ', conditions);
+        }
+    }
+
+    partial void OnSelectedRangeChanged(ParityMapRange? value)
+    {
+        if (value is not null && IsDuplicatesTabActive)
+        {
+            // The range does not apply to duplicate groups, so selecting one would seem to do nothing.
+            ActiveTab = "All";
+            return;
+        }
+
+        ApplyFileFilter();
+    }
+
+    [RelayCommand]
+    private void ClearRange()
+    {
+        SelectedRange = null;
+    }
+
+    [RelayCommand]
+    private void ClearFileFilters()
+    {
+        SelectedRange = null;
+        SearchText = string.Empty;
+        if (!IsDuplicatesTabActive)
+        {
+            ActiveTab = "All";
+        }
+
+        ApplyFilter();
+    }
 
     partial void OnSelectedMediaItemChanged(MediaItemViewModel? value)
     {
+        if (_isReplacingListedFiles)
+        {
+            return;
+        }
+
         if (value is null)
         {
             IsInspectorOpen = false;
@@ -769,9 +867,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         SelectedMediaItem = null;
         AllItems.Clear();
-        FilteredItems.Clear();
         CheckedBackups = [];
         ClearDuplicateResults();
+        ClearFileFilters();
+        DuplicateFilterMode = "All";
+        CardMap = null;
 
         TotalFiles = 0;
         TotalSizeFormatted = "0.0 GB";
@@ -901,11 +1001,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             {
                 Interval = TimeSpan.FromMilliseconds(200)
             };
-            _searchDebounceTimer.Tick += (s, e) =>
-            {
-                _searchDebounceTimer.Stop();
-                ApplyFilter();
-            };
+            _searchDebounceTimer.Tick += (s, e) => ApplyFilter();
         }
         else
         {
@@ -918,42 +1014,43 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     partial void OnActiveTabChanged(string value)
     {
         IsDuplicatesTabActive = string.Equals(value, "Duplicates", StringComparison.OrdinalIgnoreCase);
-        ApplyFilter();
+        ApplyFileFilter();
     }
 
     [RelayCommand]
     public void ApplyFilter()
     {
-        string filter = SearchText.Trim();
+        _searchDebounceTimer?.Stop();
+        ApplyFileFilter();
+        ApplyDuplicateFilter();
+    }
 
-        List<MediaItemViewModel> matchedItems = new();
-        foreach (MediaItemViewModel item in AllItems)
+    private void ApplyFileFilter()
+    {
+        _fileFilter = new FileListFilter(
+            SelectedRange,
+            Enum.TryParse(ActiveTab, out StatusKind status) ? status : null,
+            SearchText.Trim());
+        IReadOnlyList<MediaItemViewModel> files = _fileFilter.Apply(AllItems);
+        if (SelectedMediaItem is not null && !files.Contains(SelectedMediaItem))
         {
-            bool matchesTab = ActiveTab switch
-            {
-                "Verified" => item.OverallStatus == FileOverallStatus.Verified,
-                "Missing" => item.OverallStatus == FileOverallStatus.Missing,
-                "Partial" => item.OverallStatus == FileOverallStatus.Partial,
-                "Corrupt" => item.OverallStatus == FileOverallStatus.Corrupt,
-                _ => true
-            };
-
-            if (!matchesTab)
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrEmpty(filter) &&
-                !item.RelativePath.Contains(filter, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            matchedItems.Add(item);
+            // Otherwise the list would select a file that the user did not choose.
+            SelectedMediaItem = null;
         }
 
-        FilteredItems.ReplaceAll(matchedItems);
+        _isReplacingListedFiles = true;
+        FilteredItems.ReplaceAll(files);
+        _isReplacingListedFiles = false;
 
+        OnPropertyChanged(nameof(IsRangeShown));
+        OnPropertyChanged(nameof(RangeText));
+        OnPropertyChanged(nameof(AreAllFilesHiddenByFilter));
+        OnPropertyChanged(nameof(HiddenFilesDetail));
+    }
+
+    private void ApplyDuplicateFilter()
+    {
+        string filter = SearchText.Trim();
         List<DuplicateGroupViewModel> matchedGroups = new();
         foreach (DuplicateGroupViewModel group in AllDuplicateGroups)
         {
@@ -1285,9 +1382,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         // Retire the previous verdict before the first await so a cancelled or failed run cannot leave it behind.
         InputsChangedReason = null;
         ClearVerificationResults("New verification started");
+        ActiveTab = "All";
         DisplayedScanMode = FormatScanMode(mode);
 
-        (VerificationSummary summary, IReadOnlyList<VerificationResultItem> results, int connectedBackupCount) =
+        (VerificationSummary summary,
+            IReadOnlyList<VerificationResultItem> results,
+            ParityMap map,
+            int connectedBackupCount) =
             await run.StepAsync(OperationKind.Verification, async step =>
             {
                 (VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results) verified =
@@ -1303,7 +1404,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 int connectedBackups = scanDuplicates
                     ? await CountConnectedBackupsAsync(destinationModels).ConfigureAwait(false)
                     : 0;
-                return (verified.Summary, verified.Results, connectedBackups);
+                ParityMap builtMap = ParityMap.Build(verified.Results, BackupNames.MakeDistinct(destinationModels), CARD_MAP_CELL_COUNT);
+                return (verified.Summary, verified.Results, builtMap, connectedBackups);
             }).ConfigureAwait(true);
 
         // Nothing may be awaited from here on: the inputs could change between this check and the end of the run.
@@ -1318,12 +1420,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        ApplyVerificationResults(summary, results, scanDuplicates, connectedBackupCount, destinationModels);
+        ApplyVerificationResults(summary, results, map, scanDuplicates, connectedBackupCount, destinationModels);
     }
 
     internal void ApplyVerificationResults(
         VerificationSummary summary,
         IReadOnlyList<VerificationResultItem> results,
+        ParityMap map,
         bool scannedDuplicates,
         int connectedBackupCount,
         IReadOnlyList<BackupDestination> backups)
@@ -1342,12 +1445,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         CheckedBackups = BackupNames.MakeDistinct(backups);
         Dictionary<string, string> destNames = CheckedBackups.ToDictionary(backup => backup.Id, backup => backup.Name);
-        List<MediaItemViewModel> newItems = new(results.Count);
-        foreach (VerificationResultItem item in results)
+        List<MediaItemViewModel> newItems = new(map.Files.Count);
+        foreach (VerificationResultItem item in map.Files)
         {
             newItems.Add(new MediaItemViewModel(item, destNames));
         }
+
+        // A filter or sort chosen during the check could hide the problems. It must go while the list is empty.
+        ClearFileFilters();
         AllItems.ReplaceAll(newItems);
+        CardMap = map;
 
         if (scannedDuplicates)
         {
