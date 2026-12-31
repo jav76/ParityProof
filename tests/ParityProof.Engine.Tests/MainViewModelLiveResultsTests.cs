@@ -4,6 +4,7 @@ using System.Collections.Specialized;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -210,7 +211,7 @@ public sealed class MainViewModelLiveResultsTests : IDisposable
     }
 
     [Fact]
-    public void MoreProblemsThanTheLimit_AreListedAtTheEnd()
+    public void MoreProblemsOfAStatusThanTheLimit_AreListedAtTheEnd()
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -219,23 +220,100 @@ public sealed class MainViewModelLiveResultsTests : IDisposable
             Task check = vm.VerifyCommand.ExecuteAsync(null);
             HeldRun run = await engine.WaitForRunAsync(1);
 
-            run.Report(Enumerable.Range(0, 499).ToArray());
-            await WaitUntilAsync(() => vm.FilteredItems.Count == 499);
-            Assert.Equal(SO_FAR, vm.LiveFileListText);
-
-            run.Report(Enumerable.Range(499, 100).ToArray());
+            run.Report(Enumerable.Range(0, 500).ToArray());
             await WaitUntilAsync(() => vm.FilteredItems.Count == 500);
-            run.Report(Enumerable.Range(599, 100).ToArray());
+            Assert.Equal(SO_FAR, vm.LiveFileListText);
+            string shownText = SO_FAR;
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(MainViewModel.LiveFileListText))
+                {
+                    shownText = vm.LiveFileListText;
+                }
+            };
+
+            run.Report(Enumerable.Range(500, 199).ToArray());
             await WaitUntilAsync(() => Lane(vm).Cells!.Sum(cell => cell.MissingCount) == 699);
+            await WaitUntilAsync(() => shownText != SO_FAR);
             Assert.Equal(500, vm.AllItems.Count);
             Assert.Equal(500, vm.FilteredItems.Count);
             Assert.Equal(
-                "The first 500 problems. The check is not finished. All files are listed at the end.",
-                vm.LiveFileListText);
+                "Problems found so far, at most 500 of each status. The check is not finished. All files are listed at the end.",
+                shownText);
 
             run.Finish();
             await check.WaitAsync(_timeout);
             Assert.Equal(700, vm.FilteredItems.Count);
+        });
+    }
+
+    [Fact]
+    public void ACorruptFileAfterManyMissingOnes_IsListedAtOnce()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            HeldVerificationEngine engine = new(Enumerable.Repeat(GONE, 600).Append(BAD).ToArray());
+            using MainViewModel vm = CreateViewModel(engine);
+            Task check = vm.VerifyCommand.ExecuteAsync(null);
+            HeldRun run = await engine.WaitForRunAsync(1);
+            vm.ActiveTab = "Corrupt";
+            run.Report(Enumerable.Range(0, 600).ToArray());
+            await WaitUntilAsync(() => vm.AllItems.Count > 0);
+            Assert.True(vm.AreAllFilesHiddenByFilter);
+            Assert.Equal(
+                "Status: Corrupt. Until the check ends, only problems are listed, at most 500 of each status.",
+                vm.HiddenFilesDetail);
+
+            // Before the missing files that are still waiting for their row.
+            run.Report(600);
+            await WaitUntilAsync(() => vm.FilteredItems.Count == 1);
+            Assert.InRange(vm.AllItems.Count, 1, 400);
+            Assert.Equal(["IMG_00601.JPG"], ListedFiles(vm));
+            Assert.False(vm.AreAllFilesHiddenByFilter);
+
+            await WaitUntilAsync(() => vm.AllItems.Count == 501);
+            Assert.Equal(["IMG_00601.JPG"], ListedFiles(vm));
+
+            run.Finish();
+            await check.WaitAsync(_timeout);
+        });
+    }
+
+    // In a sorted list, hundreds of new rows at once would stop the window for about a second.
+    [Fact]
+    public void ManyNewProblems_AreListedAFewAtATimeAndAlsoWithoutAnotherReport()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            HeldVerificationEngine engine = new(Enumerable.Repeat(GONE, 200).ToArray());
+            using MainViewModel vm = CreateViewModel(engine);
+            Task check = vm.VerifyCommand.ExecuteAsync(null);
+            HeldRun run = await engine.WaitForRunAsync(1);
+            SynchronizationContext uiThread = SynchronizationContext.Current!;
+            List<int> rowsAtOnce = [];
+            int newRows = 0;
+            vm.FilteredItems.CollectionChanged += (_, e) =>
+            {
+                if (e.Action == NotifyCollectionChangedAction.Add && newRows++ == 0)
+                {
+                    uiThread.Post(_ =>
+                    {
+                        rowsAtOnce.Add(newRows);
+                        newRows = 0;
+                    }, null);
+                }
+            };
+
+            run.Report(Enumerable.Range(0, 200).ToArray());
+            await WaitUntilAsync(() => rowsAtOnce.Sum() == 200);
+
+            Assert.All(rowsAtOnce, count => Assert.InRange(count, 1, 25));
+            Assert.Equal(200, vm.AllItems.Count);
+            Assert.Equal("IMG_00001.JPG", vm.FilteredItems[0].FileName);
+            Assert.Equal("IMG_00200.JPG", vm.FilteredItems[199].FileName);
+
+            run.Finish();
+            await check.WaitAsync(_timeout);
         });
     }
 
