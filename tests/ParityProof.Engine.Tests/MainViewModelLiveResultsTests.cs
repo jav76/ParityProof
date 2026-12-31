@@ -100,6 +100,35 @@ public sealed class MainViewModelLiveResultsTests : IDisposable
         });
     }
 
+    [Fact]
+    public void WithoutABackupThatIsTurnedOn_ProblemsAreStillListed()
+    {
+        UiThreadSimulator.Run(async () =>
+        {
+            HeldVerificationEngine engine = new(GONE, GONE, GONE);
+            using MainViewModel vm = CreateViewModel(engine);
+            vm.Setup.Destinations[0].IsEnabled = false;
+            Task check = vm.VerifyCommand.ExecuteAsync(null);
+            HeldRun run = await engine.WaitForRunAsync(1);
+
+            run.Report(0);
+            await WaitUntilAsync(() => vm.FilteredItems.Count == 1);
+            await WaitUntilAsync(() => vm.Run.Announcement == "First problem found. The check is not finished.");
+            run.Report(1);
+            await WaitUntilAsync(() => vm.FilteredItems.Count == 2);
+            Assert.Equal(["IMG_00001.JPG", "IMG_00002.JPG"], ListedFiles(vm));
+            Assert.Equal(SO_FAR, vm.LiveFileListText);
+            Assert.True(vm.IsFileListLive);
+            Assert.False(vm.IsStripShown);
+            Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
+
+            run.Finish();
+            await check.WaitAsync(_timeout);
+            Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
+            Assert.Equal(3, vm.FilteredItems.Count);
+        });
+    }
+
     [Theory]
     [InlineData("cancel")]
     [InlineData("failure")]
