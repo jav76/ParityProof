@@ -177,6 +177,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
 
             AssertNoDuplicateResults(vm);
             Assert.Equal(NoticeSeverity.Warning, vm.Notice?.Severity);
+            Assert.Equal("Duplicate scan not done.", vm.Run.Announcement);
             await BackupReadings.WaitAsync(vm);
             Assert.Equal(hasVerdict ? SafetyVerdictKind.InputsChanged : SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
         });

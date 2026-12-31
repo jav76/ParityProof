@@ -1260,6 +1260,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         DuplicateAnalysisResult result = scan.Analysis;
         ApplyDuplicateResult(result, scan.HasSourceMedia, scan.CheckedBackupCount, backupCount);
+        if (!HasDuplicateScanResult)
+        {
+            Run.ExpectNoResult();
+        }
 
         ActiveTab = "Duplicates";
         ApplyFilter();
