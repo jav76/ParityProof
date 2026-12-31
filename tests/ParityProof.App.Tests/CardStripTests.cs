@@ -158,27 +158,31 @@ public sealed class CardStripTests : MainWindowTest
         Assert.False(IsTextShown(app, OLD_LIST));
     }
 
-    [AvaloniaFact]
-    public void MovingThroughManyLanes_ScrollsToTheCurrentOne()
+    [AvaloniaTheory]
+    [InlineData(960, 650)]
+    [InlineData(1440, 900)]
+    public void MovingThroughManyLanes_ScrollsToTheCurrentOne(double width, double height)
     {
-        MainWindowHarness app = Open(960, 650, backupCount: 9);
+        MainWindowHarness app = Open(width, height, backupCount: 12);
         ParityStrip strip = FindStrip(app);
         ScrollViewer area = app.Window.GetVisualDescendants().OfType<ScrollViewer>().Single(viewer => viewer.Name == "Strips");
-        Assert.True(strip.Bounds.Height > area.Viewport.Height, "The strips do not scroll");
         strip.Focus(NavigationMethod.Tab);
         app.Settle();
         area.Offset = default;
+        Assert.True(LaneTop(12) > area.Viewport.Height, "The last lane does not need scrolling");
 
-        for (int lane = 1; lane < 9; lane++)
+        for (int lane = 1; lane < 12; lane++)
         {
             Press(PhysicalKey.ArrowDown);
         }
 
-        Assert.StartsWith("Backup 9: ", ToolTip.GetTip(strip) as string);
-        Assert.InRange(LaneTop(9), 0, area.Viewport.Height - strip.LaneHeight);
+        Assert.StartsWith("Backup 12: ", ToolTip.GetTip(strip) as string);
+        Assert.InRange(LaneTop(12), 0, area.Viewport.Height - strip.LaneHeight);
 
         area.Offset = new Vector(0, area.Extent.Height);
-        for (int lane = 8; lane > 0; lane--)
+        app.Settle();
+        Assert.True(LaneTop(1) < 0, "The first lane does not need scrolling");
+        for (int lane = 12; lane > 1; lane--)
         {
             Press(PhysicalKey.ArrowUp);
         }
