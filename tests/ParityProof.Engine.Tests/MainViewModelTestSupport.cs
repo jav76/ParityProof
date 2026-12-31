@@ -24,6 +24,12 @@ namespace ParityProof.Engine.Tests;
 /// </summary>
 internal static class UiThreadSimulator
 {
+    public static void Run(Action testBody) => Run(() =>
+    {
+        testBody();
+        return Task.CompletedTask;
+    });
+
     public static void Run(Func<Task> testBody)
     {
         SynchronizationContext? previousContext = SynchronizationContext.Current;

@@ -48,83 +48,92 @@ public sealed class SetupViewModelTests : IDisposable
     [InlineData("move", "Backup destination settings changed", SetupChangeKind.Any)]
     public void AChangedInput_IsReportedOnceWithItsReasonWhileTheNewInputsCanBeRead(string input, string reason, SetupChangeKind kind)
     {
-        UseCardAndBackup();
-        SetupInputs before = _setup.Inputs;
-        List<SetupChange> changes = RecordChanges();
-        List<SetupInputs> inputs = [];
-        List<string?> heardBefore = [];
-        _setup.PropertyChanged += (_, e) => heardBefore.Add(e.PropertyName);
-        _setup.InputsChanged += (_, _) =>
+        UiThreadSimulator.Run(() =>
         {
-            inputs.Add(_setup.Inputs);
-            Assert.Empty(heardBefore);
-        };
+            UseCardAndBackup();
+            SetupInputs before = _setup.Inputs;
+            List<SetupChange> changes = RecordChanges();
+            List<SetupInputs> inputs = [];
+            List<string?> heardBefore = [];
+            _setup.PropertyChanged += (_, e) => heardBefore.Add(e.PropertyName);
+            _setup.InputsChanged += (_, _) =>
+            {
+                inputs.Add(_setup.Inputs);
+                Assert.Empty(heardBefore);
+            };
 
-        switch (input)
-        {
-            case "card":
-                _setup.SourcePath = CreateDirectory("card 2");
-                break;
-            case "mode":
-                _setup.SelectedMode = VerificationMode.Full;
-                break;
-            case "filter":
-                _setup.SelectedPreset = FilterPreset.PhotosAndVideos;
-                break;
-            case "add":
-                _setup.AddDestination(CreateDirectory("nas"));
-                break;
-            case "remove":
-                _setup.RemoveDestinationCommand.Execute(_setup.Destinations[0]);
-                break;
-            case "turn off":
-                _setup.Destinations[0].IsEnabled = false;
-                break;
-            default:
-                _setup.Destinations[0].RootPath = CreateDirectory("nas");
-                break;
-        }
+            switch (input)
+            {
+                case "card":
+                    _setup.SourcePath = CreateDirectory("card 2");
+                    break;
+                case "mode":
+                    _setup.SelectedMode = VerificationMode.Full;
+                    break;
+                case "filter":
+                    _setup.SelectedPreset = FilterPreset.PhotosAndVideos;
+                    break;
+                case "add":
+                    _setup.AddDestination(CreateDirectory("nas"));
+                    break;
+                case "remove":
+                    _setup.RemoveDestinationCommand.Execute(_setup.Destinations[0]);
+                    break;
+                case "turn off":
+                    _setup.Destinations[0].IsEnabled = false;
+                    break;
+                default:
+                    _setup.Destinations[0].RootPath = CreateDirectory("nas");
+                    break;
+            }
 
-        Assert.Equal([new SetupChange(reason, kind)], changes);
-        Assert.Equal(Describe(_setup.Inputs), Describe(Assert.Single(inputs)));
-        Assert.NotEqual(Describe(before), Describe(_setup.Inputs));
+            Assert.Equal([new SetupChange(reason, kind)], changes);
+            Assert.Equal(Describe(_setup.Inputs), Describe(Assert.Single(inputs)));
+            Assert.NotEqual(Describe(before), Describe(_setup.Inputs));
+        });
     }
 
     [Fact]
     public void Inputs_AreACopyWithNamesThatTellTheBackupsApart()
     {
-        _setup.SourcePath = $"  {_card} ";
-        _setup.AddDestination(CreateDirectory("T7/Photos"));
-        _setup.AddDestination(CreateDirectory("NAS/Photos"));
-        _setup.Destinations[1].IsEnabled = false;
-        _setup.ScanDuplicatesDuringVerification = true;
+        UiThreadSimulator.Run(() =>
+        {
+            _setup.SourcePath = $"  {_card} ";
+            _setup.AddDestination(CreateDirectory("T7/Photos"));
+            _setup.AddDestination(CreateDirectory("NAS/Photos"));
+            _setup.Destinations[1].IsEnabled = false;
+            _setup.ScanDuplicatesDuringVerification = true;
 
-        SetupInputs inputs = _setup.Inputs;
-        _setup.SourcePath = string.Empty;
-        _setup.Destinations.Clear();
-        _setup.SelectedMode = VerificationMode.Full;
-        _setup.SelectedPreset = FilterPreset.PhotosAndVideos;
-        _setup.ScanDuplicatesDuringVerification = false;
+            SetupInputs inputs = _setup.Inputs;
+            _setup.SourcePath = string.Empty;
+            _setup.Destinations.Clear();
+            _setup.SelectedMode = VerificationMode.Full;
+            _setup.SelectedPreset = FilterPreset.PhotosAndVideos;
+            _setup.ScanDuplicatesDuringVerification = false;
 
-        Assert.Equal(_card, inputs.CardPath);
-        Assert.Equal([("T7/Photos", true), ("NAS/Photos", false)], inputs.Backups.Select(backup => (backup.Name, backup.IsEnabled)));
-        Assert.Equal((VerificationMode.Quick, FilterPreset.PhotosOnly, true), (inputs.Mode, inputs.FileFilter, inputs.ScansForDuplicates));
+            Assert.Equal(_card, inputs.CardPath);
+            Assert.Equal([("T7/Photos", true), ("NAS/Photos", false)], inputs.Backups.Select(backup => (backup.Name, backup.IsEnabled)));
+            Assert.Equal((VerificationMode.Quick, FilterPreset.PhotosOnly, true), (inputs.Mode, inputs.FileFilter, inputs.ScansForDuplicates));
+        });
     }
 
     [Fact]
     public void ANewNameOrTheDuplicateOption_IsNoChangedInput()
     {
-        UseCardAndBackup();
-        List<SetupChange> changes = RecordChanges();
-        int newNames = 0;
-        _setup.NamesChanged += (_, _) => newNames++;
+        UiThreadSimulator.Run(() =>
+        {
+            UseCardAndBackup();
+            List<SetupChange> changes = RecordChanges();
+            int newNames = 0;
+            _setup.NamesChanged += (_, _) => newNames++;
 
-        _setup.Destinations[0].Name = "Studio NAS";
-        _setup.ScanDuplicatesDuringVerification = true;
+            _setup.Destinations[0].Name = "Studio NAS";
+            _setup.ScanDuplicatesDuringVerification = true;
 
-        Assert.Empty(changes);
-        Assert.Equal(1, newNames);
-        Assert.Equal("Studio NAS", _setup.SetupSteps[1].Text);
+            Assert.Empty(changes);
+            Assert.Equal(1, newNames);
+            Assert.Equal("Studio NAS", _setup.SetupSteps[1].Text);
+        });
     }
 
     [Theory]
@@ -132,30 +141,36 @@ public sealed class SetupViewModelTests : IDisposable
     [InlineData(DriveEventType.Inserted, "Source drive was remounted", "Removable media detected: OTHER (")]
     public void ADriveEventForTheCard_IsReportedAlsoWhenThePathStaysTheSame(DriveEventType eventType, string reason, string notice)
     {
-        string photos = CreateDirectory("card/DCIM");
-        _setup.SourcePath = photos;
-        List<SetupChange> changes = RecordChanges();
-        List<string> notices = [];
-        _setup.DriveNoticed += (_, message) => notices.Add(message);
+        UiThreadSimulator.Run(() =>
+        {
+            string photos = CreateDirectory("card/DCIM");
+            _setup.SourcePath = photos;
+            List<SetupChange> changes = RecordChanges();
+            List<string> notices = [];
+            _setup.DriveNoticed += (_, message) => notices.Add(message);
 
-        Raise(_card, eventType);
+            Raise(_card, eventType);
 
-        Assert.Equal(photos, _setup.SourcePath);
-        Assert.Equal([new SetupChange(reason, SetupChangeKind.Any)], changes);
-        Assert.StartsWith(notice + (eventType == DriveEventType.Removed ? _card : string.Empty), Assert.Single(notices));
+            Assert.Equal(photos, _setup.SourcePath);
+            Assert.Equal([new SetupChange(reason, SetupChangeKind.Any)], changes);
+            Assert.StartsWith(notice + (eventType == DriveEventType.Removed ? _card : string.Empty), Assert.Single(notices));
+        });
     }
 
     [Fact]
     public void AnInsertedDrive_BecomesTheCardOnlyWhenThereIsNone()
     {
-        Raise(_card, DriveEventType.Inserted);
-        Assert.Equal(_card, _setup.SourcePath);
+        UiThreadSimulator.Run(() =>
+        {
+            Raise(_card, DriveEventType.Inserted);
+            Assert.Equal(_card, _setup.SourcePath);
 
-        Raise(OTHER_DRIVE, DriveEventType.Inserted);
-        Assert.Equal(_card, _setup.SourcePath);
+            Raise(OTHER_DRIVE, DriveEventType.Inserted);
+            Assert.Equal(_card, _setup.SourcePath);
 
-        Raise(_card, DriveEventType.Removed);
-        Assert.Equal(string.Empty, _setup.SourcePath);
+            Raise(_card, DriveEventType.Removed);
+            Assert.Equal(string.Empty, _setup.SourcePath);
+        });
     }
 
     [Theory]
@@ -163,25 +178,31 @@ public sealed class SetupViewModelTests : IDisposable
     [InlineData(DriveEventType.Inserted, "ssd was connected again")]
     public void ADriveEventForABackup_NamesTheBackup(DriveEventType eventType, string reason)
     {
-        UseCardAndBackup();
-        _setup.AddDestination(CreateDirectory("nas"));
-        List<SetupChange> changes = RecordChanges();
+        UiThreadSimulator.Run(() =>
+        {
+            UseCardAndBackup();
+            _setup.AddDestination(CreateDirectory("nas"));
+            List<SetupChange> changes = RecordChanges();
 
-        Raise(_backup, eventType);
+            Raise(_backup, eventType);
 
-        Assert.Equal([new SetupChange(reason, SetupChangeKind.BackupConnection, _setup.Destinations[0])], changes);
+            Assert.Equal([new SetupChange(reason, SetupChangeKind.BackupConnection, _setup.Destinations[0])], changes);
+        });
     }
 
     [Fact]
     public void AnUnrelatedDriveEvent_IsNoChangedInput()
     {
-        UseCardAndBackup();
-        List<SetupChange> changes = RecordChanges();
+        UiThreadSimulator.Run(() =>
+        {
+            UseCardAndBackup();
+            List<SetupChange> changes = RecordChanges();
 
-        Raise(OTHER_DRIVE, DriveEventType.Removed);
-        Raise(OTHER_DRIVE, DriveEventType.Inserted);
+            Raise(OTHER_DRIVE, DriveEventType.Removed);
+            Raise(OTHER_DRIVE, DriveEventType.Inserted);
 
-        Assert.Empty(changes);
+            Assert.Empty(changes);
+        });
     }
 
     // It can be back for a check and gone again before the next look. Then nothing seems to have changed.
@@ -214,48 +235,57 @@ public sealed class SetupViewModelTests : IDisposable
     [InlineData("", "The backup ssd is inside this folder, so it would not be a second copy. Remove ssd first if you want to use this folder.")]
     public void AFolderThatIsNoBackup_IsNotAddedAndTheListSaysWhy(string folder, string problem)
     {
-        UseCardAndBackup();
-        if (folder.Length == 0)
+        UiThreadSimulator.Run(() =>
         {
-            _setup.SourcePath = string.Empty;
-        }
+            UseCardAndBackup();
+            if (folder.Length == 0)
+            {
+                _setup.SourcePath = string.Empty;
+            }
 
-        _setup.AddDestination(Path.Combine(_rootDir, folder));
+            _setup.AddDestination(Path.Combine(_rootDir, folder));
 
-        Assert.Equal(problem, _setup.BackupsProblem);
-        Assert.Single(_setup.Destinations);
+            Assert.Equal(problem, _setup.BackupsProblem);
+            Assert.Single(_setup.Destinations);
 
-        _setup.AddDestination(CreateDirectory("ssd 2"));
+            _setup.AddDestination(CreateDirectory("ssd 2"));
 
-        Assert.Null(_setup.BackupsProblem);
-        Assert.Equal(2, _setup.Destinations.Count);
+            Assert.Null(_setup.BackupsProblem);
+            Assert.Equal(2, _setup.Destinations.Count);
+        });
     }
 
     // For example an import folder in the photo library. A check does not count its files as a backup.
     [Fact]
     public void ACardInsideABackup_IsAllowed()
     {
-        _setup.SourcePath = CreateDirectory("ssd/import");
-        _setup.AddDestination(_backup);
+        UiThreadSimulator.Run(() =>
+        {
+            _setup.SourcePath = CreateDirectory("ssd/import");
+            _setup.AddDestination(_backup);
 
-        Assert.Null(_setup.BackupsProblem);
-        Assert.True(_setup.CanCheck());
-        Assert.Null(_setup.Destinations[0].Problem);
+            Assert.Null(_setup.BackupsProblem);
+            Assert.True(_setup.CanCheck());
+            Assert.Null(_setup.Destinations[0].Problem);
+        });
     }
 
     [Fact]
     public void AProblemWithTheCard_GoesAwayWithAnotherPathButNotWithAnotherSetting()
     {
-        _setup.AddDestination(_backup);
-        Assert.False(_setup.CanCheck());
-        Assert.Equal("Choose the card or its folder first.", _setup.CardProblem);
+        UiThreadSimulator.Run(() =>
+        {
+            _setup.AddDestination(_backup);
+            Assert.False(_setup.CanCheck());
+            Assert.Equal("Choose the card or its folder first.", _setup.CardProblem);
 
-        _setup.SelectedMode = VerificationMode.Full;
-        Assert.NotNull(_setup.CardProblem);
+            _setup.SelectedMode = VerificationMode.Full;
+            Assert.NotNull(_setup.CardProblem);
 
-        _setup.SourcePath = _card;
-        Assert.Null(_setup.CardProblem);
-        Assert.True(_setup.CanCheck());
+            _setup.SourcePath = _card;
+            Assert.Null(_setup.CardProblem);
+            Assert.True(_setup.CanCheck());
+        });
     }
 
     [Fact]
@@ -292,33 +322,36 @@ public sealed class SetupViewModelTests : IDisposable
     [InlineData("backup moved")]
     public void ABackupOnTheCard_SaysSoUntilItIsFixed(string fix)
     {
-        UseCardAndBackup();
-        _setup.AddDestination(CreateDirectory("library/photos"));
-        _setup.SourcePath = Path.Combine(_rootDir, "library");
-
-        Assert.False(_setup.CanCheck());
-
-        Assert.Equal(
-            [null, "This folder is on the card. Choose a folder on another drive."],
-            _setup.Destinations.Select(backup => backup.Problem));
-        Assert.Null(_setup.CardProblem);
-        Assert.Null(_setup.BackupsProblem);
-
-        switch (fix)
+        UiThreadSimulator.Run(() =>
         {
-            case "card moved":
-                _setup.SourcePath = _card;
-                break;
-            case "backup turned off":
-                _setup.Destinations[1].IsEnabled = false;
-                break;
-            default:
-                _setup.Destinations[1].RootPath = CreateDirectory("nas");
-                break;
-        }
+            UseCardAndBackup();
+            _setup.AddDestination(CreateDirectory("library/photos"));
+            _setup.SourcePath = Path.Combine(_rootDir, "library");
 
-        Assert.Null(_setup.Destinations[1].Problem);
-        Assert.True(_setup.CanCheck());
+            Assert.False(_setup.CanCheck());
+
+            Assert.Equal(
+                [null, "This folder is on the card. Choose a folder on another drive."],
+                _setup.Destinations.Select(backup => backup.Problem));
+            Assert.Null(_setup.CardProblem);
+            Assert.Null(_setup.BackupsProblem);
+
+            switch (fix)
+            {
+                case "card moved":
+                    _setup.SourcePath = _card;
+                    break;
+                case "backup turned off":
+                    _setup.Destinations[1].IsEnabled = false;
+                    break;
+                default:
+                    _setup.Destinations[1].RootPath = CreateDirectory("nas");
+                    break;
+            }
+
+            Assert.Null(_setup.Destinations[1].Problem);
+            Assert.True(_setup.CanCheck());
+        });
     }
 
     // A folder dialog can return the path with a separator at its end.
@@ -416,29 +449,32 @@ public sealed class SetupViewModelTests : IDisposable
     [Fact]
     public void OnlyTheFirstProblem_IsShownAndTheViewIsAskedToGoThere()
     {
-        int requests = 0;
-        _setup.ProblemFocusRequested += (_, _) => requests++;
-        _setup.GoToProblem();
-        Assert.Equal(0, requests);
+        UiThreadSimulator.Run(() =>
+        {
+            int requests = 0;
+            _setup.ProblemFocusRequested += (_, _) => requests++;
+            _setup.GoToProblem();
+            Assert.Equal(0, requests);
 
-        Assert.False(_setup.CanCheck());
-        _setup.GoToProblem();
-        Assert.Equal(1, requests);
-        Assert.NotNull(_setup.CardProblem);
-        Assert.Null(_setup.BackupsProblem);
+            Assert.False(_setup.CanCheck());
+            _setup.GoToProblem();
+            Assert.Equal(1, requests);
+            Assert.NotNull(_setup.CardProblem);
+            Assert.Null(_setup.BackupsProblem);
 
-        _setup.SourcePath = _card;
-        Assert.False(_setup.CanCheck());
-        Assert.Equal("Add at least one backup first.", _setup.BackupsProblem);
+            _setup.SourcePath = _card;
+            Assert.False(_setup.CanCheck());
+            Assert.Equal("Add at least one backup first.", _setup.BackupsProblem);
 
-        _setup.AddDestination(_backup);
-        _setup.Destinations[0].IsEnabled = false;
-        Assert.False(_setup.CanScanForDuplicates());
-        Assert.Equal("Turn on at least one backup first.", _setup.BackupsProblem);
+            _setup.AddDestination(_backup);
+            _setup.Destinations[0].IsEnabled = false;
+            Assert.False(_setup.CanScanForDuplicates());
+            Assert.Equal("Turn on at least one backup first.", _setup.BackupsProblem);
 
-        _setup.Destinations[0].IsEnabled = true;
-        Assert.Null(_setup.BackupsProblem);
-        Assert.True(_setup.CanScanForDuplicates());
+            _setup.Destinations[0].IsEnabled = true;
+            Assert.Null(_setup.BackupsProblem);
+            Assert.True(_setup.CanScanForDuplicates());
+        });
     }
 
     [Fact]
@@ -497,20 +533,23 @@ public sealed class SetupViewModelTests : IDisposable
     [Fact]
     public void ModeOptions_DoNotPromiseMoreThanTheyDo()
     {
-        Assert.Equal(
-            [
-                (VerificationMode.SuperFast, "Compares names and sizes only"),
-                (VerificationMode.Quick, "Reads the start and end of every file"),
-                (VerificationMode.Deep, "Reads samples throughout every file"),
-                (VerificationMode.Full, "Reads every file completely")
-            ],
-            _setup.ModeOptions.Select(option => (option.Mode, option.Summary)));
-        Assert.Contains("cannot find damage", _setup.ModeOptions[0].Details);
-        Assert.Contains("cannot find damage there", _setup.ModeOptions[1].Details);
-        Assert.Contains("can miss damage", _setup.ModeOptions[2].Details);
+        UiThreadSimulator.Run(() =>
+        {
+            Assert.Equal(
+                [
+                    (VerificationMode.SuperFast, "Compares names and sizes only"),
+                    (VerificationMode.Quick, "Reads the start and end of every file"),
+                    (VerificationMode.Deep, "Reads samples throughout every file"),
+                    (VerificationMode.Full, "Reads every file completely")
+                ],
+                _setup.ModeOptions.Select(option => (option.Mode, option.Summary)));
+            Assert.Contains("cannot find damage", _setup.ModeOptions[0].Details);
+            Assert.Contains("cannot find damage there", _setup.ModeOptions[1].Details);
+            Assert.Contains("can miss damage", _setup.ModeOptions[2].Details);
 
-        _setup.SelectedMode = VerificationMode.SuperFast;
-        Assert.Equal("Super-Fast", _setup.SelectedModeOption.Name);
+            _setup.SelectedMode = VerificationMode.SuperFast;
+            Assert.Equal("Super-Fast", _setup.SelectedModeOption.Name);
+        });
     }
 
     private static object Describe(SetupInputs inputs) => (
