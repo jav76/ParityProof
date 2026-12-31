@@ -19,14 +19,18 @@ internal sealed class ScriptedReportFilePicker : IReportFilePicker
     /// <summary>
     /// What happens while the dialog is open.
     /// </summary>
-    public Action? OnOpen { get; set; }
+    public Func<Task>? OnOpen { get; set; }
 
     public List<string> Extensions { get; } = [];
 
-    public Task<string?> PickReportFileAsync(IReportGenerator generator)
+    public async Task<string?> PickReportFileAsync(IReportGenerator generator)
     {
         Extensions.Add(generator.FileExtension);
-        OnOpen?.Invoke();
-        return Task.FromResult(Answer);
+        if (OnOpen is not null)
+        {
+            await OnOpen();
+        }
+
+        return Answer;
     }
 }

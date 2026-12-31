@@ -228,8 +228,10 @@ public sealed class MainViewModelExportStateTests
     }
 
     // The report would state a verdict that no longer applies.
-    [Fact]
-    public void ExportReport_WhenTheSetupChangesWhileTheDialogIsOpen_SavesNothing()
+    [Theory]
+    [InlineData("other card")]
+    [InlineData("new check")]
+    public void ExportReport_WhenTheResultsChangeWhileTheDialogIsOpen_SavesNothing(string change)
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -239,7 +241,18 @@ public sealed class MainViewModelExportStateTests
             string path = Path.Combine(harness.CreateDirectory("reports"), "report.html");
             string otherCard = harness.CreateDirectory("CARD_B");
             harness.ReportFilePicker.Answer = path;
-            harness.ReportFilePicker.OnOpen = () => vm.Setup.SourcePath = otherCard;
+            harness.ReportFilePicker.OnOpen = async () =>
+            {
+                if (change == "other card")
+                {
+                    vm.Setup.SourcePath = otherCard;
+                    return;
+                }
+
+                harness.WritePhoto(harness.CardDir, "IMG_0002.JPG");
+                await vm.VerifyCommand.ExecuteAsync(null);
+                Assert.Equal(SafetyVerdictKind.Unsafe, vm.Verdict.Kind);
+            };
 
             await vm.ExportReportCommand.ExecuteAsync("html");
 
