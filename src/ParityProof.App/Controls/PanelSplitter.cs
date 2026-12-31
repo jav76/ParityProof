@@ -24,6 +24,8 @@ public sealed class PanelSplitter : GridSplitter
     public static readonly StyledProperty<double> MaxPanelWidthProperty =
         AvaloniaProperty.Register<PanelSplitter, double>(nameof(MaxPanelWidth), double.PositiveInfinity);
 
+    private bool _isDragOver;
+
     public PanelSplitter()
     {
         ResizeDirection = GridResizeDirection.Columns;
@@ -72,8 +74,19 @@ public sealed class PanelSplitter : GridSplitter
         }
     }
 
+    protected override void OnDragStarted(VectorEventArgs e)
+    {
+        _isDragOver = false;
+        base.OnDragStarted(e);
+    }
+
     protected override void OnDragDelta(VectorEventArgs e)
     {
+        if (_isDragOver)
+        {
+            return;
+        }
+
         base.OnDragDelta(e);
         TakeWidthOfColumn();
     }
@@ -117,7 +130,13 @@ public sealed class PanelSplitter : GridSplitter
     private void MovePanelTo(double width) =>
         SetCurrentValue(PanelWidthProperty, Math.Clamp(width, MinPanelWidth, MaxPanelWidth));
 
-    private void Reset() => SetCurrentValue(PanelWidthProperty, DefaultPanelWidth);
+    // The second press of a double click has started a drag. The edge is away from the pointer now, so the smallest move
+    // would bring the old width back.
+    private void Reset()
+    {
+        _isDragOver = true;
+        SetCurrentValue(PanelWidthProperty, DefaultPanelWidth);
+    }
 
     private sealed class PanelSplitterAutomationPeer : ControlAutomationPeer, IRangeValueProvider
     {

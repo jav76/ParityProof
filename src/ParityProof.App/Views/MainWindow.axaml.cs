@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Threading;
 using ParityProof.App.ViewModels;
 
@@ -79,6 +80,15 @@ public partial class MainWindow : Window
             bool isNew = vm.HasBackupQuestion && !_hasBackupQuestion;
             _hasBackupQuestion = vm.HasBackupQuestion;
             Dispatcher.UIThread.Post(() => MoveLostFocus(isNew), DispatcherPriority.Loaded);
+        }
+    }
+
+    private void OnSetupHandleLostFocus(object? sender, FocusChangedEventArgs e)
+    {
+        // Larger text or a smaller window can leave the setup with only one width.
+        if (!SetupHandle.IsEffectivelyEnabled)
+        {
+            Dispatcher.UIThread.Post(() => MoveLostFocus(isNewQuestion: false), DispatcherPriority.Loaded);
         }
     }
 

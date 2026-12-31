@@ -25,7 +25,7 @@ public partial class FileListView : UserControl
     }
 
     /// <summary>
-    /// The keyboard focus may be lost, because the files it was in are gone.
+    /// The keyboard focus may be lost, because the files it was in are gone or there are none to take it.
     /// </summary>
     public event EventHandler? FocusLost;
 
@@ -59,9 +59,9 @@ public partial class FileListView : UserControl
     // The inspector and its edge can have the keyboard focus when they close.
     private void MoveLostFocus()
     {
-        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is null)
+        if (TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is null && !FileList.Focus())
         {
-            FileList.Focus();
+            FocusLost?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -84,6 +84,7 @@ public partial class FileListView : UserControl
             FileList.CollectionView?.SortDescriptions.Clear();
             if (_viewModel.IsOperationActive)
             {
+                // Not to the files of the result: with large text, that would scroll its verdict out of sight.
                 Dispatcher.UIThread.Post(() => FocusLost?.Invoke(this, EventArgs.Empty), DispatcherPriority.Loaded);
             }
 

@@ -84,6 +84,9 @@ hidden. `PanelWidthLimits` holds the limits. They only apply when the user moves
 | Left, Right | Resizes the panel by 10 |
 | Double click, Home | Brings the first width back |
 
+An edge can lose the keyboard focus. When the inspector closes, the files get it. When there are none, or when larger text leaves
+the setup only one width, a running operation gets it, or else the button that starts a check.
+
 **Without files,** the place of the list says what to do next: `SetupSteps` before the first check, otherwise one sentence.
 
 ## Colors
