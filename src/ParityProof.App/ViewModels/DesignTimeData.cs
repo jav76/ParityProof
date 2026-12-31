@@ -303,13 +303,15 @@ internal static class DesignTimeData
             string destinationRootPath,
             IProgress<CopyProgressInfo>? progress = null,
             CancellationToken cancellationToken = default,
-            PauseToken pauseToken = default) => throw new NotSupportedException();
+            PauseToken pauseToken = default,
+            CheckFindings? findings = null) => throw new NotSupportedException();
 
         public Task<CopyBatchResult> CopyMissingFilesAsync(
             IReadOnlyList<MediaFile> missingFiles,
             IReadOnlyList<string> destinationRootPaths,
             IProgress<CopyProgressInfo>? progress = null,
             CancellationToken cancellationToken = default,
-            PauseToken pauseToken = default) => throw new NotSupportedException();
+            PauseToken pauseToken = default,
+            CheckFindings? findings = null) => throw new NotSupportedException();
     }
 }

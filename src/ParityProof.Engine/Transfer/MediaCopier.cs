@@ -3,6 +3,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Hashing;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -56,14 +57,16 @@ public sealed class MediaCopier : IMediaCopier
         string destinationRootPath,
         IProgress<CopyProgressInfo>? progress = null,
         CancellationToken cancellationToken = default,
-        PauseToken pauseToken = default)
+        PauseToken pauseToken = default,
+        CheckFindings? findings = null)
     {
         return CopyMissingFilesAsync(
             missingFiles,
             new[] { destinationRootPath },
             progress,
             cancellationToken,
-            pauseToken);
+            pauseToken,
+            findings);
     }
 
     public async Task<CopyBatchResult> CopyMissingFilesAsync(
@@ -71,8 +74,10 @@ public sealed class MediaCopier : IMediaCopier
         IReadOnlyList<string> destinationRootPaths,
         IProgress<CopyProgressInfo>? progress = null,
         CancellationToken cancellationToken = default,
-        PauseToken pauseToken = default)
+        PauseToken pauseToken = default,
+        CheckFindings? findings = null)
     {
+        findings ??= CheckFindings.None;
         if (missingFiles.Count == 0 || destinationRootPaths.Count == 0)
         {
             return CopyBatchResult.Empty;
@@ -95,6 +100,7 @@ public sealed class MediaCopier : IMediaCopier
         int failedFiles = 0;
         int renamedCopyCount = 0;
         List<CopyFailure> failures = new();
+        List<KeptFile> keptFiles = new();
         HashSet<string> fullDestRoots = new(StringComparer.OrdinalIgnoreCase);
         HashSet<string> unavailableDestRoots = new(StringComparer.OrdinalIgnoreCase);
         HashSet<string> unflushedNewDirectories = new(StringComparer.Ordinal);
@@ -180,12 +186,8 @@ public sealed class MediaCopier : IMediaCopier
                 Dictionary<string, Exception> destinationErrors = new(StringComparer.OrdinalIgnoreCase);
                 HashSet<string> settledDestRoots = new(StringComparer.OrdinalIgnoreCase);
                 List<PendingDestinationWrite> writes = new(activeDestPaths.Count);
-                bool readingSource = false;
+                SourceComparison comparison = new(file);
                 Exception? sourceError = null;
-
-                ulong srcHead = file.HeadHash ?? 0;
-                ulong srcTail = file.TailHash ?? 0;
-                bool srcHashesKnown = srcHead != 0 || srcTail != 0;
 
                 try
                 {
@@ -220,23 +222,15 @@ public sealed class MediaCopier : IMediaCopier
                         {
                             string path = Path.Combine(destRoot, file.RelativePath);
                             FileInfo existingInfo = new(path);
-                            if (existingInfo.Exists && existingInfo.Length == file.FileLength)
+                            FileMatchStatus? finding = findings.Find(file, destRoot);
+                            bool hasExpectedSize = existingInfo.Exists && existingInfo.Length == file.FileLength;
+                            if (hasExpectedSize &&
+                                !IsKnownCorrupt(finding, path) &&
+                                await IsGoodCopyAsync(path, comparison, finding, findings.Mode, cancellationToken)
+                                    .ConfigureAwait(false))
                             {
-                                if (!srcHashesKnown)
-                                {
-                                    readingSource = true;
-                                    (srcHead, srcTail) = ChunkReader.ComputeHeadTailHash(file.FullPath);
-                                    readingSource = false;
-                                    srcHashesKnown = true;
-                                }
-
-                                (ulong dstHead, ulong dstTail) = ChunkReader.ComputeHeadTailHash(path);
-                                if (dstHead == srcHead && dstTail == srcTail)
-                                {
-                                    // Destination already has an intact, verified copy of this file.
-                                    settledDestRoots.Add(destRoot);
-                                    continue;
-                                }
+                                settledDestRoots.Add(destRoot);
+                                continue;
                             }
 
                             // Siblings are only looked up once the path holds a different file or a folder.
@@ -246,22 +240,21 @@ public sealed class MediaCopier : IMediaCopier
                                 List<string> sameLengthSiblings = siblingIndex.FindSiblingsWithLength(
                                     path,
                                     file.FileLength);
-                                if (sameLengthSiblings.Count > 0)
+                                bool hasGoodSibling = false;
+                                foreach (string sibling in sameLengthSiblings)
                                 {
-                                    if (!srcHashesKnown)
+                                    if (await IsGoodCopyAsync(sibling, comparison, finding, findings.Mode, cancellationToken)
+                                        .ConfigureAwait(false))
                                     {
-                                        readingSource = true;
-                                        (srcHead, srcTail) = ChunkReader.ComputeHeadTailHash(file.FullPath);
-                                        readingSource = false;
-                                        srcHashesKnown = true;
+                                        hasGoodSibling = true;
+                                        break;
                                     }
+                                }
 
-                                    if (ContainsHeadTailMatch(sameLengthSiblings, srcHead, srcTail))
-                                    {
-                                        // An earlier renamed copy of this file is already intact on this destination.
-                                        settledDestRoots.Add(destRoot);
-                                        continue;
-                                    }
+                                if (hasGoodSibling)
+                                {
+                                    settledDestRoots.Add(destRoot);
+                                    continue;
                                 }
                             }
 
@@ -309,9 +302,14 @@ public sealed class MediaCopier : IMediaCopier
                                 destRoot,
                                 path,
                                 targetPath,
-                                targetPath + TEMP_FILE_EXTENSION));
+                                targetPath + TEMP_FILE_EXTENSION)
+                            {
+                                IsBesideDifferingFile = hasExpectedSize,
+                                NeedsFullReadBack = findings.Mode is VerificationMode.Deep or VerificationMode.Full &&
+                                    (hasExpectedSize || finding?.Status == MediaStatus.Corrupt)
+                            });
                         }
-                        catch (Exception ex) when (ex is not OperationCanceledException && !readingSource)
+                        catch (Exception ex) when (ex is not OperationCanceledException && !comparison.IsReadingSource)
                         {
                             // A source read error is not this destination's fault; the outer handler fails the
                             // file on every destination instead.
@@ -325,6 +323,7 @@ public sealed class MediaCopier : IMediaCopier
                         ulong inFlightHeadHash = 0;
                         ulong inFlightTailHash = 0;
                         bool headHashCaptured = false;
+                        XxHash3? inFlightFullHasher = writes.Any(write => write.NeedsFullReadBack) ? new XxHash3() : null;
                         int tailBufferCount = 0;
                         int bytesSinceEviction = 0;
 
@@ -365,6 +364,8 @@ public sealed class MediaCopier : IMediaCopier
                                         inFlightHeadHash = SimdHasher.Hash64(rentedBuffer.AsSpan(0, headLen));
                                         headHashCaptured = true;
                                     }
+
+                                    inFlightFullHasher?.Append(rentedBuffer.AsSpan(0, bytesRead));
 
                                     // 2. In-flight tail buffer tracking
                                     if (bytesRead >= HEAD_TAIL_CHUNK_SIZE)
@@ -585,7 +586,16 @@ public sealed class MediaCopier : IMediaCopier
                                 }
 
                                 (ulong dstHead, ulong dstTail) = _commitOperations.ReadBackHeadTail(write.TempPath);
-                                if (dstHead != inFlightHeadHash || dstTail != inFlightTailHash)
+                                bool isIntact = dstHead == inFlightHeadHash && dstTail == inFlightTailHash;
+                                if (isIntact && write.NeedsFullReadBack)
+                                {
+                                    ulong dstFull = await _commitOperations.ReadBackFullHashAsync(
+                                        write.TempPath,
+                                        cancellationToken).ConfigureAwait(false);
+                                    isIntact = dstFull == inFlightFullHasher!.GetCurrentHashAsUInt64();
+                                }
+
+                                if (!isIntact)
                                 {
                                     throw new IOException(
                                         $"Post-copy hash verification failed for '{file.RelativePath}' at '{write.TargetPath}'. Destination checksum mismatch after transfer.");
@@ -603,6 +613,13 @@ public sealed class MediaCopier : IMediaCopier
                                 if (!string.Equals(committedPath, write.RequestedPath, StringComparison.Ordinal))
                                 {
                                     renamedCopyCount++;
+                                    if (write.IsBesideDifferingFile)
+                                    {
+                                        keptFiles.Add(new KeptFile(
+                                            file.RelativePath,
+                                            write.DestinationRootPath,
+                                            committedPath));
+                                    }
                                 }
                             }
                             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -727,7 +744,10 @@ public sealed class MediaCopier : IMediaCopier
             SkippedCount: completedFiles - copiedFiles,
             FailedFileCount: failedFiles,
             RenamedCopyCount: renamedCopyCount,
-            Failures: failures);
+            Failures: failures)
+        {
+            KeptFiles = keptFiles
+        };
     }
 
     private static async Task FailWriteAsync(
@@ -939,18 +959,34 @@ public sealed class MediaCopier : IMediaCopier
         }
     }
 
-    private static bool ContainsHeadTailMatch(List<string> candidatePaths, ulong expectedHead, ulong expectedTail)
-    {
-        foreach (string candidatePath in candidatePaths)
-        {
-            (ulong head, ulong tail) = ChunkReader.ComputeHeadTailHash(candidatePath);
-            if (head == expectedHead && tail == expectedTail)
-            {
-                return true;
-            }
-        }
+    private static bool IsKnownCorrupt(FileMatchStatus? finding, string path) =>
+        finding?.Status == MediaStatus.Corrupt &&
+        finding.MatchedFilePath is { } foundPath &&
+        string.Equals(Path.GetFullPath(foundPath), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase);
 
-        return false;
+    // The check has compared every file of this size, so a backup it verified needs no second deep read. On any other
+    // backup it found no good copy: one that is there now is new, for example from a copy that was cancelled, and has
+    // to pass the same comparison as in the check.
+    private static async Task<bool> IsGoodCopyAsync(
+        string path,
+        SourceComparison comparison,
+        FileMatchStatus? finding,
+        VerificationMode checkMode,
+        CancellationToken cancellationToken)
+    {
+        VerificationMode depth = finding?.Status == MediaStatus.Verified ? VerificationMode.Quick : checkMode;
+        try
+        {
+            return await comparison.HasSameContentAsync(path, depth, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException &&
+            finding?.Status == MediaStatus.Corrupt &&
+            !comparison.IsReadingSource)
+        {
+            AppLogger.Logger.Warning(ex, "{DestinationPath} cannot be read, so it does not count as a copy", path);
+            return false;
+        }
     }
 
     private static string FindUnoccupiedSiblingPath(string requestedPath)

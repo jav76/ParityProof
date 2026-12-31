@@ -30,6 +30,11 @@ internal sealed class PendingDestinationWrite
 
     public string TempPath { get; }
 
+    // A file with the requested name and the right size that is not a good copy. It stays on the backup.
+    public bool IsBesideDifferingFile { get; init; }
+
+    public bool NeedsFullReadBack { get; init; }
+
     public FileStream? Stream { get; private set; }
 
     public Exception? WriteError { get; private set; }

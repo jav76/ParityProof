@@ -72,6 +72,13 @@
                                         <TextBlock Text="{Binding MatchedFilePath}" Classes="caption" TextTrimming="CharacterEllipsis"
                                                    ToolTip.Tip="{Binding MatchedFilePath}" IsVisible="{Binding HasMatchedFilePath}"/>
 
+                                        <StackPanel Spacing="2" IsVisible="{Binding HasDifferingFile}">
+                                            <TextBlock Text="The file at the original place differs. It may be damaged, or another photo:"
+                                                       Classes="supporting" TextWrapping="Wrap"/>
+                                            <TextBlock Text="{Binding DifferingFilePath}" Classes="caption" TextTrimming="CharacterEllipsis"
+                                                       ToolTip.Tip="{Binding DifferingFilePath}"/>
+                                        </StackPanel>
+
                                         <TextBlock Text="Matched without comparing checksums." Classes="supporting" TextWrapping="Wrap"
                                                    IsVisible="{Binding IsMatchedWithoutChecksums}"/>
 

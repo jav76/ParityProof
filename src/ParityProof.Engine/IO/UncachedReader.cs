@@ -1,15 +1,17 @@
 using System;
 using System.Buffers;
 using System.IO;
+using System.IO.Hashing;
 using System.Runtime.InteropServices;
+using System.Threading;
 using Microsoft.Win32.SafeHandles;
 using ParityProof.Engine.Hashing;
 
 namespace ParityProof.Engine.IO;
 
-// Reads a copy's head and tail from the device rather than the system cache, so the post-copy check can catch
-// data the drive did not store correctly.
-internal static class UncachedHeadTailReader
+// Reads a copy from the device rather than the system cache, so the post-copy check can catch data the drive did not
+// store correctly.
+internal static class UncachedReader
 {
     // FILE_FLAG_NO_BUFFERING. .NET passes FileOptions straight to CreateFile on Windows and accepts this value, but
     // has no named member for it.
@@ -18,6 +20,8 @@ internal static class UncachedHeadTailReader
     // Uncached reads must start, end and land in memory on a sector boundary. Windows sectors are 512 bytes or 4 KB;
     // 64 KB covers any sector size for a few extra KB per read.
     private const int SECTOR_ALIGNMENT = 64 * 1024;
+
+    private const int FULL_READ_WINDOW_LENGTH = 4 * 1024 * 1024;
 
     // Windows only. NTFS, FAT and exFAT flush any cached data for the file before an uncached read, then read it from
     // the device.
@@ -65,6 +69,32 @@ internal static class UncachedHeadTailReader
             ulong tailHash = SimdHasher.Hash64(window.Slice(tailPadding, chunkSize));
 
             return (headHash, tailHash);
+        }
+        finally
+        {
+            pin.Free();
+            ArrayPool<byte>.Shared.Return(rented);
+        }
+    }
+
+    // Returns the same hash as AsyncDoubleBufferedFileHasher, with the same aligned reads as above.
+    public static ulong ComputeFullHash(SafeFileHandle handle, long fileLength, CancellationToken cancellationToken)
+    {
+        XxHash3 hasher = new();
+        byte[] rented = ArrayPool<byte>.Shared.Rent(FULL_READ_WINDOW_LENGTH + SECTOR_ALIGNMENT);
+        GCHandle pin = GCHandle.Alloc(rented, GCHandleType.Pinned);
+        try
+        {
+            Span<byte> window = rented.AsSpan(GetAlignmentPadding(pin.AddrOfPinnedObject()), FULL_READ_WINDOW_LENGTH);
+            for (long offset = 0; offset < fileLength; offset += FULL_READ_WINDOW_LENGTH)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                int length = (int)Math.Min(FULL_READ_WINDOW_LENGTH, fileLength - offset);
+                ReadAligned(handle, window, offset, length);
+                hasher.Append(window.Slice(0, length));
+            }
+
+            return hasher.GetCurrentHashAsUInt64();
         }
         finally
         {

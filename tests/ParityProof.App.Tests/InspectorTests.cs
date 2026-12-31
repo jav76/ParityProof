@@ -246,6 +246,30 @@ public sealed class InspectorTests : MainWindowTest
             text.Text == "Matched without comparing checksums." && text.IsEffectivelyVisible);
     }
 
+    [AvaloniaTheory]
+    [InlineData(null)]
+    [InlineData("/ssd/DCIM/100EOSR5/IMG_0002.CR3")]
+    public async Task DamagedFileBesideAGoodCopy_IsNamed(string? damagedPath)
+    {
+        MainWindowHarness app = await OpenWithThreeFilesAsync();
+        FileMatchStatus match = new("ssd", "/ssd", MediaStatus.Verified, "/ssd/DCIM/100EOSR5/IMG_0002_1.CR3")
+        {
+            DifferingFilePath = damagedPath
+        };
+        app.ShowInInspector(new MediaItemViewModel(new VerificationResultItem(
+            app.ViewModel.FilteredItems[1].Item.SourceFile,
+            new Dictionary<string, FileMatchStatus> { [match.DestinationId] = match })));
+
+        string?[] shown = app.Window.GetVisualDescendants().OfType<InspectorView>().Single()
+            .GetVisualDescendants().OfType<TextBlock>()
+            .Where(text => text.IsEffectivelyVisible)
+            .Select(text => text.Text)
+            .ToArray();
+        Assert.Contains(match.MatchedFilePath, shown);
+        Assert.Equal(damagedPath is not null, shown.Any(text => text?.Contains("It may be damaged") == true));
+        Assert.Equal(damagedPath is not null, shown.Contains(damagedPath));
+    }
+
     /// <summary>
     /// The good backup comes first, as the engine may report it.
     /// </summary>

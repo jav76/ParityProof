@@ -623,6 +623,25 @@ public sealed class ContentAddressedMatcher
         candidates.Find(file => string.Equals(file.RelativePath, relativePath, StringComparison.Ordinal)) ??
         candidates.Find(file => string.Equals(file.RelativePath, relativePath, StringComparison.OrdinalIgnoreCase));
 
+    // The file at the same path is always compared first, so it differs if another one matched.
+    internal static FileMatchStatus WithDifferingFile(
+        FileMatchStatus match,
+        MediaFile sourceFile,
+        Dictionary<long, List<MediaFile>> destinationIndexByLength)
+    {
+        if (match.Status != MediaStatus.Verified ||
+            !destinationIndexByLength.TryGetValue(sourceFile.FileLength, out List<MediaFile>? candidates) ||
+            FindSamePath(candidates, sourceFile.RelativePath) is not { } samePath)
+        {
+            return match;
+        }
+
+        // Of two files whose paths differ only in case, the other one may not have been compared.
+        return string.Equals(samePath.FullPath, match.MatchedFilePath, StringComparison.OrdinalIgnoreCase)
+            ? match
+            : match with { DifferingFilePath = samePath.FullPath };
+    }
+
     // Prefer the backup at the same relative path, then the same file name, so identical-size candidates are
     // checked in the order most likely to match and a same-path match is the one reported.
     private static List<MediaFile> OrderByPathAffinity(

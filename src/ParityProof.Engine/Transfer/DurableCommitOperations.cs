@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Win32.SafeHandles;
 using ParityProof.Core.Logging;
 using ParityProof.Engine.IO;
@@ -19,7 +21,7 @@ internal sealed class DurableCommitOperations : ICopyCommitOperations
             {
                 using (uncachedHandle)
                 {
-                    return UncachedHeadTailReader.ComputeHeadTailHash(
+                    return UncachedReader.ComputeHeadTailHash(
                         uncachedHandle,
                         RandomAccess.GetLength(uncachedHandle));
                 }
@@ -37,6 +39,31 @@ internal sealed class DurableCommitOperations : ICopyCommitOperations
         return ChunkReader.ComputeHeadTailHash(handle, fileLength);
     }
 
+    public async Task<ulong> ReadBackFullHashAsync(string tempPath, CancellationToken cancellationToken)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            using SafeFileHandle? uncachedHandle = TryOpenUncached(tempPath);
+            if (uncachedHandle is not null)
+            {
+                return UncachedReader.ComputeFullHash(
+                    uncachedHandle,
+                    RandomAccess.GetLength(uncachedHandle),
+                    cancellationToken);
+            }
+        }
+
+        using (SafeFileHandle handle = File.OpenHandle(tempPath))
+        {
+            NativeFileSync.DropCachedPages(handle, RandomAccess.GetLength(handle));
+        }
+
+        FileHashResult result = await AsyncDoubleBufferedFileHasher.ComputeHashAsync(
+            tempPath,
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+        return result.FullHash;
+    }
+
     public void Rename(string tempPath, string finalPath) => File.Move(tempPath, finalPath, overwrite: false);
 
     public void FlushDirectory(string directoryPath) => NativeFileSync.FlushDirectory(directoryPath);
@@ -47,7 +74,7 @@ internal sealed class DurableCommitOperations : ICopyCommitOperations
     {
         try
         {
-            return UncachedHeadTailReader.OpenUncached(tempPath);
+            return UncachedReader.OpenUncached(tempPath);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

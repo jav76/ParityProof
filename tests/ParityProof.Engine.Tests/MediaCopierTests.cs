@@ -1495,6 +1495,12 @@ public sealed class MediaCopierTests : IDisposable
             return _inner.ReadBackHeadTail(tempPath);
         }
 
+        public Task<ulong> ReadBackFullHashAsync(string tempPath, CancellationToken cancellationToken)
+        {
+            Record(CommitStepKind.ReadBack, tempPath);
+            return _inner.ReadBackFullHashAsync(tempPath, cancellationToken);
+        }
+
         public void Rename(string tempPath, string finalPath)
         {
             Record(CommitStepKind.Rename, finalPath);
