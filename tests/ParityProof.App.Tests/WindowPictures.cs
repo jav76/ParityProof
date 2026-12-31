@@ -12,7 +12,9 @@ namespace ParityProof.App.Tests;
 /// <summary>
 /// Saves a picture of every state of the main window at every size, and a page that shows them side by side.
 /// </summary>
-internal sealed class WindowPictures(string folder)
+/// <param name="folder">Where the pictures are saved.</param>
+/// <param name="userFolder">No picture may show a path in this folder.</param>
+internal sealed class WindowPictures(string folder, string userFolder)
 {
     public const string FOLDER_VARIABLE = "PARITYPROOF_SCREENSHOTS";
 
@@ -21,7 +23,7 @@ internal sealed class WindowPictures(string folder)
     /// </summary>
     public static WindowPictures? FromEnvironment() =>
         Environment.GetEnvironmentVariable(FOLDER_VARIABLE) is { Length: > 0 } folder
-            ? new WindowPictures(Path.GetFullPath(folder))
+            ? new WindowPictures(Path.GetFullPath(folder), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile))
             : null;
 
     /// <summary>
@@ -41,11 +43,10 @@ internal sealed class WindowPictures(string folder)
     }
 
     // A temporary folder can be inside the folder of the user, for example on Windows.
-    private static void RefusePersonalPaths(MainWindowHarness app)
+    private void RefusePersonalPaths(MainWindowHarness app)
     {
-        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string? personal = FindTexts(app)
-            .FirstOrDefault(text => home.Length > 1 && text.Contains(home, StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(text => userFolder.Length > 1 && text.Contains(userFolder, StringComparison.OrdinalIgnoreCase));
         if (personal is not null)
         {
             throw new InvalidOperationException(

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -62,7 +63,7 @@ public sealed class WindowSceneTests : MainWindowTest
     {
         MainWindowHarness app = Open(1920, 1080, backupCount: 0);
         string folder = app.CreateDirectory("Pictures");
-        WindowPictures pictures = new(folder);
+        WindowPictures pictures = new(folder, userFolder: Path.Combine(folder, "nobody"));
         WindowScene scene = WindowScenes.All.Single(candidate => candidate.Name == "unsafe");
         await WindowScenes.ShowAsync(app, scene);
 
@@ -92,6 +93,19 @@ public sealed class WindowSceneTests : MainWindowTest
             Assert.Equal((width, height), (picture.PixelSize.Width, picture.PixelSize.Height));
             Assert.InRange(new FileInfo(path).Length, 20_000, 2_000_000);
         }
+    }
+
+    [AvaloniaFact]
+    public async Task APictureWithAPathInTheUserFolder_IsNotSaved()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 0);
+        string folder = app.CreateDirectory("Pictures");
+        WindowPictures pictures = new(folder, userFolder: Path.GetDirectoryName(app.CardDir)!);
+        WindowScene scene = WindowScenes.All.Single(candidate => candidate.Name == "unsafe");
+        await WindowScenes.ShowAsync(app, scene);
+
+        Assert.Throws<InvalidOperationException>(() => pictures.Save(app, scene, new WindowView(1440, 900, 100)));
+        Assert.Empty(Directory.GetFiles(folder));
     }
 
     private static void Resize(MainWindowHarness app, WindowView view)
