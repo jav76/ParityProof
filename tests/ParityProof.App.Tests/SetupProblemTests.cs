@@ -71,12 +71,15 @@ public sealed class SetupProblemTests : MainWindowTest
 
     // The last of five backups is below the visible part of the setup in a small window.
     [AvaloniaTheory]
-    [InlineData(960, 650)]
-    [InlineData(1440, 900)]
-    public async Task ABackupOnTheCard_IsShownInItsRowWhichGetsTheFocus(double width, double height)
+    [InlineData(960, 650, "1.00")]
+    [InlineData(960, 650, "1.10")]
+    [InlineData(960, 650, "1.50")]
+    [InlineData(1440, 900, "1.00")]
+    public async Task ABackupOnTheCard_IsShownInItsRowWhichGetsTheFocus(double width, double height, string scale)
     {
         const string PROBLEM = "This folder is on the card. Choose a folder on another drive.";
         MainWindowHarness app = Open(width, height, backupCount: 5);
+        app.ViewModel.SetTextScaleCommand.Execute(scale);
         BackupDestinationViewModel backup = app.ViewModel.Setup.Destinations[4];
         backup.RootPath = app.CreateDirectory("EOS_DIGITAL/DCIM");
         app.WaitForBackups();

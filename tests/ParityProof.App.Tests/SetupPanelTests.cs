@@ -136,6 +136,8 @@ public sealed class SetupPanelTests : MainWindowTest
     {
         MainWindowHarness app = Open(1280, 1000, backupCount: 1);
         ListBoxItem[] options = FindModeOptions(app);
+        int changeCount = 0;
+        app.ViewModel.Setup.InputsChanged += (_, _) => changeCount++;
 
         Avalonia.Point position = app.BoundsInWindow(options[1]).Center;
         app.Window.MouseDown(position, MouseButton.Left, RawInputModifiers.Control);
@@ -147,6 +149,9 @@ public sealed class SetupPanelTests : MainWindowTest
         ControlAutomationPeer.CreatePeerForElement(options[1]).GetProvider<ISelectionItemProvider>()!.RemoveFromSelection();
         app.Settle();
         AssertChosen(app, options, VerificationMode.Quick, "Quick");
+
+        // A change would take the verdict away.
+        Assert.Equal(0, changeCount);
     }
 
     [AvaloniaTheory]

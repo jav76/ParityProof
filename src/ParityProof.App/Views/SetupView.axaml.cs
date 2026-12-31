@@ -34,7 +34,7 @@ public partial class SetupView : UserControl
         }
     }
 
-    // Later, because the fields are still disabled when a check ends.
+    // Later, because the problem takes no room before the next layout, and has to be scrolled into view with its field.
     private void OnProblemFocusRequested(object? sender, EventArgs e) =>
         Dispatcher.UIThread.Post(FocusProblem, DispatcherPriority.Loaded);
 
