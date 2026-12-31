@@ -30,14 +30,15 @@
                         IsVisible="{Binding !IsRenaming}" ToolTip.Tip="Rename" Padding="6"
                         AutomationProperties.Name="{Binding Name, StringFormat='Rename {0}'}"
                         Classes="quiet compact">
-                    <PathIcon Data="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"
-                              Width="13" Height="13"/>
+                    <controls:Icon Data="{StaticResource IconRename}"/>
                 </Button>
-                <Button Grid.Column="3" Content="✕"
-                        Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveDestinationCommand}"
+                <Button Grid.Column="3" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveDestinationCommand}"
                         CommandParameter="{Binding}"
                         AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}"
-                        Classes="quiet compact"/>
+                        ToolTip.Tip="{Binding Name, StringFormat='Remove {0}'}" Padding="6"
+                        Classes="quiet compact">
+                    <controls:Icon Data="{StaticResource IconClose}"/>
+                </Button>
             </Grid>
 
             <TextBlock Text="Checking..." Classes="caption" IsVisible="{Binding IsChecking}"/>

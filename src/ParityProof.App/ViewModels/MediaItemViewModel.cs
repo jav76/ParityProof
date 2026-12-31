@@ -158,15 +158,6 @@ public sealed partial class MediaItemViewModel : ViewModelBase
     public string Folder => RelativePath.LastIndexOf('/') is int end and > 0 ? RelativePath[..end] : "Top folder";
 
     public string Category => Item.SourceFile.Category.ToString();
-    public string CategoryGlyph => Item.SourceFile.Category switch
-    {
-        MediaCategory.PhotoRaw => "📷",
-        MediaCategory.PhotoStandard => "🖼️",
-        MediaCategory.Video => "🎬",
-        MediaCategory.Audio => "🎤",
-        MediaCategory.Sidecar => "📄",
-        _ => "📁"
-    };
 
     public string CategoryTooltip => Item.SourceFile.Category switch
     {

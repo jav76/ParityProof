@@ -20,6 +20,7 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
     private const long BYTES_PER_GIGABYTE = 1_000_000_000;
 
     private readonly TaskCompletionSource _finish = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private Action? _reportPause;
 
     public bool KeepRunning { get; set; }
 
@@ -46,6 +47,11 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
 
     public void Finish() => _finish.SetResult();
 
+    /// <summary>
+    /// Reports that a requested pause was reached.
+    /// </summary>
+    public void ReportPause() => _reportPause?.Invoke();
+
     public async Task<(VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results)> VerifyAsync(
         string sourcePath,
         IReadOnlyList<BackupDestination> destinations,
@@ -58,7 +64,9 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
     {
         if (KeepRunning)
         {
-            progress?.Report(CreateRunningReport(sourcePath, destinations));
+            VerificationProgress report = CreateRunningReport(sourcePath, destinations);
+            _reportPause = () => progress?.Report(report with { IsPaused = true });
+            progress?.Report(report);
             await _finish.Task.WaitAsync(cancellationToken);
         }
 

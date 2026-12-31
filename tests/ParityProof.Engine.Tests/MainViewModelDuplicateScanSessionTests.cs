@@ -203,7 +203,7 @@ public sealed class MainViewModelDuplicateScanSessionTests
             await scan.WaitAsync(_timeout);
 
             Assert.False(vm.IsPaused);
-            Assert.Equal("⏸ PAUSE", vm.PauseResumeButtonText);
+            Assert.Equal("Pause", vm.PauseResumeButtonText);
             Assert.Equal("Cancelled.", vm.CurrentProgressPhase);
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, CANCELLED_NOTICE);
         });

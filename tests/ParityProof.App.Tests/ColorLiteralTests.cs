@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Avalonia.Media;
@@ -14,15 +13,6 @@ namespace ParityProof.App.Tests;
 public sealed class ColorLiteralTests
 {
     private const string THEME_FOLDER = "Themes/";
-
-    private static readonly string[] SourceExtensions = [".cs", ".axaml", ".xaml"];
-
-    // The first group is a string or character, which can contain what looks like the start of a comment.
-    private static readonly Regex CSharpComment = new(
-        """("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])+')|//[^\n]*|/\*.*?\*/""",
-        RegexOptions.Singleline);
-
-    private static readonly Regex XamlComment = new("()<!--.*?-->", RegexOptions.Singleline);
 
     private static readonly Regex ColorLiteral = new(
         string.Join(
@@ -43,11 +33,7 @@ public sealed class ColorLiteralTests
     [Fact]
     public void App_HasNoColorLiteralsOutsideTheTheme()
     {
-        string appFolder = Path.Combine(FindRepositoryRoot(), "src", "ParityProof.App");
-        Dictionary<string, string> sources = Directory
-            .EnumerateFiles(appFolder, "*", SearchOption.AllDirectories)
-            .Where(path => SourceExtensions.Contains(Path.GetExtension(path)))
-            .ToDictionary(path => Path.GetRelativePath(appFolder, path).Replace('\\', '/'), File.ReadAllText);
+        Dictionary<string, string> sources = SourceText.ReadFiles("src/ParityProof.App");
 
         // Proves that the right folder was read and that the search finds what is there.
         Assert.Contains("ViewModels/MainViewModel.cs", sources.Keys);
@@ -55,7 +41,7 @@ public sealed class ColorLiteralTests
         Assert.NotEmpty(FindColorLiterals("Themes/Tokens.axaml", sources["Themes/Tokens.axaml"]));
 
         Assert.Empty(sources
-            .Where(source => !source.Key.StartsWith(THEME_FOLDER, StringComparison.Ordinal) && !IsBuildOutput(source.Key))
+            .Where(source => !source.Key.StartsWith(THEME_FOLDER, StringComparison.Ordinal))
             .SelectMany(source => FindColorLiterals(source.Key, source.Value)));
     }
 
@@ -107,11 +93,7 @@ public sealed class ColorLiteralTests
 
     private static IEnumerable<string> FindColorLiterals(string path, string source)
     {
-        Regex comment = path.EndsWith(".cs", StringComparison.Ordinal) ? CSharpComment : XamlComment;
-
-        // The line breaks stay, so that the reported line numbers are right.
-        string code = comment.Replace(source, match =>
-            match.Groups[1].Length > 0 ? match.Value : new string('\n', match.Value.Count(c => c == '\n')));
+        string code = SourceText.RemoveComments(path, source);
         return ColorLiteral.Matches(code)
             .Select(match => $"{path}:{code.AsSpan(0, match.Index).Count('\n') + 1}: {match.Value}");
     }
@@ -120,19 +102,4 @@ public sealed class ColorLiteralTests
         typeof(Colors).GetProperties()
             .Select(property => property.Name)
             .Where(name => name != nameof(Colors.Transparent));
-
-    private static bool IsBuildOutput(string path) =>
-        path.StartsWith("bin/", StringComparison.Ordinal) || path.StartsWith("obj/", StringComparison.Ordinal);
-
-    private static string FindRepositoryRoot()
-    {
-        DirectoryInfo? folder = new(AppContext.BaseDirectory);
-        while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "ParityProof.slnx")))
-        {
-            folder = folder.Parent;
-        }
-
-        Assert.NotNull(folder);
-        return folder.FullName;
-    }
 }
