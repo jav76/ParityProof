@@ -120,7 +120,7 @@ The info button next to **Aa** lists all of them.
 
 ---
 
-## Supported camera and media formats
+## Supported Camera & Media Formats
 
 ParityProof knows these formats. **Files to include** decides which of them are checked:
 
