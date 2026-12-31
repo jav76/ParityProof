@@ -43,5 +43,20 @@ public sealed class BackupNamesTests
             BackupNames.MakeDistinct(backups).Select(backup => backup.Name));
     }
 
+    [Theory]
+    [InlineData(1, "My Passport/Photos", "M…/…", "My Passport1/Photos")]
+    [InlineData(3, "My Passport1/Photos", "My …1/P…", "My Passport/Photos")]
+    [InlineData(1, "Wedding Backup", "W…p", "Wedding Backup 2")]
+    [InlineData(1, "Wedding Backup 2", "W…p 2", "Wedding Backup")]
+    [InlineData(1, "Samsung T7 1", "S…1", "Samsung T7 11")]
+    [InlineData(1, "Samsung T7 11", "S…11", "Samsung T7 1")]
+    [InlineData(1, "Backup drive A 2025", "B…A…5", "Backup drive A 2026", "Backup drive B 2025", "Backup drive B 2026")]
+    [InlineData(1, "Trip \U0001F4F7 1", "T…\U0001F4F7…", "Trip \U0001F4F8 1")]
+    [InlineData(1, "Trip e\u0301 1", "T…e\u0301…", "Trip e 1")]
+    [InlineData(1, "Studio NAS", "S…", "Travel")]
+    [InlineData(16, "Wedding Backup 2", "Wedding Backup 2", "Wedding Backup 1")]
+    public void Shorten_KeepsWhatTellsTheNamesApart(int context, string name, string expected, params string[] otherNames) =>
+        Assert.Equal(expected, BackupNames.Shorten(name, otherNames, context));
+
     private static BackupDestination Create(string id, string path) => new(id, path.Split('/', '\\')[^1], path);
 }

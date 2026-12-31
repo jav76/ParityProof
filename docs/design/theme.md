@@ -94,6 +94,9 @@ color in a view model: report the state there and let a style class pick the col
   `CheckedBackups` wherever results are shown.
 - **Little space:** all backup columns get the same width, from 108 px down to 39 px. Below 100 px, only the mark is
   shown. The tooltip and the accessible name always say "backup: status".
+- **Long names:** `BackupHeader` shows two lines. A name that does not fit keeps its start and the parts that differ
+  from the other backups: "Wedding Backup 2" becomes "Wed…2". The tooltip and the accessible name keep the full name.
+- **Sort arrow:** it is before the name in every column, so that it takes no space from the name.
 - **Sorting:** the first click puts problems first: corrupt, missing, not checked, verified.
 - **No result:** a file without a result for a backup shows "Not checked".
 

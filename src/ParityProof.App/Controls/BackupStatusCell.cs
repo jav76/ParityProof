@@ -2,6 +2,7 @@ using System;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Media;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Models;
 
@@ -10,7 +11,7 @@ namespace ParityProof.App.Controls;
 /// <summary>
 /// The status of a file on one backup. The label is hidden when the cell is too narrow for the longest one.
 /// </summary>
-internal sealed class BackupStatusCell : Decorator
+internal sealed class BackupStatusCell : Border
 {
     private const double MINIMUM_LABELED_WIDTH = 100;
 
@@ -22,6 +23,9 @@ internal sealed class BackupStatusCell : Decorator
         _backup = backup;
         _mark.PropertyChanged += OnMarkPropertyChanged;
         Child = _mark;
+
+        // Without a background, only the painted parts of the mark would show the tooltip.
+        Background = Brushes.Transparent;
     }
 
     // The same cell can get another file.

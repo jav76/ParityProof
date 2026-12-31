@@ -7,7 +7,6 @@ using Avalonia;
 using Avalonia.Collections;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
-using Avalonia.Media;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Models;
 
@@ -132,7 +131,7 @@ public sealed class FileTable : DataGrid
 
         _backupColumns.ForEach(column => Columns.Remove(column));
         _backupColumns.Clear();
-        _backupColumns.AddRange(backups.Select(CreateBackupColumn));
+        _backupColumns.AddRange(backups.Select(backup => CreateBackupColumn(backup, backups)));
         FitBackupColumns(Bounds.Width);
         for (int index = 0; index < _backupColumns.Count; index++)
         {
@@ -143,10 +142,10 @@ public sealed class FileTable : DataGrid
         CollectionView?.SortDescriptions.AddRange(otherSortDescriptions);
     }
 
-    private DataGridTemplateColumn CreateBackupColumn(BackupDestination backup) => new()
+    private DataGridTemplateColumn CreateBackupColumn(BackupDestination backup, IReadOnlyList<BackupDestination> all) => new()
     {
         Header = backup.Name,
-        HeaderTemplate = new FuncDataTemplate<string>((_, _) => CreateHeader(backup)),
+        HeaderTemplate = new FuncDataTemplate<string>((_, _) => new BackupHeader(backup, all)),
         CellTemplate = new FuncDataTemplate<MediaItemViewModel>((_, _) => new BackupStatusCell(backup)),
         CustomSortComparer = new BackupStatusComparer(backup.Id),
         CanUserSort = true,
@@ -154,18 +153,6 @@ public sealed class FileTable : DataGrid
         MinWidth = _backupColumnWidth,
         IsVisible = ShowBackups
     };
-
-    private static TextBlock CreateHeader(BackupDestination backup)
-    {
-        TextBlock header = new()
-        {
-            Text = backup.Name,
-            TextWrapping = TextWrapping.WrapWithOverflow,
-            MaxLines = 2
-        };
-        ToolTip.SetTip(header, $"{backup.Name}\n{backup.RootPath}");
-        return header;
-    }
 
     // All backup columns get the same share of the space, so that the marks have a label in all of them or in none.
     // The width stays as it is unless that share changes, because the user may have chosen another one.

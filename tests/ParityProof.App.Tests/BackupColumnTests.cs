@@ -106,7 +106,7 @@ public sealed class BackupColumnTests : MainWindowTest
         Assert.Equal(["Samsung T7/Photos", "Studio NAS/Photos", "Travel drive"], GetHeaders(app)[4..^1]);
         Assert.Equal("Samsung T7/Photos", GetAnnouncedName(FindHeader(app, "Samsung T7/Photos")));
         Assert.Equal($"Samsung T7/Photos\n{samsung}", ToolTip.GetTip(
-            FindHeader(app, "Samsung T7/Photos").GetVisualDescendants().OfType<TextBlock>().Single()));
+            FindHeader(app, "Samsung T7/Photos").GetVisualDescendants().OfType<BackupHeader>().Single()));
         Assert.Equal(
             ["Samsung T7/Photos: Missing", "Studio NAS/Photos: Verified", "Travel drive: Verified"],
             GetMarks(app, FindRows(app).Single()).Select(GetAnnouncedName));
@@ -244,6 +244,51 @@ public sealed class BackupColumnTests : MainWindowTest
     }
 
     [AvaloniaFact]
+    public async Task Tooltip_IsReachableOnTheWholeCell()
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 2);
+        app.Engine.Files = [MediaStatus.Verified];
+        app.Engine.StatusOnBackup = (_, _) => MediaStatus.Missing;
+        await app.VerifyAsync();
+        StatusMark mark = GetMarks(app, FindRows(app).Single())[0];
+        Rect cell = app.BoundsInWindow(mark.FindAncestorOfType<DataGridCell>()!);
+        Point insideTheSlot = app.BoundsInWindow(mark).TopLeft + new Point(6, 6);
+
+        Assert.Equal("Backup 1: Missing", GetTooltipAt(app, insideTheSlot));
+        Assert.Equal("Backup 1: Missing", GetTooltipAt(app, cell.TopLeft + new Point(4, 4)));
+        Assert.Equal("Backup 1: Missing", GetTooltipAt(app, cell.BottomRight - new Point(6, 6)));
+    }
+
+    [AvaloniaTheory]
+    [InlineData(960, "My Passport/Photos", "My Passport1/Photos")]
+    [InlineData(960, "Photos_Backup_A", "Photos_Backup_B")]
+    [InlineData(960, "Wedding Backup 1", "Wedding Backup 2")]
+    [InlineData(960, "Wedding Backup", "Wedding Backup 2")]
+    [InlineData(960, "Samsung T7 2025/Photos", "Samsung T7 2026/Photos", "Studio NAS 2025", "Studio NAS 2026", "Travel")]
+    [InlineData(960, "Backup drive A 2025", "Backup drive A 2026", "Backup drive B 2025", "Backup drive B 2026", "Travel")]
+    [InlineData(1440, "Wedding photos of Anna and Ben, first backup", "Wedding photos of Anna and Ben, second backup")]
+    public async Task ShownHeaders_TellTheBackupsApart(double width, params string[] backups)
+    {
+        MainWindowHarness app = Open(width, 900, backupCount: 0);
+        foreach (string backup in backups)
+        {
+            AddBackup(app, backup.Split('/'));
+        }
+
+        app.Engine.Files = [MediaStatus.Verified];
+        await app.VerifyAsync();
+        Assert.Equal(backups, GetHeaders(app)[4..^1]);
+        AssertShownHeadersDiffer(app, backups);
+
+        // The arrow for the sort order must not take space from the name.
+        foreach (string backup in backups)
+        {
+            ClickHeader(app, backup);
+            AssertShownHeadersDiffer(app, backups);
+        }
+    }
+
+    [AvaloniaFact]
     public async Task Labels_ComeBackWhenTheWindowGetsWiderAgain()
     {
         MainWindowHarness app = Open(1440, 900, backupCount: 3);
@@ -295,6 +340,29 @@ public sealed class BackupColumnTests : MainWindowTest
         });
         Assert.All(GetHeaders(app)[4..^1], header => Assert.StartsWith("Backup ", header));
     }
+
+    private static void AssertShownHeadersDiffer(MainWindowHarness app, string[] backups)
+    {
+        string[] shown = backups.Select(backup => GetShownText(app, FindHeader(app, backup))).ToArray();
+        Assert.True(shown.Distinct().Count() == backups.Length, string.Join(" | ", shown));
+        Assert.All(backups.Zip(shown), pair => Assert.True(
+            pair.First == pair.Second || pair.Second.Contains('\u2026'), $"{pair.First} is cut to {pair.Second}"));
+    }
+
+    private static string GetShownText(MainWindowHarness app, DataGridColumnHeader header)
+    {
+        TextBlock name = header.GetVisualDescendants().OfType<TextBlock>().Single();
+        app.AssertFullyVisible(name);
+        Assert.All(name.TextLayout.TextLines, line => Assert.True(line.Width <= name.Bounds.Width + 1, name.Text));
+        return string.Concat(name.TextLayout.TextLines
+            .SelectMany(line => line.TextRuns)
+            .Select(run => run.Text.ToString()));
+    }
+
+    private static string? GetTooltipAt(MainWindowHarness app, Point position) =>
+        (app.Window.InputHitTest(position) as Visual)?.GetSelfAndVisualAncestors().OfType<Control>()
+            .Select(ToolTip.GetTip)
+            .FirstOrDefault(tip => tip is not null) as string;
 
     private static MediaItemViewModel CreateFile(MediaStatus status)
     {
