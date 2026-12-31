@@ -44,11 +44,12 @@ shows the window, but at most 250 ms. A slower desktop shows a light window firs
 
 - **Left, `SetupPanel`:** card, backups, check depth and files to include. The check button stays below them, outside the
   part that scrolls.
-- **Right, from top to bottom:** `VerdictView`, the progress panel while something runs, the tabs with the search, then the
-  files or duplicates, with the inspector beside the files.
+- **Right, from top to bottom:** `VerdictView`, the tabs with the search, then the files or duplicates, with the inspector
+  beside the files.
 
 `VerdictView` shows the headline, the reason, the facts about the check, the actions, messages and one strip per backup. It
-does not scroll with the list, and no filter changes it.
+does not scroll with the list, and no filter changes it. While an operation runs, `RunView` takes the place of the headline,
+the reason, the facts and the actions. See [Running operations](#running-operations).
 
 **One highlighted action.** Only `IsCheckNext` and `IsCopyNext` decide which button is `primary`, and never both do:
 
@@ -65,9 +66,10 @@ does not scroll with the list, and no filter changes it.
 **Small windows.** Two containers can be used in a `ContainerQuery`: `layout` is the window and `results` is the right
 column, both before the text size is applied.
 
-- Up to 880 px high: smaller gaps, a short progress panel, and thin lanes from four backups on. More than seven lanes scroll.
+- Up to 880 px high: smaller gaps, and thin lanes from four backups on. More than seven lanes scroll.
 - Right column up to 1020 px wide: search and columns go below the tabs. Up to 900 px: the actions go below the reason,
-  and the answers to a question about a backup go below its text.
+  and the answers to a question about a backup go below its text. Up to 560 px: `RunView` has a smaller headline, so that
+  counting does not add a line.
 - Window up to 900 px wide, for example with large text: the setup is always 240 px wide, and the right column scrolls.
 
 **Without files,** the place of the list says what to do next: `SetupSteps` before the first check, otherwise one sentence.
@@ -174,6 +176,31 @@ icon set.
 - **`BackupQuestionView`:** a `notice warning` with buttons below the verdict. It appears when an operation needs a backup that
   is not there. The keyboard focus moves to its first button, and back when it is answered.
 
+## Running operations
+
+`RunView` shows checks, copies and duplicate scans. Its only source is the `OperationSnapshot`, which `RunViewModel` turns
+into words. There is exactly one progress bar for the operation.
+
+| | Rule |
+| :--- | :--- |
+| Refresh | At once for a new state or phase, otherwise at most every 250 ms. Speeds at most once per second |
+| Time left | Shown once the estimate stayed within 25% for 5 seconds. Other words replace it after they were true for 5 seconds |
+| Slowest drive | Named once its measured speed was at most half of the next slowest for 5 seconds. Never when only one drive is measured |
+| Details | Closed at first. The choice is kept until the app closes |
+| Screen readers | One polite live region: start, pause, resume, cancel and end. In between, each quarter of the files, at most every 30 seconds |
+
+The live region is in `VerdictView`, because `RunView` is hidden when the end is announced.
+
+**Strips while an operation runs.** They never show a result:
+
+| Operation | Strips |
+| :--- | :--- |
+| Check | All lanes fill together, because the engine finishes a file on all backups at once |
+| Copy | "Not checked": the backups are changing |
+| Duplicate scan | Empty lanes with "Results are hidden during the duplicate scan". The result comes back at the end. Without a result: "Not checked" |
+
+`DesignTimeData` has a scripted moment of every state for the previewer and the tests.
+
 ## File list
 
 `FileTable` is the `DataGrid` for the files of a check. It adds one status column per backup after the overall status.
@@ -211,6 +238,7 @@ of `StatusMark`.
 - **No result:** set `Progress` with zero files. Each lane is then one long thin dash.
 - **Not known yet:** set `Progress` while files are only counted. Counted files are a thick gray dash, the others a thin
   one. `Progress` hides `Map`, so an old result never shows through.
+- **Result hidden:** set `IsResultHidden` for a result that exists but must not be seen now. The lanes are empty.
 - **Number of cells:** divide the map again with `WithCellCount` when `CellCapacity` changes, away from the UI thread.
   Until then the strip stretches the old map. `MainViewModel.FitCardMap` does this.
 - **Height of a lane:** `LaneHeight` is 32, or 16 for many backups in a low window. Four or more lanes set `:many`.

@@ -38,7 +38,7 @@ public sealed class MainViewModelBackupTests
             Assert.Equal(0, harness.Engine.RunCount);
             Assert.False(vm.HasResults);
             Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
-            Assert.Equal("--:--", vm.DurationFormatted);
+            Assert.Null(vm.CheckFacts);
             Assert.Equal("nas is not connected.", vm.BackupQuestion?.Message);
             Assert.Equal(
                 "Connect it to continue. You can also turn it off for this run. The result will say so.",
@@ -352,7 +352,7 @@ public sealed class MainViewModelBackupTests
             {
                 Task run = vm.VerifyCommand.ExecuteAsync(null);
                 Assert.True(vm.IsOperationActive);
-                await WaitUntilAsync(() => vm.OperationStatusText == "Checking if the backups are connected..." &&
+                await WaitUntilAsync(() => vm.Run.Display.Headline == "Checking if the backups are connected" &&
                     vm.Destinations[1].IsChecking);
 
                 vm.ConfirmCancelCommand.Execute(null);

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
+using ParityProof.App.Operations;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Interfaces;
 using ParityProof.Core.Models;
@@ -47,6 +48,87 @@ internal static class DesignTimeData
             viewModel.SelectedMediaItem = viewModel.AllItems.First(item => item.OverallStatus == FileOverallStatus.Corrupt);
             return viewModel.Inspector;
         }
+    }
+
+    public static MainViewModel Running => CreateRunning(CreateCheck(OperationState.Running));
+
+    public static MainViewModel Scanning => CreateRunning(CreateScan());
+
+    public static MainViewModel Pausing => CreateRunning(CreateCheck(OperationState.Pausing));
+
+    public static MainViewModel Paused => CreateRunning(CreateCheck(OperationState.Paused));
+
+    public static MainViewModel Cancelling => CreateRunning(CreateCheck(OperationState.Cancelling));
+
+    public static MainViewModel Copying => CreateRunning(CreateCopy());
+
+    /// <summary>
+    /// A check of 1,169 files that is at file 412.
+    /// </summary>
+    internal static OperationSnapshot CreateCheck(OperationState state) => new(
+        state,
+        OperationKind.Verification,
+        new OperationProgress(
+            CurrentFile: "DCIM/100EOSR5/IMG_0412.CR3",
+            Phase: OperationPhase.ProcessingFiles,
+            FilesDone: 412,
+            FilesTotal: 1169,
+            BytesDone: 20_401_094_656,
+            BytesTotal: 61_203_283_968,
+            MegabytesPerSecond: 412.6,
+            TimeLeft: TimeSpan.FromSeconds(130),
+            IsPaused: state == OperationState.Paused),
+        [
+            new DriveReading(DriveReading.CARD_ID, "Card", "COMPLETE", 1169, "HASHING", 206.3),
+            new DriveReading("ssd", "Studio SSD", "COMPLETE", 1204, "VERIFYING", 181.7),
+            new DriveReading("travel", "Travel drive", "COMPLETE", 1169, "VERIFYING", 42.4)
+        ],
+        TimeSpan.FromSeconds(65),
+        Error: null);
+
+    /// <summary>
+    /// The first part of a check, while the number of files is not known.
+    /// </summary>
+    internal static OperationSnapshot CreateScan() => new(
+        OperationState.Running,
+        OperationKind.Verification,
+        new OperationProgress(CurrentFile: "DCIM/100EOSR5", Phase: OperationPhase.LookingForFiles, FilesDone: 640),
+        [
+            new DriveReading(DriveReading.CARD_ID, "Card", "SCANNING", 640, "PENDING", 0),
+            new DriveReading("ssd", "Studio SSD", "SCANNING", 520, "PENDING", 0),
+            new DriveReading("travel", "Travel drive", "PENDING", 0, "PENDING", 0)
+        ],
+        TimeSpan.FromSeconds(3),
+        Error: null);
+
+    internal static OperationSnapshot CreateCopy() => new(
+        OperationState.Running,
+        OperationKind.BackupCopy,
+        new OperationProgress(
+            CurrentFile: "DCIM/100EOSR5/IMG_0641.CR3",
+            Phase: OperationPhase.ProcessingFiles,
+            FilesDone: 12,
+            FilesTotal: 177,
+            BytesDone: 566_231_040,
+            BytesTotal: 8_351_907_840,
+            CurrentFileBytesDone: 12_582_912,
+            CurrentFileBytesTotal: 47_185_920,
+            MegabytesPerSecond: 96.4,
+            TimeLeft: TimeSpan.FromSeconds(77)),
+        [
+            new DriveReading(DriveReading.CARD_ID, "Card", "COMPLETE", 177, "READING", 96.4),
+            new DriveReading("ssd", "Studio SSD", "COMPLETE", 177, "WRITING", 96.4),
+            new DriveReading("travel", "Travel drive", "COMPLETE", 177, "WRITING", 96.4)
+        ],
+        TimeSpan.FromSeconds(6),
+        Error: null);
+
+    private static MainViewModel CreateRunning(OperationSnapshot snapshot)
+    {
+        MainViewModel viewModel = CreateMainViewModel();
+        viewModel.Run.AreDetailsShown = true;
+        viewModel.ShowOperation(snapshot);
+        return viewModel;
     }
 
     private static MainViewModel CreateMainViewModel()

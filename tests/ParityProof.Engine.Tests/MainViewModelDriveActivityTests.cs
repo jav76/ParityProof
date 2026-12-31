@@ -51,7 +51,7 @@ public sealed class MainViewModelDriveActivityTests
                     ("Field SSD", "Scanning, 1,200 files found", string.Empty),
                     ("Studio NAS", "Scanning, 40 files found", string.Empty)
                 },
-                Rows(vm));
+                await WaitForRowsAsync(vm, count: 2));
         });
     }
 
@@ -66,25 +66,24 @@ public sealed class MainViewModelDriveActivityTests
 
             await report(Report(null) with { TotalFiles = 12 });
 
-            Assert.Empty(vm.DriveActivities);
-            Assert.False(vm.HasDriveActivity);
+            Assert.Empty(vm.Run.Drives);
         });
     }
 
     // The duplicate analyzer reports each file as already complete, so its values are not progress.
     [Fact]
-    public void Verifying_NeverShowsACurrentFileBar()
+    public void Verifying_NeverSaysHowFarTheCurrentFileIs()
     {
         RunWithScriptedVerification(async (vm, report) =>
         {
             await report(Report(null) with { CurrentFileBytes = 5000, CurrentFileProcessedBytes = 5000 });
 
-            Assert.False(vm.HasCurrentFileProgress);
+            Assert.Equal("DCIM/IMG_0001.JPG", vm.Run.Display.CurrentItem);
         });
     }
 
     [Fact]
-    public void Copying_ShowsTheCurrentFileBarUntilTheCopyEnds()
+    public void Copying_ShowsTheCurrentFileUntilTheCopyEnds()
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -94,14 +93,15 @@ public sealed class MainViewModelDriveActivityTests
             vm.SourcePath = harness.CardDir;
             vm.AddDestination(harness.BackupDir);
             await vm.VerifyCommand.ExecuteAsync(null);
-            Assert.False(vm.HasCurrentFileProgress);
+            Assert.Equal(string.Empty, vm.Run.Display.CurrentItem);
 
             bool wasShown = false;
-            vm.PropertyChanged += (_, _) => wasShown |= vm.HasCurrentFileProgress;
+            vm.Run.PropertyChanged += (_, _) =>
+                wasShown |= vm.Run.Display is { Headline: "Copying 0 of 1 file", CurrentItem: "IMG_0001.JPG" };
             await vm.CopyMissingCommand.ExecuteAsync(null);
 
             Assert.True(wasShown);
-            Assert.False(vm.HasCurrentFileProgress);
+            Assert.Equal(string.Empty, vm.Run.Display.CurrentItem);
         });
     }
 
@@ -129,12 +129,12 @@ public sealed class MainViewModelDriveActivityTests
 
             // Reports are posted to the UI thread, so a short run can return before its last ones are applied.
             await Task.Yield();
-            Assert.NotEmpty(vm.DriveActivities);
+            Assert.NotEmpty(vm.Run.Drives);
 
             harness.DuplicateAudit.Gate.Close();
             Task scan = vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            Assert.Empty(vm.DriveActivities);
+            Assert.Empty(vm.Run.Drives);
 
             harness.DuplicateAudit.Gate.Open();
             await scan;
@@ -142,7 +142,18 @@ public sealed class MainViewModelDriveActivityTests
     }
 
     private static (string Name, string Activity, string Speed)[] Rows(MainViewModel vm) =>
-        vm.DriveActivities.Select(row => (row.Name, row.ActivityText, row.SpeedText)).ToArray();
+        vm.Run.Drives.Select(row => (row.Name, row.ActivityText, row.SpeedText)).ToArray();
+
+    // Reports in quick succession are shown together, with the next refresh of the elapsed time.
+    private static async Task<(string Name, string Activity, string Speed)[]> WaitForRowsAsync(MainViewModel vm, int count)
+    {
+        for (int attempt = 0; attempt < 500 && vm.Run.Drives.Count < count; attempt++)
+        {
+            await Task.Delay(10);
+        }
+
+        return Rows(vm);
+    }
 
     private static VerificationProgress Report(SourceTelemetryInfo? card, params DestinationTelemetryInfo[] backups) => new(
         CurrentFile: "DCIM/IMG_0001.JPG",

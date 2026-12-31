@@ -27,6 +27,22 @@ public sealed class DesignTimeDataTests
         Assert.False(viewModel.HasNotice);
     }
 
+    [AvaloniaTheory]
+    [InlineData(nameof(DesignTimeData.Scanning), "Looking for files")]
+    [InlineData(nameof(DesignTimeData.Running), "Checking 412 of 1,169 files")]
+    [InlineData(nameof(DesignTimeData.Pausing), "Checking 412 of 1,169 files")]
+    [InlineData(nameof(DesignTimeData.Paused), "Check paused")]
+    [InlineData(nameof(DesignTimeData.Cancelling), "Cancelling the check")]
+    [InlineData(nameof(DesignTimeData.Copying), "Copying 12 of 177 files")]
+    public void RunPreview_ShowsTheOperation(string state, string headline)
+    {
+        MainViewModel viewModel = (MainViewModel)typeof(DesignTimeData).GetProperty(state)!.GetValue(null)!;
+
+        Assert.True(viewModel.IsOperationActive);
+        Assert.Equal(headline, viewModel.Run.Display.Headline);
+        Assert.Equal(3, viewModel.Run.Drives.Count);
+    }
+
     [AvaloniaFact]
     public void InspectorPreview_ShowsACorruptFile()
     {

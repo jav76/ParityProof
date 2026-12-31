@@ -7,7 +7,6 @@ public sealed class EtaSmoother
 {
     public const double DEFAULT_ALPHA = 0.25;
     public const long DEFAULT_MIN_UPDATE_INTERVAL_MS = 2000;
-    public const string DEFAULT_ETA_TEXT = "--:--";
 
     private readonly double _alpha;
     private readonly long _minUpdateIntervalMs;
@@ -32,17 +31,15 @@ public sealed class EtaSmoother
     /// </summary>
     public TimeSpan CurrentEstimate { get; private set; }
 
-    public string CurrentEtaText => FormatTimeSpan(CurrentEstimate);
-
     public double SmoothedSeconds => _smoothedSeconds;
 
-    public string RegisterSample(TimeSpan rawEstimate)
+    public void RegisterSample(TimeSpan rawEstimate)
     {
         long now = _timestampProviderMs();
 
         if (rawEstimate <= TimeSpan.Zero)
         {
-            return CurrentEtaText;
+            return;
         }
 
         double rawSeconds = rawEstimate.TotalSeconds;
@@ -61,22 +58,5 @@ public sealed class EtaSmoother
             _lastUiUpdateTimestampMs = now;
             CurrentEstimate = TimeSpan.FromSeconds(_smoothedSeconds);
         }
-
-        return CurrentEtaText;
-    }
-
-    public static string FormatTimeSpan(TimeSpan timeSpan)
-    {
-        if (timeSpan <= TimeSpan.Zero)
-        {
-            return DEFAULT_ETA_TEXT;
-        }
-
-        if ((int)timeSpan.TotalHours > 0)
-        {
-            return $"{(int)timeSpan.TotalHours:D2}:{timeSpan.Minutes:D2}:{timeSpan.Seconds:D2}";
-        }
-
-        return $"{timeSpan.Minutes:D2}:{timeSpan.Seconds:D2}";
     }
 }

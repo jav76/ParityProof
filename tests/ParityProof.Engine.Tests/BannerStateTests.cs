@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -21,13 +22,17 @@ public sealed class BannerStateTests
         ("Some backups are missing files", SafetyVerdictKind.Partial),
         ("Do not format this card", SafetyVerdictKind.Unsafe),
         ("No photos or videos found", SafetyVerdictKind.NoMedia),
-        ("Verification in progress", null),
-        ("Verification paused", null),
-        ("Duplicate scan in progress", null),
+        ("Looking for files", null),
+        ("Checking # of # files", null),
+        ("Check paused", null),
+        ("Cancelling the check", null),
+        ("Looking for duplicates", null),
         ("Duplicate scan paused", null),
-        ("Backup copy in progress", null),
-        ("Backup copy paused", null),
-        ("Cancelling...", null)
+        ("Cancelling the duplicate scan", null),
+        ("Getting ready to copy", null),
+        ("Copying # of # files", null),
+        ("Copy paused", null),
+        ("Cancelling the copy", null)
     ];
 
     [Fact]
@@ -56,7 +61,7 @@ public sealed class BannerStateTests
             harness.WritePhoto(harness.CardDir, "IMG_0001.JPG");
             await PauseThenCancelAsync(
                 vm,
-                "Verification",
+                "Check",
                 () => Task.CompletedTask,
                 () => vm.VerifyCommand.ExecuteAsync(null));
             await FailAsync(harness.Engine.Gate, vm.VerifyCommand.ExecuteAsync);
@@ -70,7 +75,7 @@ public sealed class BannerStateTests
 
             await PauseThenCancelAsync(
                 vm,
-                "Backup copy",
+                "Copy",
                 harness.VerifyCardWithNewPhotoAsync,
                 () => vm.CopyMissingCommand.ExecuteAsync(null));
             await vm.VerifyCommand.ExecuteAsync(null);
@@ -84,17 +89,33 @@ public sealed class BannerStateTests
 
     private static void Record(MainViewModel vm, HashSet<(string Headline, SafetyVerdictKind? Kind)> states)
     {
-        void RecordState() => states.Add(vm.IsOperationActive
-            ? (vm.OperationHeadline, null)
-            : (vm.Verdict.Headline, vm.Verdict.Kind));
+        void RecordState()
+        {
+            if (!vm.IsOperationActive)
+            {
+                states.Add((vm.Verdict.Headline, vm.Verdict.Kind));
+            }
+            else if (vm.Run.Display != new RunDisplay())
+            {
+                // Nothing is left of the operation just before the verdict takes its place again.
+                string headline = Regex.Replace(vm.Run.Display.Headline, @"\d+", "#");
+                states.Add((Regex.Replace(headline, "file$", "files"), null));
+            }
+        }
 
         RecordState();
 
-        // An operation becomes active before it sets its headline, and sets its headline before its status text.
         vm.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(MainViewModel.Verdict) or nameof(MainViewModel.OperationStatusText) ||
-                (e.PropertyName == nameof(MainViewModel.IsOperationActive) && !vm.IsOperationActive))
+            if (e.PropertyName is nameof(MainViewModel.Verdict) or nameof(MainViewModel.IsOperationActive))
+            {
+                RecordState();
+            }
+        };
+
+        vm.Run.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(RunViewModel.Display))
             {
                 RecordState();
             }

@@ -105,19 +105,19 @@ internal static class OperationPauser
             TaskCompletionSource paused = new(TaskCreationOptions.RunContinuationsAsynchronously);
             void OnPropertyChanged(object? sender, PropertyChangedEventArgs e)
             {
-                if (vm.IsPaused)
+                if (vm.Run.Display.IsPaused)
                 {
                     paused.TrySetResult();
                 }
             }
 
-            vm.PropertyChanged += OnPropertyChanged;
+            vm.Run.PropertyChanged += OnPropertyChanged;
             Task run = startAsync();
             vm.RequestPauseResumeCommand.Execute(null);
             await Task.WhenAny(paused.Task, run).WaitAsync(_timeout);
-            vm.PropertyChanged -= OnPropertyChanged;
+            vm.Run.PropertyChanged -= OnPropertyChanged;
 
-            if (vm.IsPaused && vm.OperationHeadline == pausedHeadline)
+            if (vm.Run.Display.IsPaused && vm.Run.Display.Headline == pausedHeadline)
             {
                 return run;
             }

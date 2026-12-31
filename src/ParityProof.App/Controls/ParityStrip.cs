@@ -21,13 +21,14 @@ namespace ParityProof.App.Controls;
 /// Draws one lane per backup that shows where on the card files are missing or damaged. A part of the card can be
 /// selected with the pointer or the keyboard. Shapes and colors come from Themes/StatusMark.axaml.
 /// </summary>
-[PseudoClasses(PC_EMPTY, PC_INCOMPLETE, PC_COUNTING, PC_COUNTED, PC_MANY)]
+[PseudoClasses(PC_EMPTY, PC_INCOMPLETE, PC_COUNTING, PC_COUNTED, PC_RESULT_HIDDEN, PC_MANY)]
 public sealed class ParityStrip : TemplatedControl
 {
     private const string PC_EMPTY = ":empty";
     private const string PC_INCOMPLETE = ":incomplete";
     private const string PC_COUNTING = ":counting";
     private const string PC_COUNTED = ":counted";
+    private const string PC_RESULT_HIDDEN = ":resulthidden";
     private const string PC_MANY = ":many";
 
     private const int MANY_LANES = 4;
@@ -79,7 +80,7 @@ public sealed class ParityStrip : TemplatedControl
 
     static ParityStrip()
     {
-        AffectsMeasure<ParityStrip>(MapProperty, ProgressProperty, LaneHeightProperty, FontFamilyProperty, FontSizeProperty, FontWeightProperty);
+        AffectsMeasure<ParityStrip>(MapProperty, LaneHeightProperty, FontFamilyProperty, FontSizeProperty, FontWeightProperty);
         AffectsRender<ParityStrip>(MapProperty, ProgressProperty, SelectionProperty, HighlightedFileProperty, ForegroundProperty);
         FocusableProperty.OverrideDefaultValue<ParityStrip>(false);
     }
@@ -190,6 +191,11 @@ public sealed class ParityStrip : TemplatedControl
         if (change.Property == MapProperty || change.Property == HighlightedFileProperty)
         {
             _highlightedCell = FindHighlightedCell();
+        }
+
+        if (change.Property == ProgressProperty && !HasSameLanes(change.OldValue as IReadOnlyList<ParityStripProgress>))
+        {
+            InvalidateMeasure();
         }
 
         if (change.Property == MapProperty || change.Property == ProgressProperty)
@@ -398,6 +404,11 @@ public sealed class ParityStrip : TemplatedControl
         }
 
         ParityStripProgress progress = Progress[lane];
+        if (progress.IsResultHidden)
+        {
+            return $"{progress.BackupName}: result hidden during the duplicate scan";
+        }
+
         return progress.FileCount == 0
             ? $"{progress.BackupName}: not checked yet"
             : $"{progress.BackupName}: {progress.CheckedCount:N0} of {progress.FileCount:N0} files checked, results not known yet";
@@ -508,6 +519,11 @@ public sealed class ParityStrip : TemplatedControl
         FindCellOfFile(map, selection.FirstFileIndex) == Math.Min(_anchorCell, _cursorCell) &&
         FindCellOfFile(map, selection.FirstFileIndex + selection.FileCount - 1) == Math.Max(_anchorCell, _cursorCell);
 
+    // Only the numbers change many times per second, and they need no new layout.
+    private bool HasSameLanes(IReadOnlyList<ParityStripProgress>? oldProgress) =>
+        Progress is not null && oldProgress is not null &&
+        Progress.Select(lane => lane.BackupName).SequenceEqual(oldProgress.Select(lane => lane.BackupName));
+
     private void UpdateState()
     {
         _layout = new ParityStripLayout(Bounds.Width, _layout.LanesLeft, LaneHeight, LaneCount, CellCount);
@@ -515,9 +531,12 @@ public sealed class ParityStrip : TemplatedControl
         PseudoClasses.Set(PC_MANY, LaneCount >= MANY_LANES);
         PseudoClasses.Set(PC_COUNTING, Progress is not null);
         PseudoClasses.Set(PC_COUNTED, Progress?.Any(progress => progress.CheckedCount > 0) == true);
+        PseudoClasses.Set(PC_RESULT_HIDDEN, Progress?.Any(progress => progress.IsResultHidden) == true);
         PseudoClasses.Set(
             PC_INCOMPLETE,
-            Progress is not null || Map?.Rows.Any(row => row.Cells.Any(cell => cell.NotCheckedCount > 0)) == true);
+            Progress is null
+                ? Map?.Rows.Any(row => row.Cells.Any(cell => cell.NotCheckedCount > 0)) == true
+                : Progress.Any(progress => !progress.IsResultHidden));
         SetCurrentValue(FocusableProperty, LaneCount > 0);
     }
 
@@ -739,7 +758,11 @@ public sealed class ParityStrip : TemplatedControl
                 // One long dash, because it is not known how many files the lane stands for.
                 Rect area = _layout.GetLane(lane);
                 context.FillRectangle(FindThemeResource<IBrush>("SurfaceRaised"), area.Deflate(new Thickness(0, area.Height / 8)));
-                context.FillRectangle(notChecked.Brush, new Rect(area.X, area.Center.Y - 1, area.Width, 2));
+                if (!progress.IsResultHidden)
+                {
+                    context.FillRectangle(notChecked.Brush, new Rect(area.X, area.Center.Y - 1, area.Width, 2));
+                }
+
                 continue;
             }
 

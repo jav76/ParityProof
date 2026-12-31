@@ -1,3 +1,4 @@
+using System;
 using System.Threading.Tasks;
 using Avalonia.Headless.XUnit;
 using Xunit;
@@ -81,7 +82,7 @@ public sealed class ClosingTests : MainWindowTest
         app.Window.Close();
         Assert.True(app.ViewModel.ShowCancelConfirmation);
 
-        while (app.ViewModel.OperationHeadline != "Verification in progress")
+        while (!app.ViewModel.Run.Display.Headline.StartsWith("Checking", StringComparison.Ordinal))
         {
             Assert.False(copy.IsCompleted);
             await Task.Delay(5, TestContext.Current.CancellationToken);

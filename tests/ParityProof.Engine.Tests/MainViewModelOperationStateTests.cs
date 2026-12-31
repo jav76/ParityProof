@@ -12,12 +12,12 @@ namespace ParityProof.Engine.Tests;
 
 public sealed class MainViewModelOperationStateTests
 {
-    private const string DUPLICATE_AUDIT_TITLE = "DUPLICATE STORAGE AUDIT";
-    private const string VERIFICATION_TITLE = "MEDIA VERIFICATION";
     private const string RESUME_BUTTON_TEXT = "Resume";
     private const string PAUSE_BUTTON_TEXT = "Pause";
     private const string DUPLICATE_SCAN_PAUSED = "Duplicate scan paused";
-    private const string DUPLICATE_SCAN_RUNNING = "Duplicate scan in progress";
+    private const string CHECK_RUNNING = @"^(Looking for files|Checking \d+ of \d files)$";
+    private const string DUPLICATE_SCAN_RUNNING = @"^(Looking for duplicates|Comparing \d+ of \d files)$";
+    private const string COPY_RUNNING = @"^(Getting ready to copy|Copying \d+ of \d files?)$";
     private const string DUPLICATE_SCAN_COMPLETE = "Duplicate scan complete: ";
     private const string BACKED_UP_PHOTO = "IMG_0001.JPG";
     private const int POLL_INTERVAL_MS = 10;
@@ -135,7 +135,7 @@ public sealed class MainViewModelOperationStateTests
             Task secondRun = command.ExecuteAsync(null);
             await secondRun.WaitAsync(_completionTimeout);
 
-            Assert.Equal(DUPLICATE_AUDIT_TITLE, vm.OperationTitle);
+            Assert.StartsWith("Looking for duplicates", vm.Run.Display.Headline);
             Assert.True(vm.IsOperationActive);
             Assert.False(command.CanExecute(null));
 
@@ -168,7 +168,7 @@ public sealed class MainViewModelOperationStateTests
             Task audit = vm.ScanDuplicatesCommand.ExecuteAsync(null);
             await audit.WaitAsync(_completionTimeout);
 
-            Assert.Equal(VERIFICATION_TITLE, vm.OperationTitle);
+            Assert.Equal("Looking for files", vm.Run.Display.Headline);
             Assert.True(vm.IsOperationActive);
 
             harness.Engine.Gate.Open();
@@ -189,7 +189,7 @@ public sealed class MainViewModelOperationStateTests
 
             harness.Engine.Gate.Close();
             Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
-            await WaitUntilAsync(() => vm.OperationTitle == VERIFICATION_TITLE && vm.IsOperationActive);
+            await WaitUntilAsync(() => vm.Run.Display.Headline == "Looking for files" && vm.IsOperationActive);
 
             Assert.False(vm.VerifyCommand.CanExecute(null));
             Task secondVerify = vm.VerifyCommand.ExecuteAsync(null);
@@ -208,9 +208,9 @@ public sealed class MainViewModelOperationStateTests
     }
 
     [Theory]
-    [InlineData("verify", "Verification paused", "Verification in progress")]
+    [InlineData("verify", "Check paused", CHECK_RUNNING)]
     [InlineData("duplicate-audit", DUPLICATE_SCAN_PAUSED, DUPLICATE_SCAN_RUNNING)]
-    [InlineData("copy", "Backup copy paused", "Backup copy in progress")]
+    [InlineData("copy", "Copy paused", COPY_RUNNING)]
     public void PausingAnOperation_ReachesPausedStateAndResumesToCompletion(
         string operation,
         string pausedHeadline,
@@ -238,20 +238,17 @@ public sealed class MainViewModelOperationStateTests
                 prepareAsync,
                 () => command.ExecuteAsync(null));
 
-            Assert.False(vm.IsPausing);
-            Assert.True(vm.CanPauseResume);
-            Assert.Equal(RESUME_BUTTON_TEXT, vm.PauseResumeButtonText);
-            Assert.Equal("PAUSED", vm.StateBadgeText);
-            Assert.Equal(pausedHeadline, vm.OperationHeadline);
+            Assert.True(vm.Run.Display.CanPauseOrResume);
+            Assert.Equal(RESUME_BUTTON_TEXT, vm.Run.Display.PauseButtonText);
+            Assert.Equal(pausedHeadline, vm.Run.Display.Headline);
             Assert.False(run.IsCompleted);
 
             vm.RequestPauseResumeCommand.Execute(null);
 
-            Assert.Equal("RUNNING", vm.StateBadgeText);
-            Assert.Equal(runningHeadline, vm.OperationHeadline);
+            Assert.Matches(runningHeadline, vm.Run.Display.Headline);
             Assert.True(vm.IsOperationActive);
-            Assert.False(vm.IsPaused);
-            Assert.Equal(PAUSE_BUTTON_TEXT, vm.PauseResumeButtonText);
+            Assert.False(vm.Run.Display.IsPaused);
+            Assert.Equal(PAUSE_BUTTON_TEXT, vm.Run.Display.PauseButtonText);
 
             await run.WaitAsync(_completionTimeout);
 
@@ -275,7 +272,7 @@ public sealed class MainViewModelOperationStateTests
     // so only the duplicate analyzer can report it.
     [Theory]
     [InlineData("duplicate-audit", DUPLICATE_SCAN_PAUSED, DUPLICATE_SCAN_RUNNING)]
-    [InlineData("verify-with-duplicate-scan", "Verification paused", "Verification in progress")]
+    [InlineData("verify-with-duplicate-scan", "Check paused", DUPLICATE_SCAN_RUNNING)]
     public void PausingInTheDuplicateAnalyzer_ReachesPausedStateAndResumesToCompletion(
         string operation,
         string pausedHeadline,
@@ -306,17 +303,15 @@ public sealed class MainViewModelOperationStateTests
 
             vm.RequestPauseResumeCommand.Execute(null);
             harness.DuplicateAudit.Gate.Open();
-            await WaitUntilAsync(() => vm.IsPaused);
+            await WaitUntilAsync(() => vm.Run.Display.IsPaused);
 
-            Assert.False(vm.IsPausing);
-            Assert.True(vm.CanPauseResume);
-            Assert.Equal(RESUME_BUTTON_TEXT, vm.PauseResumeButtonText);
-            Assert.Equal("PAUSED", vm.StateBadgeText);
-            Assert.Equal(pausedHeadline, vm.OperationHeadline);
+            Assert.True(vm.Run.Display.CanPauseOrResume);
+            Assert.Equal(RESUME_BUTTON_TEXT, vm.Run.Display.PauseButtonText);
+            Assert.Equal(pausedHeadline, vm.Run.Display.Headline);
             Assert.False(run.IsCompleted);
 
             vm.RequestPauseResumeCommand.Execute(null);
-            Assert.Equal(runningHeadline, vm.OperationHeadline);
+            Assert.Matches(runningHeadline, vm.Run.Display.Headline);
             await run.WaitAsync(_completionTimeout);
 
             Assert.False(vm.IsOperationActive);
@@ -349,27 +344,28 @@ public sealed class MainViewModelOperationStateTests
             Assert.NotNull(progress);
 
             vm.RequestPauseResumeCommand.Execute(null);
-            progress.Report(AuditProgress("Paused", isPaused: true));
-            await WaitUntilAsync(() => vm.IsPaused);
+            progress.Report(AuditProgress(totalFiles: 0, isPaused: true));
+            await WaitUntilAsync(() => vm.Run.Display.IsPaused);
 
-            progress.Report(AuditProgress("Running report queued before the pause", isPaused: false));
-            await WaitUntilAsync(() => vm.CurrentProgressPhase == "Running report queued before the pause");
+            // Queued before the pause.
+            progress.Report(AuditProgress(totalFiles: 4, isPaused: false));
+            await WaitUntilAsync(() => vm.Run.Display.Status == "0 of 4 files compared. Press Resume to continue.");
 
-            Assert.True(vm.IsPaused);
-            Assert.True(vm.CanPauseResume);
-            Assert.Equal(RESUME_BUTTON_TEXT, vm.PauseResumeButtonText);
-            Assert.Equal("PAUSED", vm.StateBadgeText);
-            Assert.Equal(DUPLICATE_SCAN_PAUSED, vm.OperationHeadline);
+            Assert.True(vm.Run.Display.IsPaused);
+            Assert.True(vm.Run.Display.CanPauseOrResume);
+            Assert.Equal(RESUME_BUTTON_TEXT, vm.Run.Display.PauseButtonText);
+            Assert.Equal(DUPLICATE_SCAN_PAUSED, vm.Run.Display.Headline);
 
-            progress.Report(AuditProgress("Paused report queued before the resume", isPaused: true));
+            // Queued before the resume.
+            progress.Report(AuditProgress(totalFiles: 0, isPaused: true));
             vm.RequestPauseResumeCommand.Execute(null);
-            await WaitUntilAsync(() => vm.CurrentProgressPhase == "Paused report queued before the resume");
+            Assert.Equal("Comparing 0 of 4 files", vm.Run.Display.Headline);
+            await WaitUntilAsync(() => vm.Run.Display.Headline != "Comparing 0 of 4 files");
 
-            Assert.False(vm.IsPaused);
-            Assert.False(vm.IsPausing);
-            Assert.Equal(PAUSE_BUTTON_TEXT, vm.PauseResumeButtonText);
-            Assert.Equal("RUNNING", vm.StateBadgeText);
-            Assert.Equal(DUPLICATE_SCAN_RUNNING, vm.OperationHeadline);
+            Assert.False(vm.Run.Display.IsPaused);
+            Assert.True(vm.Run.Display.CanPauseOrResume);
+            Assert.Equal(PAUSE_BUTTON_TEXT, vm.Run.Display.PauseButtonText);
+            Assert.Equal("Looking for duplicates", vm.Run.Display.Headline);
 
             harness.DuplicateAudit.Gate.Open();
             await audit.WaitAsync(_completionTimeout);
@@ -449,13 +445,13 @@ public sealed class MainViewModelOperationStateTests
         });
     }
 
-    private static VerificationProgress AuditProgress(string phase, bool isPaused) => new(
+    private static VerificationProgress AuditProgress(int totalFiles, bool isPaused) => new(
         CurrentFile: string.Empty,
         ProcessedFiles: 0,
-        TotalFiles: 0,
+        TotalFiles: totalFiles,
         ProcessedBytes: 0,
         TotalBytes: 0,
-        Phase: phase,
+        Phase: string.Empty,
         IsPaused: isPaused);
 
     private static void StageCardWithMissingPhotos(VerdictTestHarness harness)

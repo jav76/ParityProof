@@ -406,7 +406,7 @@ public sealed class OperationSessionTests
             PostReport(copyStep, "copying", isPaused: false);
             await Task.Yield();
 
-            Assert.Equal(string.Empty, _session.Current.Progress.Phase);
+            Assert.Equal(string.Empty, _session.Current.Progress.CurrentFile);
             verification.Finish(1);
             await run.WaitAsync(_timeout);
         });
@@ -431,7 +431,7 @@ public sealed class OperationSessionTests
             end.SetResult(1);
 
             Assert.Equal(OperationOutcome.Completed, await run.WaitAsync(_timeout));
-            Assert.Equal("last report", _session.Current.Progress.Phase);
+            Assert.Equal("last report", _session.Current.Progress.CurrentFile);
         });
     }
 
@@ -642,7 +642,7 @@ public sealed class OperationSessionTests
             OperationStep verificationStep = await verification.Started.WaitAsync(_timeout);
 
             Assert.All(_published, snapshot => Assert.True(snapshot.IsActive));
-            Assert.Equal(string.Empty, _session.Current.Progress.Phase);
+            Assert.Equal(string.Empty, _session.Current.Progress.CurrentFile);
             Assert.Empty(_session.Current.Drives);
             Assert.Equal(TimeSpan.Zero, _session.Current.Elapsed);
 
@@ -873,8 +873,6 @@ public sealed class OperationSessionTests
             MegaBytesPerSecond: 250.5,
             EstimatedTimeRemaining: TimeSpan.FromSeconds(9),
             IsPaused: true,
-            ScanRateFilesPerSecond: 800,
-            MultiDriveThroughputText: "SSD 200 | NAS 50",
             SourceTelemetry: new SourceTelemetryInfo("/card", "COMPLETE", 12, 1200, 0, "INDEXED", "HASHING", 25, 300, 1200, 206.3),
             DestinationTelemetries: [Telemetry("ssd", "VERIFYING", 181.7)]);
 
@@ -882,15 +880,13 @@ public sealed class OperationSessionTests
 
         Assert.Equal(
             new OperationProgress(
-                Phase: "Verifying",
                 CurrentFile: "DCIM/IMG_0001.CR3",
+                Phase: OperationPhase.ProcessingFiles,
                 FilesDone: 3,
                 FilesTotal: 12,
                 BytesDone: 300,
                 BytesTotal: 1200,
                 MegabytesPerSecond: 250.5,
-                FilesPerSecond: 800,
-                MultiDriveSpeedText: "SSD 200 | NAS 50",
                 TimeLeft: TimeSpan.FromSeconds(9),
                 IsPaused: true),
             progress with { Drives = null });
@@ -918,12 +914,12 @@ public sealed class OperationSessionTests
             IsPaused: true,
             DestinationTelemetries: [Telemetry("ssd", "WRITING", 90)]);
 
-        OperationProgress progress = OperationProgress.From(report);
+        OperationProgress progress = OperationProgress.From(report, new Dictionary<string, string> { ["/mnt/ssd"] = "Studio SSD" });
 
         Assert.Equal(
             new OperationProgress(
-                Phase: "Copying: IMG_0001.CR3",
                 CurrentFile: "IMG_0001.CR3",
+                Phase: OperationPhase.ProcessingFiles,
                 FilesDone: 3,
                 FilesTotal: 12,
                 BytesDone: 300,
@@ -934,7 +930,7 @@ public sealed class OperationSessionTests
                 TimeLeft: TimeSpan.FromSeconds(9),
                 IsPaused: true),
             progress with { Drives = null });
-        Assert.Equal([new DriveReading("ssd", "Backup ssd", "COMPLETE", 12, "WRITING", 90)], progress.Drives);
+        Assert.Equal([new DriveReading("ssd", "Studio SSD", "COMPLETE", 12, "WRITING", 90)], progress.Drives);
     }
 
     [Theory]
@@ -974,7 +970,7 @@ public sealed class OperationSessionTests
     private async Task ReportAsync(OperationStep step, string phase, bool isPaused)
     {
         await ReportAsync(step, new OperationProgress(phase, IsPaused: isPaused));
-        Assert.Equal(phase, _session.Current.Progress.Phase);
+        Assert.Equal(phase, _session.Current.Progress.CurrentFile);
     }
 
     private static async Task ReportAsync(OperationStep step, OperationProgress progress)

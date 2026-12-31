@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
 
 namespace ParityProof.App.Operations;
@@ -11,8 +12,8 @@ namespace ParityProof.App.Operations;
 /// <param name="TimeLeft">The engine's own estimate in a new report, and the smoothed one in a snapshot.</param>
 /// <param name="Drives">Null keeps the drives already known. An empty list removes them.</param>
 public sealed record OperationProgress(
-    string Phase = "",
     string CurrentFile = "",
+    OperationPhase Phase = OperationPhase.Starting,
     int FilesDone = 0,
     int FilesTotal = 0,
     long BytesDone = 0,
@@ -20,18 +21,15 @@ public sealed record OperationProgress(
     long CurrentFileBytesDone = 0,
     long CurrentFileBytesTotal = 0,
     double MegabytesPerSecond = 0,
-    double FilesPerSecond = 0,
-    string? MultiDriveSpeedText = null,
     TimeSpan TimeLeft = default,
     IReadOnlyList<DriveReading>? Drives = null,
     bool IsPaused = false)
 {
-    private const string CARD_DRIVE_ID = "card";
     private const string CARD_DRIVE_NAME = "Card";
 
     public static OperationProgress From(VerificationProgress report) => new(
-        Phase: report.Phase,
         CurrentFile: report.CurrentFile,
+        Phase: ReadPhase(report),
         FilesDone: report.ProcessedFiles,
         FilesTotal: report.TotalFiles,
         BytesDone: report.ProcessedBytes,
@@ -39,15 +37,16 @@ public sealed record OperationProgress(
         CurrentFileBytesDone: report.CurrentFileProcessedBytes,
         CurrentFileBytesTotal: report.CurrentFileBytes,
         MegabytesPerSecond: report.MegaBytesPerSecond,
-        FilesPerSecond: report.ScanRateFilesPerSecond,
-        MultiDriveSpeedText: report.MultiDriveThroughputText,
         TimeLeft: report.EstimatedTimeRemaining,
         Drives: ReadDrives(report.SourceTelemetry, report.DestinationTelemetries, report.TotalFiles),
         IsPaused: report.IsPaused);
 
-    public static OperationProgress From(CopyProgressInfo report) => new(
-        Phase: $"Copying: {report.CurrentFileName}",
+    /// <param name="backupNames">
+    /// The names on screen by the path of the backup. The copier knows only the paths, and two can end the same.
+    /// </param>
+    public static OperationProgress From(CopyProgressInfo report, IReadOnlyDictionary<string, string> backupNames) => new(
         CurrentFile: report.CurrentFileName,
+        Phase: OperationPhase.ProcessingFiles,
         FilesDone: report.FilesCompleted,
         FilesTotal: report.TotalFiles,
         BytesDone: report.CopiedBytes,
@@ -56,8 +55,26 @@ public sealed record OperationProgress(
         CurrentFileBytesTotal: report.CurrentFileBytes,
         MegabytesPerSecond: report.MegaBytesPerSecond,
         TimeLeft: report.EstimatedTimeRemaining,
-        Drives: ReadDrives(report.SourceTelemetry, report.DestinationTelemetries, report.TotalFiles),
+        Drives: ReadDrives(
+            report.SourceTelemetry,
+            report.DestinationTelemetries?
+                .Select(backup => backup with
+                {
+                    DestinationName = backupNames.GetValueOrDefault(backup.RootPath, backup.DestinationName)
+                })
+                .ToList(),
+            report.TotalFiles),
         IsPaused: report.IsPaused);
+
+    private static OperationPhase ReadPhase(VerificationProgress report)
+    {
+        if (report.Stages?.Any(stage => stage is { Id: PipelineStageId.DuplicateAnalysis, Status: StageStatus.Running }) == true)
+        {
+            return OperationPhase.LookingForDuplicates;
+        }
+
+        return report.TotalFiles == 0 ? OperationPhase.LookingForFiles : OperationPhase.ProcessingFiles;
+    }
 
     private static IReadOnlyList<DriveReading>? ReadDrives(
         SourceTelemetryInfo? card,
@@ -68,7 +85,7 @@ public sealed record OperationProgress(
         if (card is not null)
         {
             drives.Add(new DriveReading(
-                CARD_DRIVE_ID,
+                DriveReading.CARD_ID,
                 CARD_DRIVE_NAME,
                 card.ScanStatus,
                 card.ScanFilesCount,
