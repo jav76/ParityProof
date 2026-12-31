@@ -82,6 +82,21 @@ internal sealed class MainWindowHarness : IDisposable
     }
 
     /// <summary>
+    /// Pauses a verification that stays in progress.
+    /// </summary>
+    public async Task PauseVerifyingAsync()
+    {
+        ViewModel.RequestPauseResumeCommand.Execute(null);
+        Engine.ReportPause();
+        while (!ViewModel.IsPaused)
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+        }
+
+        Settle();
+    }
+
+    /// <summary>
     /// Starts a duplicate scan that stays in progress. Disposing the harness cancels it.
     /// </summary>
     public async Task StartScanningDuplicatesAsync()

@@ -243,9 +243,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _isOperationActive;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PauseResumeButtonText))]
     private bool _isPausing;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PauseResumeButtonText))]
     private bool _isPaused;
 
     [ObservableProperty]
@@ -294,10 +296,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string _filesCounterText = "0 files";
 
     [ObservableProperty]
-    private string _pauseResumeButtonText = "⏸ PAUSE";
-
-    [ObservableProperty]
     private bool _canPauseResume;
+
+    public string PauseResumeButtonText => IsPausing ? "Pausing..." : IsPaused ? "Resume" : "Pause";
 
     // What is running. The window shows these in place of the verdict while an operation is active.
     [ObservableProperty]
@@ -1249,7 +1250,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         IsPausing = true;
         CanPauseResume = false;
-        PauseResumeButtonText = "⏳ PAUSING...";
         StateBadgeText = "PAUSING...";
         OperationStatusText = "Pausing operation...";
     }
@@ -1259,7 +1259,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IsPaused = false;
         IsPausing = false;
         CanPauseResume = true;
-        PauseResumeButtonText = "⏸ PAUSE";
         ApplyRunningUiState("Operation resumed.");
     }
 
@@ -1325,7 +1324,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IsPausing = false;
         IsPaused = true;
         CanPauseResume = true;
-        PauseResumeButtonText = "▶ RESUME";
         StateBadgeText = "PAUSED";
         OperationHeadline = _operationTexts.PausedHeadline;
         OperationStatusText = _operationTexts.PausedStatusText;
@@ -1607,7 +1605,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CancelConfirmationMessage));
         CanPauseResume = true;
         OperationTitle = _operationTexts.Title;
-        PauseResumeButtonText = "⏸ PAUSE";
         BatchProgressPercentage = 0;
         BatchProgressSummaryText = _operationTexts.StartBatchSummary;
         ClearDriveActivity();
@@ -1737,7 +1734,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IsPaused = false;
         IsCancelling = false;
         CanPauseResume = false;
-        PauseResumeButtonText = "⏸ PAUSE";
 
         // Last but one, because the window closes and other operations can start as soon as this changes. The
         // question goes after it: closed any earlier, it would look dismissed and the window would stay open.

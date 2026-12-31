@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:ParityProof.App.Controls">
 
     <Styles.Resources>
         <!-- The stock table keeps 32 px free in every header for a sort arrow, which cuts off the names of narrow columns. -->
@@ -259,6 +260,11 @@
         <Style Selector="^ > ListBoxItem:disabled">
             <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
         </Style>
+    </Style>
+
+    <!-- The stock menu fades only the text of a disabled item. -->
+    <Style Selector="MenuItem:disabled controls|Icon">
+        <Setter Property="Foreground" Value="{DynamicResource MenuFlyoutItemForegroundDisabled}"/>
     </Style>
 
     <Style Selector="TextBox">

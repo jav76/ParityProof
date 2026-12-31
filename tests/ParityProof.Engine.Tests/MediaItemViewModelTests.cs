@@ -201,15 +201,13 @@ public sealed class MediaItemViewModelTests
     }
 
     [Theory]
-    [InlineData(MediaCategory.PhotoRaw, "📷", "RAW Photo")]
-    [InlineData(MediaCategory.PhotoStandard, "🖼️", "Standard Photo")]
-    [InlineData(MediaCategory.Video, "🎬", "Video")]
-    [InlineData(MediaCategory.Sidecar, "📄", "Metadata Sidecar")]
-    [InlineData(MediaCategory.Other, "📁", "Other Media File")]
-    public void CategoryProperties_ReturnExpectedVisualAttributes(
-        MediaCategory category,
-        string expectedGlyph,
-        string expectedTooltip)
+    [InlineData(MediaCategory.PhotoRaw, "RAW Photo")]
+    [InlineData(MediaCategory.PhotoStandard, "Standard Photo")]
+    [InlineData(MediaCategory.Video, "Video")]
+    [InlineData(MediaCategory.Audio, "Audio Recording")]
+    [InlineData(MediaCategory.Sidecar, "Metadata Sidecar")]
+    [InlineData(MediaCategory.Other, "Other Media File")]
+    public void CategoryTooltip_NamesTheFileType(MediaCategory category, string expected)
     {
         MediaFile source = new(
             RelativePath: "DCIM/test.file",
@@ -221,8 +219,7 @@ public sealed class MediaItemViewModelTests
         VerificationResultItem item = new(source, new Dictionary<string, FileMatchStatus>());
         MediaItemViewModel vm = new(item);
 
-        Assert.Equal(expectedGlyph, vm.CategoryGlyph);
-        Assert.Equal(expectedTooltip, vm.CategoryTooltip);
+        Assert.Equal(expected, vm.CategoryTooltip);
     }
 
     [Theory]
