@@ -92,7 +92,7 @@ public sealed partial class MainViewModel
     {
         foreach (BackupDestinationViewModel backup in backups.ToList())
         {
-            _ = ReadBackupAsync(backup);
+            backup.LatestReading = ReadBackupAsync(backup);
         }
     }
 
@@ -119,12 +119,23 @@ public sealed partial class MainViewModel
         });
     }
 
-    // The user has asked for the operation already, so connecting the right drive is all that is left to do.
-    private void ContinueWithConnectedBackups()
+    private void UpdateBackupQuestion()
     {
-        if (BackupQuestion is { } question && !IsOperationActive && question.Backups.All(CanContinue))
+        if (BackupQuestion is not { } question || IsOperationActive)
         {
+            return;
+        }
+
+        if (question.Backups.All(CanContinue))
+        {
+            // The user has asked for the operation already, so connecting the right drive is all that was left to do.
             _ = StartAgainAsync(question, question.TurnedOff);
+        }
+        else if (question.IsAboutADifferentDrive && question.Backups[0].Availability == BackupAvailability.NotConnected)
+        {
+            // There is no drive to use anymore.
+            BackupQuestion updated = AskAbout(GetWantedBackups(question.TurnedOff), question.TurnedOff, question.Start);
+            BackupQuestion = question.IsAboutARefusedCopy ? AskToCheckInsteadOfCopying(updated) : updated;
         }
 
         bool CanContinue(BackupDestinationViewModel backup) =>
@@ -132,10 +143,7 @@ public sealed partial class MainViewModel
             (backup.IsDifferentDrive && !question.IsAboutADifferentDrive);
     }
 
-    /// <summary>
-    /// Returns why the app must not use the folder, or an empty text.
-    /// </summary>
-    private async Task<string> ReadBackupAsync(BackupDestinationViewModel backup)
+    private async Task ReadBackupAsync(BackupDestinationViewModel backup)
     {
         int reading = backup.BeginReading();
         string path = backup.RootPath;
@@ -159,14 +167,12 @@ public sealed partial class MainViewModel
         (BackupFolder folder, string problem) = await read.ConfigureAwait(true);
         if (backup.IsLatestReading(reading))
         {
-            backup.Show(folder, isBlocked: problem.Length > 0);
+            backup.Show(folder, problem);
             if (backup.Availability != BackupAvailability.Connected)
             {
                 RetireResultsOf(backup, backup.IsDifferentDrive ? "is on a different drive now" : "was disconnected");
             }
         }
-
-        return problem;
     }
 
     // The files on the backup can have changed while it was away, so the results do not come back with it.
@@ -202,21 +208,30 @@ public sealed partial class MainViewModel
     {
         _isOperationRefused = false;
         List<BackupDestinationViewModel> all = Destinations.ToList();
-        List<BackupDestinationViewModel> wanted = all.Where(backup => backup.IsEnabled && !turnedOff.Contains(backup.Id)).ToList();
+        List<BackupDestinationViewModel> wanted = GetWantedBackups(turnedOff);
 
         // The start of the operation takes away the last message and question. A drive that answers at once must not
         // bring up a new one before that.
         await Task.Yield();
-        string[] problems = await Task.WhenAll(wanted.Select(ReadBackupAsync)).ConfigureAwait(true);
+        ReadBackups(wanted);
+
+        // A drive event starts a newer look at every backup. Then the answer of the older one is not shown, and what the
+        // backup says is from before.
+        do
+        {
+            await Task.WhenAll(wanted.Select(backup => backup.LatestReading)).ConfigureAwait(true);
+        }
+        while (wanted.Any(backup => backup.IsBeingRead));
+
         if (run.IsCancelRequested)
         {
             return null;
         }
 
-        if (problems.FirstOrDefault(problem => problem.Length > 0) is string problem)
+        if (wanted.FirstOrDefault(backup => backup.BlockedReason.Length > 0) is { } blocked)
         {
             _isOperationRefused = true;
-            ShowInputProblem(problem);
+            ShowInputProblem(blocked.BlockedReason);
             return null;
         }
 
@@ -248,7 +263,10 @@ public sealed partial class MainViewModel
         return await preparation.WaitAsync(step.CancellationToken).ConfigureAwait(false);
     }
 
-    private BackupQuestion AskAbout(
+    private List<BackupDestinationViewModel> GetWantedBackups(IReadOnlyList<string> turnedOff) =>
+        Destinations.Where(backup => backup.IsEnabled && !turnedOff.Contains(backup.Id)).ToList();
+
+    private static BackupQuestion AskAbout(
         IReadOnlyList<BackupDestinationViewModel> wanted,
         IReadOnlyList<string> turnedOff,
         Func<IReadOnlyList<string>, Task> start)
@@ -275,8 +293,24 @@ public sealed partial class MainViewModel
         detail += canTurnOff
             ? $". You can also turn {(backups.Count == 1 ? "it" : "them")} off for this run. The result will say so."
             : ".";
-        return new BackupQuestion(message, detail, canTurnOff, differentDrive is not null, backups, turnedOff, start);
+        return new BackupQuestion(
+            message,
+            detail,
+            canTurnOff,
+            IsAboutADifferentDrive: differentDrive is not null,
+            backups,
+            turnedOff,
+            IsAboutARefusedCopy: false,
+            start);
     }
+
+    private BackupQuestion AskToCheckInsteadOfCopying(BackupQuestion question) => question with
+    {
+        Message = $"Nothing was copied. {question.Message}",
+        Detail = $"{question.Detail} The card is then checked again.",
+        IsAboutARefusedCopy = true,
+        Start = StartVerificationAsync
+    };
 
     private Task StartAgainAsync(BackupQuestion question, IReadOnlyList<string> turnedOff)
     {

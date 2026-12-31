@@ -97,6 +97,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     // Every run sets this before anything else, because a failure before its first step has no kind in the snapshot.
     private OperationTexts _operationTexts = _verificationTexts;
 
+    // Why the results went away since the last copy started. Only the first reason counts.
+    private string? _changeSinceCopyStart;
+
     // Belongs to the run that is active. Shown at its end, whatever becomes of the verification after the copy.
     private string? _copyFailureText;
 
@@ -855,6 +858,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void InvalidateVerificationResults(string reason)
     {
         _verificationInputsVersion++;
+        _changeSinceCopyStart ??= reason;
         BackupQuestion = null;
         if (Notice is { IsInputProblem: true })
         {
@@ -1260,7 +1264,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         switch (e.PropertyName)
         {
             case nameof(BackupDestinationViewModel.Availability):
-                ContinueWithConnectedBackups();
+                UpdateBackupQuestion();
                 return;
             case nameof(BackupDestinationViewModel.RootPath):
                 ReadBackups([(BackupDestinationViewModel)sender!]);
@@ -1431,7 +1435,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             if (!AreSeparateFolders(trimmedSource, dest.RootPath, out string validationError))
             {
-                ShowInputProblem($"Destination '{dest.Name}' conflict: {validationError}");
+                ShowInputProblem(dest.Availability is BackupAvailability.NotConnected or BackupAvailability.DifferentDrive
+                    ? $"{dest.Name} is not connected, and the card is at its path now. Clear the checkbox of {dest.Name} " +
+                        "to check the card without it."
+                    : $"Destination '{dest.Name}' conflict: {validationError}");
                 return;
             }
         }
@@ -2023,6 +2030,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         // The results are kept so a copy that stops can be repeated, but they no longer describe the backups.
         string? earlierReason = InputsChangedReason;
         InputsChangedReason = "A backup copy started after the last verification";
+        _changeSinceCopyStart = null;
         Task<BackupCoverage?> preparation = PrepareBackupsAsync(run, turnedOffBackups, StartCopyAsync);
         CopyBatchResult? copied = await run.StepAsync(OperationKind.BackupCopy, async step =>
             await WaitForBackupsAsync(preparation, step).ConfigureAwait(false) is null
@@ -2035,16 +2043,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     step.PauseToken).ConfigureAwait(false)).ConfigureAwait(true);
         if (copied is null)
         {
-            InputsChangedReason = LastVerificationSummary is null ? "A backup was disconnected" : earlierReason;
+            // Nothing was copied, so the copy is not the reason.
+            InputsChangedReason = _changeSinceCopyStart ?? earlierReason;
             if (BackupQuestion is not null && LastVerificationSummary is null)
             {
                 // The list of files to copy went away with the backup, so the card has to be checked first.
-                BackupQuestion = BackupQuestion with
-                {
-                    Message = $"Nothing was copied. {BackupQuestion.Message}",
-                    Detail = $"{BackupQuestion.Detail} The card is then checked again.",
-                    Start = StartVerificationAsync
-                };
+                BackupQuestion = AskToCheckInsteadOfCopying(BackupQuestion);
             }
 
             return;
