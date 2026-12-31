@@ -89,12 +89,12 @@ public sealed class PreferencesTests : IDisposable
         await RunAppAsync(async (window, vm) =>
         {
             vm.TextScale = 1.5;
-            while (!File.Exists(_preferencesPath) ||
-                !(await File.ReadAllTextAsync(_preferencesPath)).Contains("\"textScale\": 1.5"))
+            while (!File.Exists(_preferencesPath))
             {
                 await Task.Delay(20);
             }
 
+            Assert.Contains("\"textScale\": 1.5", File.ReadAllText(_preferencesPath));
             Assert.True(window.IsVisible);
         });
     }

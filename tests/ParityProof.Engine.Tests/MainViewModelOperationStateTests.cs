@@ -71,8 +71,11 @@ public sealed class MainViewModelOperationStateTests
             MainViewModel vm = harness.ViewModel;
             await VerifyCardWithMissingPhotosAsync(harness);
 
-            string[] names = { "VerifyCommand", "ScanDuplicatesCommand", "CopyMissingCommand" };
-            IAsyncRelayCommand[] commands = { vm.VerifyCommand, vm.ScanDuplicatesCommand, vm.CopyMissingCommand };
+            string[] names = { "VerifyCommand", "ScanDuplicatesCommand", "CopyMissingCommand", "ResetPreferencesCommand" };
+            IRelayCommand[] commands =
+            {
+                vm.VerifyCommand, vm.ScanDuplicatesCommand, vm.CopyMissingCommand, vm.ResetPreferencesCommand
+            };
             int[] raisedCounts = new int[commands.Length];
             for (int i = 0; i < commands.Length; i++)
             {
