@@ -572,11 +572,10 @@
                                                 <TextBlock Text="Columns" Classes="caption" Margin="0,0,0,4"/>
                                                 <CheckBox Content="File Type" IsChecked="{Binding ShowTypeColumn}" FontSize="{StaticResource FontSizeSmall}"/>
                                                 <CheckBox Content="File Name" IsChecked="{Binding ShowFileColumn}" FontSize="{StaticResource FontSizeSmall}"/>
-                                                <CheckBox Content="Format" IsChecked="{Binding ShowFormatColumn}" FontSize="{StaticResource FontSizeSmall}"/>
                                                 <CheckBox Content="Size" IsChecked="{Binding ShowSizeColumn}" FontSize="{StaticResource FontSizeSmall}"/>
                                                 <CheckBox Content="Status" IsChecked="{Binding ShowStatusColumn}" FontSize="{StaticResource FontSizeSmall}"/>
-                                                <CheckBox Content="Destinations" IsChecked="{Binding ShowDestinationsColumn}" FontSize="{StaticResource FontSizeSmall}"/>
-                                                <CheckBox Content="Relative Path" IsChecked="{Binding ShowRelativePathColumn}" FontSize="{StaticResource FontSizeSmall}"/>
+                                                <CheckBox Content="Backups" IsChecked="{Binding ShowBackupColumns}" FontSize="{StaticResource FontSizeSmall}"/>
+                                                <CheckBox Content="Folder" IsChecked="{Binding ShowFolderColumn}" FontSize="{StaticResource FontSizeSmall}"/>
                                             </StackPanel>
                                         </Border>
                                     </Flyout>
@@ -588,7 +587,8 @@
                     <!-- Main Media View with Collapsible Inspector Drawer (Visible when not on Duplicates Tab) -->
                     <Grid Grid.Row="1" ColumnDefinitions="*,Auto" IsVisible="{Binding !IsDuplicatesTabActive}">
                         <!-- Media Grid -->
-                        <DataGrid x:Name="FileList" Grid.Column="0" ItemsSource="{Binding FilteredItems}" Classes="files"
+                        <controls:FileTable x:Name="FileList" Grid.Column="0" ItemsSource="{Binding FilteredItems}" Classes="files"
+                                  Backups="{Binding CheckedBackups}" ShowBackups="{Binding ShowBackupColumns}" FirstBackupColumn="4"
                                   SelectedItem="{Binding SelectedMediaItem, Mode=TwoWay}"
                                   AutoGenerateColumns="False"
                                   IsReadOnly="True" GridLinesVisibility="Horizontal" HeadersVisibility="Column"
@@ -624,7 +624,7 @@
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
-                                <DataGridTemplateColumn Header="Type" Width="44" CanUserResize="False" CanUserReorder="True" IsVisible="{Binding ShowTypeColumn}">
+                                <DataGridTemplateColumn Header="Type" Width="44" MinWidth="44" CanUserResize="False" CanUserReorder="True" IsVisible="{Binding ShowTypeColumn}">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate x:DataType="vm:MediaItemViewModel">
                                             <TextBlock Text="{Binding CategoryGlyph}"
@@ -635,8 +635,7 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="File" Binding="{Binding FileName}" FontFamily="{StaticResource FontData}" FontSize="{StaticResource FontSizeSmall}" Width="180" MinWidth="90" IsVisible="{Binding ShowFileColumn}"/>
-                                <DataGridTextColumn Header="Format" Binding="{Binding Extension}" Width="80" MinWidth="56" IsVisible="{Binding ShowFormatColumn}"/>
+                                <DataGridTextColumn Header="File" Binding="{Binding FileName}" FontFamily="{StaticResource FontData}" FontSize="{StaticResource FontSizeSmall}" Width="180" MinWidth="120" IsVisible="{Binding ShowFileColumn}"/>
                                 <DataGridTemplateColumn Header="Size" Width="95" MinWidth="65" SortMemberPath="FileLength" IsVisible="{Binding ShowSizeColumn}">
                                     <DataGridTemplateColumn.HeaderTemplate>
                                         <DataTemplate>
@@ -661,10 +660,20 @@
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn Header="Destinations" Binding="{Binding DestinationSummary}" Width="200" MinWidth="90" IsVisible="{Binding ShowDestinationsColumn}"/>
-                                <DataGridTextColumn Header="Relative Path" Binding="{Binding RelativePath}" Width="*" MinWidth="94" IsVisible="{Binding ShowRelativePathColumn}"/>
+                                <DataGridTemplateColumn Header="Folder" Width="*" MinWidth="94" SortMemberPath="Folder" ClipboardContentBinding="{Binding Folder, DataType=vm:MediaItemViewModel}" IsVisible="{Binding ShowFolderColumn}">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate x:DataType="vm:MediaItemViewModel">
+                                            <TextBlock Text="{Binding Folder}"
+                                                       ToolTip.Tip="{Binding RelativePath}"
+                                                       Foreground="{DynamicResource TextSecondary}"
+                                                       TextTrimming="LeadingCharacterEllipsis"
+                                                       VerticalAlignment="Center"
+                                                       Margin="12,0,8,0"/>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
                             </DataGrid.Columns>
-                        </DataGrid>
+                        </controls:FileTable>
 
                         <!-- Details of the selected file, with a handle on the left edge to resize it -->
                         <Grid x:Name="Inspector" Grid.Column="1" ColumnDefinitions="Auto,*"

@@ -29,6 +29,12 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
     public IReadOnlyList<MediaStatus> Files { get; set; } = Array.Empty<MediaStatus>();
 
     /// <summary>
+    /// Replaces the status of a file on one backup. Gets the index of the file and of the backup, and returns null for
+    /// no result.
+    /// </summary>
+    public Func<int, int, MediaStatus?>? StatusOnBackup { get; set; }
+
+    /// <summary>
     /// Replaces the safety status that follows from the files.
     /// </summary>
     public OverallSafetyStatus? SafetyStatus { get; set; }
@@ -65,7 +71,7 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
             TotalFiles: results.Count,
             TotalBytes: results.Count * FILE_LENGTH,
             FullyVerifiedFiles: verified,
-            PartiallyVerifiedFiles: 0,
+            PartiallyVerifiedFiles: results.Count - verified - missing - corrupt,
             MissingFiles: missing,
             CorruptFiles: corrupt,
             SafetyStatus: SafetyStatus ??
@@ -74,7 +80,7 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
         return (summary, results);
     }
 
-    private static VerificationResultItem CreateResult(
+    private VerificationResultItem CreateResult(
         string sourcePath,
         IReadOnlyList<BackupDestination> destinations,
         MediaStatus status,
@@ -87,9 +93,16 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
             FILE_LENGTH,
             new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc),
             MediaCategory.PhotoRaw);
-        Dictionary<string, FileMatchStatus> statuses = destinations.ToDictionary(
-            destination => destination.Id,
-            destination => new FileMatchStatus(destination.Id, destination.RootPath, status));
+        Dictionary<string, FileMatchStatus> statuses = new();
+        for (int backup = 0; backup < destinations.Count; backup++)
+        {
+            if ((StatusOnBackup is null ? status : StatusOnBackup(index, backup)) is { } backupStatus)
+            {
+                BackupDestination destination = destinations[backup];
+                statuses[destination.Id] = new FileMatchStatus(destination.Id, destination.RootPath, backupStatus);
+            }
+        }
+
         return new VerificationResultItem(file, statuses);
     }
 

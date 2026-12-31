@@ -485,6 +485,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public bool CanStartOperation => !IsOperationActive;
     public bool CanStartCopy => HasUnprotectedFiles && !IsOperationActive;
 
+    /// <summary>
+    /// The backups that the shown results are about, with names that tell them apart. The list of backups can have
+    /// changed since then.
+    /// </summary>
+    [ObservableProperty]
+    private IReadOnlyList<BackupDestination> _checkedBackups = [];
+
     public ObservableRangeCollection<MediaItemViewModel> AllItems { get; } = new();
     public ObservableRangeCollection<MediaItemViewModel> FilteredItems { get; } = new();
     public ObservableRangeCollection<DuplicateGroupViewModel> AllDuplicateGroups { get; } = new();
@@ -668,19 +675,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _showFileColumn = true;
 
     [ObservableProperty]
-    private bool _showFormatColumn = true;
-
-    [ObservableProperty]
     private bool _showSizeColumn = true;
 
     [ObservableProperty]
     private bool _showStatusColumn = true;
 
     [ObservableProperty]
-    private bool _showDestinationsColumn = true;
+    private bool _showBackupColumns = true;
 
     [ObservableProperty]
-    private bool _showRelativePathColumn = true;
+    private bool _showFolderColumn = true;
 
     [RelayCommand]
     private void OpenFile(MediaItemViewModel? item)
@@ -888,6 +892,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SelectedMediaItem = null;
         AllItems.Clear();
         FilteredItems.Clear();
+        CheckedBackups = [];
         ClearDuplicateResults();
 
         TotalFiles = 0;
@@ -1435,7 +1440,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        ApplyVerificationResults(summary, results, scanDuplicates, connectedBackupCount, destinationModels.Count);
+        ApplyVerificationResults(summary, results, scanDuplicates, connectedBackupCount, destinationModels);
     }
 
     internal void ApplyVerificationResults(
@@ -1443,7 +1448,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IReadOnlyList<VerificationResultItem> results,
         bool scannedDuplicates,
         int connectedBackupCount,
-        int backupCount)
+        IReadOnlyList<BackupDestination> backups)
     {
         LastVerificationSummary = summary;
         _lastResults = results;
@@ -1457,15 +1462,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         CorruptCount = summary.CorruptFiles;
         DisplayedScanMode = FormatScanMode(summary.Mode);
 
-        Dictionary<string, string> destNames = new(StringComparer.OrdinalIgnoreCase);
-        foreach (BackupDestinationViewModel dest in Destinations)
-        {
-            if (!string.IsNullOrWhiteSpace(dest.Id) && !string.IsNullOrWhiteSpace(dest.Name))
-            {
-                destNames[dest.Id] = dest.Name;
-            }
-        }
-
+        CheckedBackups = BackupNames.MakeDistinct(backups);
+        Dictionary<string, string> destNames = CheckedBackups.ToDictionary(backup => backup.Id, backup => backup.Name);
         List<MediaItemViewModel> newItems = new(results.Count);
         foreach (VerificationResultItem item in results)
         {
@@ -1479,7 +1477,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 summary.DuplicateAnalysis ?? DuplicateAnalysisResult.Empty,
                 hasSourceMedia: summary.TotalFiles > 0,
                 connectedBackupCount,
-                backupCount);
+                backups.Count);
 
             if (!HasDuplicateScanResult)
             {

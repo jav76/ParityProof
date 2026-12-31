@@ -99,7 +99,7 @@ public sealed class FileListTests : MainWindowTest
             .Where(header => header.IsEffectivelyVisible)
             .SelectMany(header => header.GetVisualDescendants().OfType<TextBlock>())
             .ToArray();
-        Assert.Equal(["Type", "File", "Format", "Size", "Status", "Destinations", "Relative Path"], headers.Select(text => text.Text));
+        Assert.Equal(["Type", "File", "Size", "Status", "Backup 1", "Folder"], headers.Select(text => text.Text));
         Assert.All(headers, text => Assert.True(
             text.TextLayout.Width <= text.Bounds.Width + 0.5,
             $"\"{text.Text}\" needs {text.TextLayout.Width:F1} px and has {text.Bounds.Width:F1}"));
