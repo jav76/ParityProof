@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private Point _dragStartPoint;
     private double _dragStartWidth;
     private bool _closeRequested;
+    private bool _hasBackupQuestion;
     private MainViewModel? _viewModel;
 
     public MainWindow()
@@ -88,19 +89,25 @@ public partial class MainWindow : Window
         }
         else if (e.PropertyName == nameof(MainViewModel.BackupQuestion))
         {
-            Dispatcher.UIThread.Post(MoveFocusForBackupQuestion, DispatcherPriority.Loaded);
+            bool isNew = vm.HasBackupQuestion && !_hasBackupQuestion;
+            _hasBackupQuestion = vm.HasBackupQuestion;
+            Dispatcher.UIThread.Post(() => MoveFocusForBackupQuestion(isNew), DispatcherPriority.Loaded);
         }
     }
 
     // The question comes after a click on a button that is disabled by then, and hides itself when it is answered. Both
-    // would lose the keyboard focus.
-    private void MoveFocusForBackupQuestion()
+    // would lose the keyboard focus. A question that only changes its text leaves the focus where it is.
+    private void MoveFocusForBackupQuestion(bool isNew)
     {
+        bool isFocusLost = FocusManager?.GetFocusedElement() is null;
         if (_viewModel?.HasBackupQuestion == true)
         {
-            BackupQuestionPanel.FocusFirstAnswer();
+            if (isNew || isFocusLost)
+            {
+                BackupQuestionPanel.FocusFirstAnswer();
+            }
         }
-        else if (FocusManager?.GetFocusedElement() is null)
+        else if (isFocusLost)
         {
             (_viewModel?.IsOperationActive == true ? PauseButton : VerifyButton).Focus();
         }

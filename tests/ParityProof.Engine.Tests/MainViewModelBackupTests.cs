@@ -10,6 +10,7 @@ using ParityProof.App.Preferences;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
+using ParityProof.Engine.IO;
 using Xunit;
 
 namespace ParityProof.Engine.Tests;
@@ -582,6 +583,143 @@ public sealed class MainViewModelBackupTests
 
             Rename(vm.Destinations[1], " ");
             Assert.Equal(BOTH_CHECKED, vm.Verdict.Explanation);
+        });
+    }
+
+    // A hard disk that has to spin up first answers late. Only the drive that was unplugged is not connected.
+    [Fact]
+    public void ADifferentDriveThatIsUnpluggedWhileAnotherBackupIsSlow_IsTheOnlyOneInTheQuestion()
+    {
+        Run(async (harness, vm, nas) =>
+        {
+            vm.Destinations[1].VolumeId = FIRST_ID;
+            harness.Volumes.Ids["nas"] = SECOND_ID;
+            await vm.VerifyCommand.ExecuteAsync(null);
+            Assert.True(vm.BackupQuestion?.IsAboutADifferentDrive);
+
+            using ManualResetEventSlim answer = new();
+            harness.Volumes.Slow = ("ssd", answer);
+            try
+            {
+                vm.RefreshBackups();
+                await WaitUntilAsync(() => vm.Destinations[0].IsChecking);
+                Directory.Move(nas, nas + " unplugged");
+                harness.ChangeDrive(nas, DriveEventType.Removed);
+                await WaitUntilAsync(() => vm.Destinations[1].Availability == BackupAvailability.NotConnected);
+
+                Assert.Equal("nas is on a different drive than before.", vm.BackupQuestion?.Message);
+            }
+            finally
+            {
+                answer.Set();
+            }
+
+            await BackupReadings.WaitAsync(vm);
+
+            Assert.Equal("nas is not connected.", vm.BackupQuestion?.Message);
+            Assert.True(vm.BackupQuestion?.CanTurnOff);
+            AssertNothingRan(harness);
+        });
+    }
+
+    [Fact]
+    public void BackupsWithTheSameFolderName_AreToldApartInTheQuestionAndInTheVerdict()
+    {
+        Run(async (harness, vm, _) =>
+        {
+            string first = harness.CreateDirectory("T7/Photos");
+            string second = harness.CreateDirectory("NAS/Photos");
+            vm.AddDestination(first);
+            vm.AddDestination(second);
+            Directory.Delete(first);
+            Directory.Delete(second);
+
+            await vm.VerifyCommand.ExecuteAsync(null);
+            Assert.Equal("T7/Photos, NAS/Photos are not connected.", vm.BackupQuestion?.Message);
+
+            Rename(vm.Destinations[3], "Studio NAS");
+            Assert.Equal("Photos, Studio NAS are not connected.", vm.BackupQuestion?.Message);
+            Rename(vm.Destinations[3], "Photos");
+
+            Directory.CreateDirectory(first);
+            Directory.CreateDirectory(second);
+            vm.RefreshBackups();
+            await WaitForResultsAsync(vm);
+            harness.ChangeDrive(second, DriveEventType.Removed);
+            Assert.Equal("NAS/Photos was disconnected, so the last result no longer applies.", vm.Verdict.Explanation);
+        });
+    }
+
+    [Fact]
+    public void ANewNameDuringTheQuestionAboutARefusedCopy_ChangesOnlyTheName()
+    {
+        Run(async (harness, vm, nas) =>
+        {
+            await VerifyCardWithPhotoToCopyAsync(harness, vm);
+            Directory.Move(nas, nas + " unplugged");
+            await vm.CopyMissingCommand.ExecuteAsync(null);
+            Assert.Equal("Nothing was copied. nas is not connected.", vm.BackupQuestion?.Message);
+
+            Rename(vm.Destinations[1], "Studio NAS");
+
+            Assert.Equal("Nothing was copied. Studio NAS is not connected.", vm.BackupQuestion?.Message);
+            Assert.Equal(
+                "Connect it to continue. You can also turn it off for this run. The result will say so. The card is then checked again.",
+                vm.BackupQuestion?.Detail);
+        });
+    }
+
+    // The copy takes space, so the same number of bytes may not fit a second time. It does not have to.
+    [Fact]
+    public void SpaceThatTheCopyNeeded_IsNotMissedAfterwards()
+    {
+        Run(async (harness, vm, _) =>
+        {
+            BackupFolder nearlyFull = new(IsConnected: true, VolumeId: null, TotalBytes: 1024 * 1024, FreeBytes: 1024);
+            BackupDestinationViewModel backup = vm.Destinations[0];
+            harness.WritePhoto(harness.CardDir, "IMG_0002.JPG");
+            await vm.VerifyCommand.ExecuteAsync(null);
+            await BackupReadings.WaitAsync(vm);
+            backup.Show(nearlyFull, blockedReason: string.Empty);
+            Assert.Equal("Insufficient space: needs 64 KB, only 1 KB free", backup.CapacityWarningText);
+
+            await vm.CopyMissingCommand.ExecuteAsync(null);
+            await BackupReadings.WaitAsync(vm);
+            Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
+            backup.Show(nearlyFull, blockedReason: string.Empty);
+
+            Assert.False(backup.HasCapacityWarning);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANewName_IsShownInTheDuplicatesToo(bool hasVerdict)
+    {
+        Run(async (harness, vm, nas) =>
+        {
+            File.Copy(Path.Combine(nas, "IMG_0001.JPG"), Path.Combine(nas, "IMG_0001 copy.JPG"));
+            if (hasVerdict)
+            {
+                await vm.VerifyCommand.ExecuteAsync(null);
+            }
+
+            await vm.ScanDuplicatesCommand.ExecuteAsync(null);
+            Assert.Equal(["nas", "nas", "ssd"], ShownNames());
+
+            Rename(vm.Destinations[1], "Studio NAS");
+
+            Assert.Equal(["ssd", "Studio NAS", "Studio NAS"], ShownNames());
+            Assert.Equal(1, vm.DuplicateFilesCount);
+            Assert.Equal(hasVerdict ? SafetyVerdictKind.Safe : SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
+            Assert.Equal(
+                hasVerdict ? ["ssd", "Studio NAS", "Studio NAS"] : null,
+                vm.LastVerificationSummary?.DuplicateAnalysis?.Groups.Single().Files
+                    .Select(file => file.DestinationName).Order(StringComparer.OrdinalIgnoreCase));
+
+            IEnumerable<string> ShownNames() => Assert.Single(vm.FilteredDuplicateGroups).Files
+                .Select(file => file.DestinationName).Order(StringComparer.OrdinalIgnoreCase);
         });
     }
 

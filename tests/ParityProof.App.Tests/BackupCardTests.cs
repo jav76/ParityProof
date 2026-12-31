@@ -117,6 +117,23 @@ public sealed class BackupCardTests : MainWindowTest
         Assert.Equal(backupCount - 1, app.ViewModel.CheckedBackups.Count);
     }
 
+    [AvaloniaFact]
+    public async Task ANewNameWhileTheQuestionIsOpen_IsShownThereAndKeepsTheFocus()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 2);
+        Directory.Delete(app.ViewModel.Destinations[1].RootPath);
+        await app.VerifyAsync();
+        app.Find<Button>("Rename Backup 2").Focus(NavigationMethod.Tab);
+
+        Press(app, PhysicalKey.Enter);
+        app.Window.KeyTextInput("Studio NAS");
+        Press(app, PhysicalKey.Enter);
+
+        app.AssertFullyVisible(app.Window.GetVisualDescendants().OfType<TextBlock>()
+            .Single(text => text.Text == "Studio NAS is not connected."));
+        Assert.Equal("Rename Studio NAS", GetFocusedName(app));
+    }
+
     /// <summary>
     /// Puts another drive at the path of a backup, and waits until the window has noticed it.
     /// </summary>
