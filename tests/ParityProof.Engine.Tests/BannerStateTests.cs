@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using ParityProof.App.ViewModels;
+using ParityProof.Core.Enums;
 using Xunit;
 
 namespace ParityProof.Engine.Tests;
