@@ -50,7 +50,7 @@ public sealed partial class MainViewModel
     /// </summary>
     public IReadOnlyList<ParityStripProgress>? UncheckedBackups => InputsChangedReason is null && CardMap is { CellCount: > 0 }
         ? null
-        : BackupNames.MakeDistinct(Destinations.Select(backup => backup.ToModel()).ToList())
+        : NameBackups()
             .Where(backup => backup.IsEnabled)
             .Select(backup => new ParityStripProgress(backup.Name, CheckedCount: 0, FileCount: 0))
             .ToList();
@@ -74,6 +74,11 @@ public sealed partial class MainViewModel
     public bool IsSetupGuideShown => !IsOperationActive && Verdict.Kind == SafetyVerdictKind.NotChecked;
 
     /// <summary>
+    /// Tells if the folder of the card is there. Can take minutes to answer.
+    /// </summary>
+    internal Func<string, bool> DoesCardFolderExist { get; set; } = Directory.Exists;
+
+    /// <summary>
     /// The look at the folder of the card that began last.
     /// </summary>
     internal Task LatestCardLook { get; private set; } = Task.CompletedTask;
@@ -88,7 +93,7 @@ public sealed partial class MainViewModel
                 (_, false) => "This folder was not found.",
                 _ => SourcePath
             };
-            string backups = string.Join(", ", Destinations.Where(backup => backup.IsEnabled).Select(backup => backup.Name));
+            string backups = string.Join(", ", NameBackups().Where(backup => backup.IsEnabled).Select(backup => backup.Name));
             return
             [
                 new SetupStep(1, "Choose the card", card, IsDone: _isCardFound == true),
@@ -171,14 +176,26 @@ public sealed partial class MainViewModel
 
         // Its own thread, because a server that is switched off can keep it waiting for minutes.
         bool isFound = await Task.Factory.StartNew(
-            () => Directory.Exists(path),
+            () => DoesCardFolderExist(path),
             CancellationToken.None,
             TaskCreationOptions.LongRunning,
-            TaskScheduler.Default).ConfigureAwait(true);
-        if (look == _cardLookCount && isFound != _isCardFound)
+            TaskScheduler.Default).ConfigureAwait(
+                ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding);
+        if (look != _cardLookCount)
+        {
+            return;
+        }
+
+        if (isFound != _isCardFound)
         {
             _isCardFound = isFound;
             OnPropertyChanged(nameof(SetupSteps));
+        }
+
+        // Another card can be in its place when it is back, so the results do not come back with it.
+        if (!isFound && (HasAnyResults || IsOperationActive))
+        {
+            InvalidateVerificationResults("The card was disconnected");
         }
     }
 

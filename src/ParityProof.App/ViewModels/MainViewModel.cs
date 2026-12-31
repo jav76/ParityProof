@@ -890,10 +890,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    private bool HasAnyResults => LastVerificationSummary is not null || AllItems.Count > 0 ||
+        _duplicateOutcome != DuplicateState.NotScanned;
+
     private bool ClearVerificationResults(string reason)
     {
-        bool hadResults = LastVerificationSummary is not null || AllItems.Count > 0 ||
-            _duplicateOutcome != DuplicateState.NotScanned;
+        bool hadResults = HasAnyResults;
 
         LastVerificationSummary = null;
         _lastResults = Array.Empty<VerificationResultItem>();
@@ -1814,16 +1816,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     // A duplicate scan says nothing about backup safety, so it takes back only its own results. A copy that stopped
-    // keeps the list of missing files, so it can be repeated. A verification without current results must not leave
-    // a verdict.
+    // keeps the list of missing files, so it can be repeated, but the backups can have other duplicates by then. A
+    // verification without current results must not leave a verdict.
     private void DiscardOperationResults()
     {
         switch (_operationTexts.Kind)
         {
             case OperationKind.DuplicateScan:
-                RetireDuplicateResults();
-                break;
             case OperationKind.BackupCopy:
+                RetireDuplicateResults();
                 break;
             default:
                 ClearVerificationResults("Verification did not complete");

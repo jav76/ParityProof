@@ -110,8 +110,13 @@ public sealed class CardStripTests : MainWindowTest
         MainWindowHarness app = Open(width, height, backupCount: 2);
         app.Engine.Files = [MediaStatus.Verified, MediaStatus.Verified, MediaStatus.Missing];
         await app.VerifyAsync();
+        app.WriteCardPhoto();
+        app.DuplicateAnalyzer.Result = DuplicatesViewTests.CreateResult();
+        await app.ViewModel.ScanDuplicatesCommand.ExecuteAsync(null);
+        app.ViewModel.ActiveTab = "All";
+        app.Settle();
         Assert.Null(FindStrip(app).Progress);
-        Assert.Equal(["3", "2", "1", "0", "0"], ShownCounts(app));
+        Assert.Equal(["3", "2", "1", "0", "0", "2"], ShownCounts(app));
         Assert.False(IsTextShown(app, OLD_LIST));
         app.ViewModel.SelectedRange = new ParityMapRange(1, 2);
 
@@ -131,6 +136,8 @@ public sealed class CardStripTests : MainWindowTest
         app.ViewModel.ActiveTab = "Duplicates";
         app.Settle();
         Assert.False(IsTextShown(app, OLD_LIST));
+        Assert.False(IsTextShown(app, "Reclaimable"));
+        app.AssertFullyVisible(app.Find<Button>("Scan for duplicates (Ctrl+D)"));
 
         await app.VerifyAsync();
         Assert.Null(FindStrip(app).Progress);

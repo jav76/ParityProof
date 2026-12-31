@@ -1,5 +1,6 @@
 using System.Linq;
 using Avalonia.Headless.XUnit;
+using Avalonia.Threading;
 using ParityProof.App.ViewModels;
 using ParityProof.App.Views;
 using ParityProof.Core.Enums;
@@ -13,6 +14,10 @@ public sealed class DesignTimeDataTests
     public void Preview_ShowsResultsWithEveryStatus()
     {
         using MainViewModel viewModel = DesignTimeData.MainViewModel;
+        while (!viewModel.LatestCardLook.IsCompleted)
+        {
+            Dispatcher.UIThread.RunJobs();
+        }
 
         Assert.Equal("Do not format this card", viewModel.Verdict.Headline);
         Assert.Equal(2, viewModel.Destinations.Count);

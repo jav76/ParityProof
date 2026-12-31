@@ -75,6 +75,29 @@ public sealed class SetupGuideTests : MainWindowTest
         Assert.Equal(0, CountTicks(app));
     }
 
+    // No drive event comes for a network share, or when another card is there before the drives are listed again.
+    [AvaloniaFact]
+    public async Task ACheckedCardThatIsGone_TakesTheVerdictAwayAndDoesNotBringItBack()
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 1);
+        app.Engine.Files = [MediaStatus.Verified];
+        await app.VerifyAsync();
+        ActivateWindow(app);
+        Assert.Equal(SafetyVerdictKind.Safe, app.ViewModel.Verdict.Kind);
+
+        Directory.Delete(app.CardDir);
+        ActivateWindow(app);
+        Assert.Equal("Check this card again before you format it", app.ViewModel.Verdict.Headline);
+        Assert.Equal("The card was disconnected, so the last result no longer applies.", app.ViewModel.Verdict.Explanation);
+        Assert.False(app.ViewModel.HasResults);
+
+        app.CreateDirectory("EOS_DIGITAL");
+        app.WriteCardPhoto();
+        ActivateWindow(app);
+        Assert.True(app.ViewModel.SetupSteps[0].IsDone);
+        Assert.Equal(SafetyVerdictKind.InputsChanged, app.ViewModel.Verdict.Kind);
+    }
+
     // A slow folder must not look chosen because the one before it was there.
     [AvaloniaFact]
     public void AnotherCardFolder_IsNotTickedOffBeforeItWasLookedAt()
@@ -106,6 +129,15 @@ public sealed class SetupGuideTests : MainWindowTest
 
         await app.StartVerifyingAsync();
         AssertShown(app, "Your files are listed here after the check.");
+    }
+
+    // Like coming back from the file manager.
+    private static void ActivateWindow(MainWindowHarness app)
+    {
+        app.Window.Activate();
+        app.Settle();
+        app.WaitForCard();
+        app.WaitForBackups();
     }
 
     private static void AssertShown(MainWindowHarness app, params string[] expected)

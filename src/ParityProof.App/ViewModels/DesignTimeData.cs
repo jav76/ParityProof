@@ -54,6 +54,7 @@ internal static class DesignTimeData
         NoServices none = new();
         MainViewModel viewModel = new(none, new DuplicateScan(none), none, none, none, none)
         {
+            DoesCardFolderExist = _ => true,
             SourcePath = CARD_PATH
         };
         foreach (string backupPath in _backupPaths)

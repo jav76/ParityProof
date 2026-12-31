@@ -60,13 +60,14 @@ does not scroll with the list, and no filter changes it.
 | Safe | Nothing: the app never nudges anyone towards formatting |
 
 **After a stopped copy,** the old files stay listed, so that the copy can be repeated. A line above the list says so
-(`IsFileListOutdated`). The strips say "Not checked", and the tabs have no counts.
+(`IsFileListOutdated`). The strips say "Not checked", the tabs have no counts, and the duplicates have to be scanned again.
 
 **Small windows.** Two containers can be used in a `ContainerQuery`: `layout` is the window and `results` is the right
 column, both before the text size is applied.
 
 - Up to 880 px high: smaller gaps, a short progress panel, and thin lanes from four backups on. More than seven lanes scroll.
-- Right column up to 1020 px wide: search and columns go below the tabs. Up to 900 px: the actions go below the reason.
+- Right column up to 1020 px wide: search and columns go below the tabs. Up to 900 px: the actions go below the reason,
+  and the answers to a question about a backup go below its text.
 - Window up to 900 px wide, for example with large text: the setup is always 240 px wide, and the right column scrolls.
 
 **Without files,** the place of the list says what to do next: `SetupSteps` before the first check, otherwise one sentence.

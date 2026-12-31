@@ -84,7 +84,12 @@ public sealed partial class MainViewModel
     {
         if (!IsOperationActive)
         {
-            LookForCard();
+            // As for the backups, not again while the last look has no answer. It could wait for a server for minutes.
+            if (LatestCardLook.IsCompleted)
+            {
+                LookForCard();
+            }
+
             ReadBackups(Destinations.Where(backup => !backup.IsBeingRead));
         }
     }
