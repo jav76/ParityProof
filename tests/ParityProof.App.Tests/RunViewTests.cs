@@ -56,16 +56,22 @@ public sealed class RunViewTests : MainWindowTest
             app.AssertFullyVisible(app.Find<Button>(PAUSE));
             app.AssertFullyVisible(app.Find<Button>(CANCEL));
 
-            // The setup panel has bars too. They show how full the drives are.
-            ProgressBar bar = Assert.Single(
-                app.Window.GetVisualDescendants().OfType<ProgressBar>().Except(
-                    FindNamed(app, "SetupPanel").GetVisualDescendants().OfType<ProgressBar>()),
-                item => item.IsEffectivelyVisible);
+            ProgressBar bar = Assert.Single(ShownBars());
             Assert.Equal("Overall Progress", AutomationProperties.GetName(bar));
             Assert.True(app.BoundsInWindow(bar).Width > 100, $"The progress bar is only {app.BoundsInWindow(bar).Width} wide");
             app.AssertFullyVisible(bar);
             Assert.Equal(state == "scanning", bar.IsIndeterminate);
         }
+
+        app.ViewModel.Run.AreDetailsShown = true;
+        app.Settle();
+        Assert.Single(ShownBars());
+
+        // The setup panel has bars too. They show how full the drives are.
+        ProgressBar[] ShownBars() => app.Window.GetVisualDescendants().OfType<ProgressBar>()
+            .Except(FindNamed(app, "SetupPanel").GetVisualDescendants().OfType<ProgressBar>())
+            .Where(bar => bar.IsEffectivelyVisible)
+            .ToArray();
     }
 
     [AvaloniaTheory]

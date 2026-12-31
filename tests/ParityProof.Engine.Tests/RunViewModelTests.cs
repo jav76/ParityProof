@@ -316,7 +316,11 @@ public sealed class RunViewModelTests
         Assert.Equal([new("Backup ssd", 412, 1169), new("Backup nas", 412, 1169)], _run.StripProgress!);
 
         // The numbers count other files while duplicates are looked for.
-        _run.Show(Check(1, 40) with { Progress = Progress() with { Phase = OperationPhase.LookingForDuplicates, FilesDone = 1, FilesTotal = 40 } });
+        _run.Show(Check(1, 40) with
+        {
+            Progress = Progress() with { Phase = OperationPhase.LookingForDuplicates, FilesDone = 1, FilesTotal = 40 },
+            Drives = drives
+        });
         Assert.Equal([new("Backup ssd", 412, 1169), new("Backup nas", 412, 1169)], _run.StripProgress!);
     }
 
