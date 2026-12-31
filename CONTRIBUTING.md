@@ -64,6 +64,21 @@ PARITYPROOF_SCREENSHOTS=/tmp/window-screenshots dotnet test tests/ParityProof.Ap
 
 Then open `index.html` in that folder. On every pull request, CI adds the same pictures as the artifact `window-screenshots`, also when a test fails.
 
+## Update the README
+
+One command draws the pictures in `resources/screenshots` again, from sample data:
+
+```bash
+PARITYPROOF_README_PICTURES=1 dotnet test tests/ParityProof.App.Tests --filter "FullyQualifiedName~ReadmePictureTests"
+```
+
+Run it when the look of the window changes, and look at the pictures before you commit them. Without a change, you get the same files again. `ReadmePictureTests.cs` describes what they show. The texts for people who cannot see them are in the README.
+
+`ReadmeTests` fails when the README names a button, status or shortcut that the app does not have:
+
+- **Bold words** must be words of the app, unless a colon follows, as in this list.
+- **Rows of the shortcut table** must match the list in the About panel.
+
 ## What window tests do not cover
 
 These tests do not cover native window behavior, file dialogs or GPU rendering.

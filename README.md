@@ -1,124 +1,128 @@
 # ParityProof
 
-> **Peace of mind before you format.** Instant, reliable backup verification for photographers, videographers, and creators.
+ParityProof tells you whether you can format a camera card. It compares the photos, videos and recordings on the card with one or more backups, and finds copies that are missing or damaged, even if they were renamed or moved.
+
+![ParityProof with the verdict "Do not format this card". It says that 20 files are missing from every backup, 1 file has a corrupt copy and 159 files are on only some of the backups. Below it, one strip per backup shows where on the card these files are, and a list starts with the problems. The highlighted button is "Copy 180 files".](resources/screenshots/unsafe.png)
 
 ---
 
-## Why ParityProof?
+## Quick start
 
-Every photographer knows the anxiety of formatting a memory card after a shoot.
+1. **Choose the card**: browse to the card or its folder. When you plug in a card and none is chosen yet, ParityProof chooses it for you.
+2. **Add your backups**: click **Add backup** and choose the folder on each drive that should hold the same files.
+3. **Check the backups**: click **Check backups** and read the verdict. This only reads: nothing changes on the card or the backups.
 
-- Did every photo from that 3,000-shot wedding actually transfer?
-- Did your operating system silently skip a corrupt video clip during drag-and-drop?
-- Did your assistant copy the card to the primary SSD, but forget the secondary backup drive?
-- Did you rename files during import (for example, `2026_Smith_Wedding_001.CR3`) or organize them into date folders, making normal folder comparison impossible?
-
-**ParityProof eliminates the guesswork.** It inspects the actual image and video data on your memory card and confirms whether every file safely exists across one or more backup destinations.
+Format the card only after a green verdict from a **Quick** check or a deeper one.
 
 ---
 
-## The "Safe to Format" Verdict
+## The verdict
 
-After a check, the top of the window answers one question: can you format this card?
+The top of the window answers one question: can you format this card? The edge beside the answer has a color, and the words always say the same.
 
-- 🟢 **This card is safe to format**: Every photo, video and recording on the card has a match on all your selected backups.
-- 🟡 **Not every file on this card was checked**: Every checked file has a match on all your selected backups, but the file filter left out photos, videos or recordings. Choose a wider filter and check again.
-- 🟡 **Not every backup was checked**: Every file has a match on the backups that were checked, but you left out a backup that was not connected. Connect it and check again.
-- 🟡 **Some backups are missing files**: Every file is on at least one backup (e.g., your laptop SSD), but not on all of them (e.g., your external backup drive).
-- 🔴 **Do not format this card**: One or more files are missing from every backup or have a corrupt copy, or a folder on the card could not be read.
-- 🔵 **Check this card again before you format it**: The card, backups or settings changed after the last verification, so its result no longer applies.
+| Verdict | Edge | What it means |
+| :--- | :--- | :--- |
+| **This card is safe to format** | Green | Every photo, video and recording on the card has a match on every backup that is turned on. |
+| **Some backups are missing files** | Yellow | Every file is on at least one backup, but not on all of them. |
+| **Not every file on this card was checked** | Yellow | Every checked file has a match, but **Files to include** left out photos, videos or recordings. |
+| **Not every backup was checked** | Yellow | Every file has a match on the checked backups, but you left out a backup that was not connected. |
+| **Not everything was checked** | Yellow | Both of the two above. |
+| **Do not format this card** | Red | A file is missing from every backup or has a corrupt copy, or a folder on the card could not be read. |
+| **No photos or videos found** | Gray | Nothing was checked. If **Files to include** left out every file, it says **No files match the file filter**. |
+| **Check this card again before you format it** | Gray | The card, the backups or the settings changed, so the last result no longer applies. |
 
-It also names the backups that were checked and the ones that were not, for example "Checked 1 of 2 backups: Field SSD. Studio NAS was not connected." The reports say the same.
+After a **Super-Fast** check, a match only means a file with the same name and size.
 
-Below the verdict, one strip per backup shows where on the card files are missing or damaged. Click or drag on a strip to list only those files.
+The verdict also names the backups that were checked and the ones that were not, for example "Checked 1 of 2 backups: Studio SSD. Travel drive was not connected." The reports say the same.
 
-While an operation runs, its progress takes the place of the verdict. While a check runs, the strips fill up with the results so far, and files with a problem are listed as soon as they are found. Both say that the check is not finished, and there is no verdict before its end. **Details** shows the speed of each drive and the current file. Errors, drive events and other messages appear below it and do not replace the verdict.
+![ParityProof in the light theme with the verdict "This card is safe to format" and a green edge. All 1,169 files have a good copy on both backups, and every cell of both strips is verified. No button is highlighted.](resources/screenshots/safe.png)
 
----
+### How to read the strips
 
-## Features Designed for Photographers
+Each strip is one backup. It shows the files of the card in frame order. A cell can stand for several files and shows the worst status among them:
 
-### 1. Smart Matching (Renamed & Reorganized Files)
-Many photographers rename files during import or use Lightroom / Capture One to sort photos into `YYYY/MM/DD` folder structures. ParityProof uses content-based signatures rather than rigid folder paths. Even if your photos were renamed or moved into nested subfolders on your backup drives, ParityProof locates and verifies them automatically. (Super-Fast mode compares only names and sizes, so it reports renamed copies as missing.)
+- **Verified** is a full green cell: the backup has the file.
+- **Missing** is an empty cell with a red base: no file on the backup matches.
+- **Corrupt** is a taller purple cell with a crack: the copy is damaged or unreadable.
+- **Not checked** is a dash: there is no result yet.
 
-### 2. Multi-Destination Backup Verification
-Professional workflows follow the 3-2-1 backup rule. ParityProof allows you to check your memory card against multiple destinations simultaneously (e.g., your internal editing drive, a portable field SSD, and a studio NAS). If the card folder lies inside a backup folder, its own files do not count as a backup: each photo needs another copy. A backup folder cannot lie on the card or inside another backup, because that would not be a second copy. Choose the card and its backups through the same drive, because ParityProof cannot tell that a second drive letter or mount shows the same files.
+Click a cell, or drag over several, to list only those files. **Clear** lists all files again.
 
-### 3. One-Click Missing File Transfer
-If a scan reveals that a handful of files were missed during ingest, you do not need to manually find them or re-copy the entire card. Click **Copy files** next to the verdict (the button says how many, for example **Copy 177 files**) to transfer only the missing files directly to your destination drives with built-in disk space validation.
+### While a check runs
 
-### 4. Automatic Card Detection
-Plug in your SD, CFexpress, CFast, or microSD card. ParityProof automatically detects the newly inserted card and prompts you to verify it immediately.
+The progress takes the place of the verdict. The strips fill up with the results so far, and problems are listed as soon as they are found. There is no verdict before the check ends. **Details** shows the speed of each drive and the current file.
 
-### 5. Media & EXIF Inspector
-Select any photo or video in the list to view its details directly inside ParityProof:
-- Embedded camera metadata: Camera make and model, lens, focal length, aperture, shutter speed, and ISO.
-- File dimensions, size, and category.
-- The result and checksums on every backup, with problems listed first.
-
-### 6. Duplicate Detection
-Find duplicate photos and videos across your card or backup storage. Reclaim disk space and clean up accidental double-imports before archiving.
-
-### 7. Filter Presets for Camera Workflows
-Focus on what matters without clutter from system files:
-- **Photos Only** (default): RAW formats and standard images. Videos and recordings are not checked.
-- **Photos and Videos**: Includes high-bitrate video clips, RAW video, and voice memos and other `.wav` recordings.
-- **All Camera Media (with Sidecars)**: Also includes develop sidecars, thumbnails, subtitles and low-resolution proxy files.
-
-The verdict and the reports say how many files the filter left out, and of which types. Hidden files and system folders are not counted.
-
-### 8. Shareable Verification Reports
-Generate professional, timestamped audit reports in **HTML**, **CSV**, or **JSON**. Perfect for Digital Imaging Technicians (DITs), studio archives, or delivering proof of backup to production clients.
-
-The HTML report opens with the same verdict as the app. One strip per backup shows where on the card files are missing or damaged. It is a single file that works offline and can be printed in black and white.
+![ParityProof during a check, with the headline "Checking 412 of 1,169 files" and a gray edge. The first third of both strips has results, the rest is not checked. The legend starts with "Check not finished, results so far". The list shows 1 corrupt file and files that are missing on one backup.](resources/screenshots/running.png)
 
 ---
 
-## Verification Modes: Speed vs. Thoroughness
+## Check depth
 
-Choose the right balance of speed and depth for your shoot:
-
-| Mode | How It Works | Best For | Typical Speed |
-| :--- | :--- | :--- | :--- |
-| **Super-Fast** | Checks that each backup has a file with the same name and exact byte count. Does not read the files. | Quick sanity checks when you are in a rush. Run Quick or deeper before formatting. | Sub-second for thousands of files |
-| **Quick (Recommended)** | Checks file size plus 64 KB header and trailer signatures. Detects incomplete file copies or truncated files. | Everyday post-shoot checks for cards and drives. | ~3 seconds for a 128 GB card |
-| **Deep Probe** | Samples multiple slices across the file (header, interior sections, and trailer). | High-resolution RAW bursts and large video files where interior integrity matters. | Seconds to tens of seconds |
-| **Full** | Reads every single byte sequentially to guarantee bit-for-bit parity. | Archival workflows, mission-critical commercial projects, or suspect memory cards. | Limited only by card reader read speed |
+| Check depth | What it does | What it cannot find |
+| :--- | :--- | :--- |
+| **Super-Fast** | Compares names and sizes only. Does not read the files. | Any damage, or another photo with the same name and size. Renamed copies show as missing. Use it as a quick look, never before you format a card. |
+| **Quick** (default) | Compares the size and the checksums of the first and last 64 KB. Finds copies that were cut off. | Damage in the middle of a file. |
+| **Deep Probe** | Also compares samples in between. Reads files under 4 MB completely. | Damage between two samples. |
+| **Full** | Reads every file from start to end and compares the checksums. | Nothing in the files is left out, so it takes the longest. |
 
 ### Checking what is really on the drive
 
 Two things can keep a check from reading a file from the drive itself:
 
 - **Memory**: your operating system keeps recently copied or opened files in memory, and a check may read them from there.
-- **Stored hashes**: ParityProof saves the hash of each file it reads. A later check in the same mode reuses it if the file's size and modified time are unchanged.
+- **Saved checksums**: ParityProof saves the checksums of each file it reads. A later check of the same depth reuses them if the file's size and modified time are unchanged.
 
-To make a Full check read the drive, eject and reconnect the drive **before the first Full check** of those files.
+To make a **Full** check read the drive, eject and reconnect the drive before the first Full check of those files.
 
 ---
 
-## Your Settings
+## What else it does
 
-ParityProof remembers your backups, the check mode, the file filter, the duplicate option, the text size, the columns, the panel widths and the window size and position. It never saves the card or a verdict: check the card again after each start.
+- **Finds renamed and moved files:** every check depth except **Super-Fast** also recognizes a copy that has another name or is in another folder.
+- **Checks several backups at once:** each one has its own strip and its own column in the list. If the card folder lies inside a backup folder, its own files do not count as a backup. A backup folder cannot lie on the card or inside another backup, because that would not be a second copy. Choose the card and its backups through the same drive, because ParityProof cannot tell that a second drive letter or mount shows the same files.
+- **Copies what is missing:** the button next to the verdict says how many files, for example **Copy 180 files**. It copies them to every backup that needs them and then checks again. It never replaces a file that is already on a backup.
+- **Lists files your way:** the tabs **All**, **Verified**, **Missing**, **Partial** and **Corrupt** show how many files have each status. "Partial" means that only some backups have the file. Search by name or folder, sort the list by a column, and choose which **Columns** to show.
+- **Shows the details of a file:** select it and open the **Inspector** for its result and checksums on every backup, camera data and a preview if there is one.
+- **Finds duplicates:** the **Duplicates** tab lists files with more than one copy, and how much space the extra copies on a drive take. Turn on **Also look for duplicates** to look for them with every check. ParityProof never deletes them.
+- **Saves reports:** **Export report** saves the result as HTML, CSV or JSON. The HTML report has the same verdict and strips, is a single file that works offline, and can be printed in black and white.
 
-- **Backups:** each one comes back with its name and whether it is turned on. Click the pencil to rename it. **Reset all preferences** keeps the backups. Click **✕** on a backup to forget it.
-- **A backup is not connected:** its card says so. If you start a check or a copy, ParityProof asks first: connect it, or turn it off for this run.
+**Files to include** has three choices. The verdict and the reports say how many files it left out, and of which types. Hidden files and system folders are not counted.
+
+- **Photos Only** (default): RAW formats and standard images. Videos and recordings are not checked.
+- **Photos and Videos**: also video clips, RAW video, voice memos and other `.wav` recordings.
+- **All Camera Media (with Sidecars)**: also develop sidecars, thumbnails, subtitles and low-resolution proxy files.
+
+---
+
+## Your settings
+
+ParityProof remembers your backups, the check depth, the files to include, the duplicate option, the text size, the theme, the columns, the panel widths and the window size and position. It never saves the card or a verdict: check the card again after each start.
+
+- **Theme and text size:** click **Aa** at the top. The app follows the theme of your system until you choose **Light** or **Dark**.
+- **Backups:** each one comes back with its name and whether it is turned on. The pencil renames it, and the cross forgets it.
+- **A backup is not connected:** it says **Not connected**. A check or a copy never skips it silently: ParityProof asks you to connect it. If you have another backup, you can also choose **Turn off for this run**.
 - **Another drive is at the same path:** ParityProof asks before it uses it. It cannot tell for drives without an ID, such as network shares, and not in the Flatpak version. The tooltip of the path says so.
 
-They are in `preferences.json` in the app's data folder: `%LOCALAPPDATA%\ParityProof` on Windows, `~/Library/Application Support/ParityProof` on macOS and `~/.local/share/ParityProof` on Linux. To go back to the defaults, click **Aa** at the top of the window, then **Reset all preferences**.
+The settings are in `preferences.json` in the app's data folder: `%LOCALAPPDATA%\ParityProof` on Windows, `~/Library/Application Support/ParityProof` on macOS and `~/.local/share/ParityProof` on Linux. To go back to the defaults, click **Aa**, then **Reset all preferences**. This keeps your backups.
+
+### Shortcuts
+
+| Action | Keys |
+| :--- | :--- |
+| Check the backups | `Ctrl+R` or `F5` |
+| Copy files to the backups | `Ctrl+Shift+C` |
+| Pause or resume | `Ctrl+P` |
+| Search files | `Ctrl+F` |
+| Show missing files | `Ctrl+3` |
+| Larger text | `Ctrl++` |
+
+The info button next to **Aa** lists all of them.
 
 ---
 
-## Quick Start: 3 Simple Steps
+## Supported camera and media formats
 
-1. **Select Source**: Choose your camera card or card reader drive. (ParityProof auto-detects newly inserted cards).
-2. **Add Backup Destination(s)**: Select the folder(s) or external drive(s) where you transferred your photos.
-3. **Check**: Click **Check backups** and read the verdict at the top. If a Quick or deeper check is green, you are safe to format!
-
----
-
-## Supported Camera & Media Formats
-
-ParityProof knows these formats. The file filter decides which of them are checked:
+ParityProof knows these formats. **Files to include** decides which of them are checked:
 
 - **RAW Photos**: Canon (`.cr2`, `.cr3`, `.crw`), Sony (`.arw`, `.sr2`, `.srf`), Nikon (`.nef`, `.nrw`), Fujifilm (`.raf`), Adobe DNG (`.dng`), Panasonic Lumix (`.rw2`, `.raw`), Leica (`.rwl`), Olympus/OM System (`.orf`, `.ori`), Pentax (`.pef`), Samsung (`.srw`), GoPro (`.gpr`), Phase One (`.iiq`), Hasselblad (`.3fr`, `.fff`), Sigma (`.x3f`), Minolta (`.mrw`), Mamiya (`.mef`), Leaf (`.mos`), Epson (`.erf`), Kodak (`.dcr`, `.kdc`, `.k25`).
 - **Standard Images**: JPEG (`.jpg`, `.jpeg`, `.jpe`), HEIC/HEIF (`.heic`, `.heif`, `.hif`), AVIF (`.avif`), TIFF (`.tif`, `.tiff`), PNG (`.png`), WebP (`.webp`), GIF (`.gif`), BMP (`.bmp`), 3D (`.mpo`), Insta360 (`.insp`).
@@ -128,25 +132,18 @@ ParityProof knows these formats. The file filter decides which of them are check
 
 ---
 
-## Screenshots
+## Under the hood
 
-![ParityProof User Interface](resources/screenshots/UI_screenshots_1.png)
-
-## Technical Highlights (Under the Hood)
-
-For DITs, systems engineers, and technical creators who want to know how ParityProof delivers its speed:
-
-- **NativeAOT Compiled**: Built with C# (.NET 10) and compiled ahead-of-time into a standalone native binary. Starts up in under 50 ms with a memory footprint under 50 MB.
-- **Hardware-Accelerated Hashing**: Uses SIMD-accelerated `XxHash3` with 128-bit instructions (SSE on Intel and AMD, Neon on ARM). One core of an Intel Core i7-13700KF hashes about 35 GB/s, so the drive sets the pace, not the processor.
-- **Read-Back After Copying**: After ParityProof copies a file, it flushes the file to the drive, then reads its first and last 64 KB back and compares them with the original. This read bypasses or clears the operating system's file cache where the drive allows it (`FILE_FLAG_NO_BUFFERING` on Windows, `posix_fadvise` on Linux, `msync` on macOS). Verification runs can use the cache: see [Checking what is really on the drive](#checking-what-is-really-on-the-drive).
-- **Persistent SQLite Index**: Caches backup directory file signatures so repeat scans against multi-terabyte drives execute almost instantly.
-- **Dark and Light Themes**: Built with Avalonia UI in neutral gray, like professional creative suites such as DaVinci Resolve and Lightroom. The app follows the theme of your system, or you choose one in the `Aa` menu.
+- **Native app**: C# (.NET 10) and Avalonia, compiled ahead of time. You do not need to install .NET.
+- **Fast checksums**: `XxHash3` with 128-bit SIMD instructions (SSE on Intel and AMD, Neon on ARM). One core of an Intel Core i7-13700KF hashes about 35 GB/s, so the drive sets the pace, not the processor.
+- **Copies are read back**: after ParityProof copies a file, it flushes the file to the drive, then reads its first and last 64 KB back and compares them with the original. This read bypasses or clears the operating system's file cache where the drive allows it (`FILE_FLAG_NO_BUFFERING` on Windows, `posix_fadvise` on Linux, `msync` on macOS). A check can use the cache: see [Checking what is really on the drive](#checking-what-is-really-on-the-drive).
+- **Saved checksums**: a SQLite database keeps the checksums, so that a later check of the same depth does not read unchanged files again.
 
 ---
 
-## Downloads & Platforms
+## Downloads
 
-ParityProof is available as a standalone desktop application for **macOS**, **Windows**, and **Linux**:
+ParityProof is a desktop app for macOS, Windows and Linux:
 
 - **macOS**: Apple Silicon (`osx-arm64`) and Intel (`osx-x64`) DMG packages.
 - **Windows**: Windows 64-bit (`win-x64`), ARM64 (`win-arm64`), and 32-bit (`win-x86`) installers and portable archives.
@@ -177,7 +174,7 @@ For build automation and versioning details, refer to [docs/VERSIONING_AND_RELEA
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test and add window tests.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to build, test, add window tests and update the pictures on this page.
 
 ---
 

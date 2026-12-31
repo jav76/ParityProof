@@ -45,7 +45,7 @@ internal static class SourceText
             match.Groups[1].Length > 0 ? match.Value : new string('\n', match.Value.Count(c => c == '\n')));
     }
 
-    private static string FindRepositoryRoot()
+    public static string FindRepositoryRoot()
     {
         DirectoryInfo? folder = new(AppContext.BaseDirectory);
         while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "ParityProof.slnx")))
