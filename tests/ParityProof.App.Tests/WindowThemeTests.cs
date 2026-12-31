@@ -237,7 +237,7 @@ public sealed class WindowThemeTests : MainWindowTest
             .Where(control => control.Classes.Contains("total") && control.IsEffectivelyVisible)
             .ToArray();
 
-        Assert.Equal(12, totals.Length);
+        Assert.Equal(4, totals.Length);
         Assert.All(totals, total => Assert.Equal(
             [total.Header?.ToString(), total.Content?.ToString()],
             GetAnnouncedTexts(ControlAutomationPeer.CreatePeerForElement(total))));
@@ -267,7 +267,7 @@ public sealed class WindowThemeTests : MainWindowTest
 
     private static void AssertThemedAreasAreReadable(MainWindowHarness app)
     {
-        ForEachTheme(app, () => Assert.True(ThemedAreas.Sum(area => AssertReadable(FindArea(app, area))) > 30));
+        ForEachTheme(app, () => Assert.True(ThemedAreas.Sum(area => AssertReadable(FindArea(app, area))) > 15));
     }
 
     private static void AssertAreaIsReadable(MainWindowHarness app, string area, int minimumTexts)

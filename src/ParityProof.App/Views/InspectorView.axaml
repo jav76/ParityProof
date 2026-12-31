@@ -10,13 +10,13 @@
              x:DataType="vm:InspectorViewModel"
              AutomationProperties.AccessibilityView="Raw" ClipToBounds="False">
 
-    <!-- The view adds no stop of its own for screen readers, and does not clip, which would blur the panel corners. -->
+    <!-- The view adds no stop of its own for screen readers, and does not clip. -->
 
     <Design.DataContext>
         <x:Static Member="vm:DesignTimeData.Inspector" />
     </Design.DataContext>
 
-    <Border Classes="panel" Padding="12">
+    <Border Background="{DynamicResource SurfacePanel}" Padding="12,16,20,16">
         <ScrollViewer>
             <StackPanel Spacing="16">
                 <StackPanel Spacing="6">

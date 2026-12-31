@@ -1,0 +1,84 @@
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
+using ParityProof.App.Controls;
+using ParityProof.App.ViewModels;
+using ParityProof.Core.Enums;
+using Xunit;
+
+namespace ParityProof.App.Tests;
+
+/// <summary>
+/// What the place of the file list says while there are no files.
+/// </summary>
+public sealed class SetupGuideTests : MainWindowTest
+{
+    [AvaloniaTheory]
+    [InlineData(960, 650)]
+    [InlineData(1440, 900)]
+    public async Task FirstRun_SaysWhatToDoNextAndTicksOffWhatIsDone(double width, double height)
+    {
+        MainWindowHarness app = Open(width, height, backupCount: 0);
+        app.ViewModel.SourcePath = string.Empty;
+        app.Settle();
+        string[] nothingDone =
+        [
+            "1", "Choose the card", "Insert it, or browse to its folder.",
+            "2", "Add your backups", "Choose the folder on each drive that should hold the same files.",
+            "3", "Check the backups", "Press Check backups. This only reads: nothing changes on the card or the backups.",
+            "Your files are listed here after the first check."
+        ];
+        AssertShown(app, nothingDone);
+        Assert.Equal(0, CountTicks(app));
+
+        app.ViewModel.SourcePath = app.CardDir;
+        app.Settle();
+        AssertShown(app, ["Choose the card", app.CardDir, .. nothingDone[3..]]);
+        Assert.Equal(1, CountTicks(app));
+
+        app.ViewModel.AddDestination(app.CreateDirectory("Archive"));
+        app.Settle();
+        AssertShown(app, ["Choose the card", app.CardDir, "Add your backups", "Archive", .. nothingDone[6..]]);
+        Assert.Equal(2, CountTicks(app));
+
+        app.Engine.Files = [MediaStatus.Verified];
+        await app.VerifyAsync();
+        Assert.False(FindArea(app).IsEffectivelyVisible);
+        Assert.True(app.Find<TextBox>("Search Media Files").IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task LaterStates_SayWhyNoFilesAreListed()
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 1);
+        app.Engine.Files = [MediaStatus.Verified];
+        await app.VerifyAsync();
+        app.ViewModel.SelectedMode = VerificationMode.Full;
+        app.Settle();
+        AssertShown(app, "Your files are listed here after the next check.");
+        Assert.False(app.Find<TextBox>("Search Media Files").IsEffectivelyVisible);
+
+        app.Engine.Files = [];
+        app.Engine.SafetyStatus = OverallSafetyStatus.NoMediaFound;
+        await app.VerifyAsync();
+        AssertShown(app, "There are no files to list.");
+
+        await app.StartVerifyingAsync();
+        AssertShown(app, "Your files are listed here after the check.");
+    }
+
+    private static void AssertShown(MainWindowHarness app, params string[] expected)
+    {
+        TextBlock[] texts = FindArea(app).GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible).ToArray();
+        Assert.Equal(expected, texts.Select(text => text.Text));
+        Assert.All(texts, app.AssertFullyVisible);
+    }
+
+    private static int CountTicks(MainWindowHarness app) =>
+        FindArea(app).GetVisualDescendants().OfType<Icon>().Count(icon => icon.IsEffectivelyVisible);
+
+    private static ScrollViewer FindArea(MainWindowHarness app) =>
+        app.Window.GetVisualDescendants().OfType<ScrollViewer>().Single(area => area.Name == "EmptyFileList");
+}

@@ -19,18 +19,20 @@ Every photographer knows the anxiety of formatting a memory card after a shoot.
 
 ## The "Safe to Format" Verdict
 
-After a verification, the banner at the top of the window answers one question: can you format this card?
+After a check, the top of the window answers one question: can you format this card?
 
 - 🟢 **This card is safe to format**: Every photo, video and recording on the card has a match on all your selected backups.
-- 🟡 **Not every file on this card was checked**: Every checked file has a match on all your selected backups, but the file filter left out photos, videos or recordings. Choose a wider filter and verify again.
-- 🟡 **Not every backup was checked**: Every file has a match on the backups that were checked, but you left out a backup that was not connected. Connect it and verify again.
+- 🟡 **Not every file on this card was checked**: Every checked file has a match on all your selected backups, but the file filter left out photos, videos or recordings. Choose a wider filter and check again.
+- 🟡 **Not every backup was checked**: Every file has a match on the backups that were checked, but you left out a backup that was not connected. Connect it and check again.
 - 🟡 **Some backups are missing files**: Every file is on at least one backup (e.g., your laptop SSD), but not on all of them (e.g., your external backup drive).
 - 🔴 **Do not format this card**: One or more files are missing from every backup or have a corrupt copy, or a folder on the card could not be read.
 - 🔵 **Check this card again before you format it**: The card, backups or settings changed after the last verification, so its result no longer applies.
 
-The banner also names the backups that were checked and the ones that were not, for example "Checked 1 of 2 backups: Field SSD. Studio NAS was not connected." The reports say the same.
+It also names the backups that were checked and the ones that were not, for example "Checked 1 of 2 backups: Field SSD. Studio NAS was not connected." The reports say the same.
 
-While an operation runs, the banner shows its progress instead. Errors, drive events and other messages appear below the banner and do not replace the verdict.
+Below the verdict, one strip per backup shows where on the card files are missing or damaged. Click or drag on a strip to list only those files.
+
+While an operation runs, its progress takes the place of the verdict. Errors, drive events and other messages appear below it and do not replace the verdict.
 
 ---
 
@@ -43,7 +45,7 @@ Many photographers rename files during import or use Lightroom / Capture One to 
 Professional workflows follow the 3-2-1 backup rule. ParityProof allows you to check your memory card against multiple destinations simultaneously (e.g., your internal editing drive, a portable field SSD, and a studio NAS). If the card folder lies inside a backup folder, its own files do not count as a backup: each photo needs another copy. Choose both folders through the same drive, because ParityProof cannot tell that a second drive letter or mount shows the same files.
 
 ### 3. One-Click Missing File Transfer
-If a scan reveals that a handful of files were missed during ingest, you do not need to manually find them or re-copy the entire card. Click **"Copy Missing to Backup"** to transfer only the missing files directly to your destination drives with built-in disk space validation.
+If a scan reveals that a handful of files were missed during ingest, you do not need to manually find them or re-copy the entire card. Click **Copy files** next to the verdict (the button says how many, for example **Copy 177 files**) to transfer only the missing files directly to your destination drives with built-in disk space validation.
 
 ### 4. Automatic Card Detection
 Plug in your SD, CFexpress, CFast, or microSD card. ParityProof automatically detects the newly inserted card and prompts you to verify it immediately.
@@ -63,7 +65,7 @@ Focus on what matters without clutter from system files:
 - **Photos and Videos**: Includes high-bitrate video clips, RAW video, and voice memos and other `.wav` recordings.
 - **All Camera Media (with Sidecars)**: Also includes develop sidecars, thumbnails, subtitles and low-resolution proxy files.
 
-The banner and the reports say how many files the filter left out, and of which types. Hidden files and system folders are not counted.
+The verdict and the reports say how many files the filter left out, and of which types. Hidden files and system folders are not counted.
 
 ### 8. Shareable Verification Reports
 Generate professional, timestamped audit reports in **HTML**, **CSV**, or **JSON**. Perfect for Digital Imaging Technicians (DITs), studio archives, or delivering proof of backup to production clients.
@@ -110,7 +112,7 @@ They are in `preferences.json` in the app's data folder: `%LOCALAPPDATA%\ParityP
 
 1. **Select Source**: Choose your camera card or card reader drive. (ParityProof auto-detects newly inserted cards).
 2. **Add Backup Destination(s)**: Select the folder(s) or external drive(s) where you transferred your photos.
-3. **Run Verification**: Click **Run Verification** and check your status banner. If a Quick or deeper check is green, you are safe to format!
+3. **Check**: Click **Check backups** and read the verdict at the top. If a Quick or deeper check is green, you are safe to format!
 
 ---
 

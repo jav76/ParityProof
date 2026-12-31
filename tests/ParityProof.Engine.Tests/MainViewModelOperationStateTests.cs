@@ -400,7 +400,7 @@ public sealed class MainViewModelOperationStateTests
 
             Assert.Equal(SafetyVerdictKind.Partial, vm.Verdict.Kind);
             Assert.True(vm.HasUnprotectedFiles);
-            Assert.Equal("COPY TO BACKUP (3 FILES)", vm.CopyToBackupButtonText);
+            Assert.Equal("Copy 3 files", vm.CopyButtonText);
             Assert.True(vm.CanStartCopy);
             Assert.True(vm.CopyMissingCommand.CanExecute(null));
 
@@ -443,7 +443,7 @@ public sealed class MainViewModelOperationStateTests
             Assert.Equal(1, vm.CorruptCount);
             Assert.Equal(0, vm.MissingCount);
             Assert.True(vm.HasUnprotectedFiles);
-            Assert.Equal("COPY TO BACKUP (1 FILE)", vm.CopyToBackupButtonText);
+            Assert.Equal("Copy 1 file", vm.CopyButtonText);
             Assert.True(vm.CanStartCopy);
             Assert.True(vm.CopyMissingCommand.CanExecute(null));
         });

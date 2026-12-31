@@ -45,6 +45,12 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
     /// </summary>
     public OverallSafetyStatus? SafetyStatus { get; set; }
 
+    public IReadOnlyList<SkippedFileType> SkippedFileTypes { get; set; } = [];
+
+    public IReadOnlyList<string> UnreadableFolders { get; set; } = [];
+
+    public TimeSpan Duration { get; set; } = TimeSpan.FromSeconds(41);
+
     public void Finish() => _finish.SetResult();
 
     /// <summary>
@@ -89,7 +95,11 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
             CorruptFiles: corrupt,
             SafetyStatus: SafetyStatus ??
                 (verified == results.Count ? OverallSafetyStatus.SafeToFormat : OverallSafetyStatus.UnsafeToFormat),
-            Duration: TimeSpan.FromSeconds(41));
+            Duration: Duration)
+        {
+            SkippedFileTypes = SkippedFileTypes,
+            UnreadableFolders = UnreadableFolders
+        };
         return (summary, results);
     }
 

@@ -324,7 +324,7 @@ public sealed partial class MainViewModel
 
         int selectedFile = SelectedMediaItem is null ? -1 : AllItems.IndexOf(SelectedMediaItem);
         bool wasInspectorOpen = IsInspectorOpen;
-        ShowFiles(ParityMap.Build(map.Files, renamed.Checked, CARD_MAP_CELL_COUNT), renamed.Checked);
+        ShowFiles(ParityMap.Build(map.Files, renamed.Checked, _cardMapCellCount), renamed.Checked);
         ApplyFileFilter();
         if (selectedFile >= 0)
         {

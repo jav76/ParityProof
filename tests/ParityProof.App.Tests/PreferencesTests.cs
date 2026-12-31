@@ -208,7 +208,7 @@ public sealed class PreferencesTests : IDisposable
             Assert.False(vm.ScanDuplicatesDuringVerification);
             Assert.False(vm.ShowSizeColumn);
             Assert.True(vm.ShowTypeColumn);
-            Assert.Equal((340, 360), (vm.SidebarWidth, vm.InspectorWidth));
+            Assert.Equal((300, 360), (vm.SidebarWidth, vm.InspectorWidth));
             Assert.Equal(defaultSize, window.ClientSize);
         });
     }
@@ -368,7 +368,7 @@ public sealed class PreferencesTests : IDisposable
 
             Assert.Equal("Super-Fast", Assert.IsType<VerificationModeOption>(modes.SelectedItem).Name);
             Assert.Contains(filter.GetVisualDescendants().OfType<TextBlock>(), text => text.Text == "Photos and Videos");
-            Assert.Equal("Super-Fast", vm.DisplayedScanMode);
+            Assert.Equal(VerificationMode.SuperFast, vm.SelectedMode);
             Assert.Equal(SafetyVerdictKind.NotChecked, vm.Verdict.Kind);
             Assert.False(vm.HasResults);
             Assert.False(vm.HasNotice);
@@ -449,7 +449,7 @@ public sealed class PreferencesTests : IDisposable
             Assert.Same(FilterPreset.PhotosOnly, vm.SelectedPreset);
             Assert.False(vm.ScanDuplicatesDuringVerification);
             Assert.True(vm.ShowSizeColumn);
-            Assert.Equal((340, 360), (vm.SidebarWidth, vm.InspectorWidth));
+            Assert.Equal((300, 360), (vm.SidebarWidth, vm.InspectorWidth));
             Assert.Equal(WindowState.Normal, window.WindowState);
             Assert.Equal(defaultSize, window.ClientSize);
         }

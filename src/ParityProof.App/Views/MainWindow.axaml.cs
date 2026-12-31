@@ -77,7 +77,10 @@ public partial class MainWindow : Window
             {
                 _closeRequested = false;
                 Close();
+                return;
             }
+
+            Dispatcher.UIThread.Post(MoveLostFocus, DispatcherPriority.Loaded);
         }
         else if (e.PropertyName == nameof(MainViewModel.ShowCancelConfirmation))
         {
@@ -88,21 +91,21 @@ public partial class MainWindow : Window
         }
         else if (e.PropertyName == nameof(MainViewModel.BackupQuestion))
         {
-            Dispatcher.UIThread.Post(MoveFocusForBackupQuestion, DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(MoveLostFocus, DispatcherPriority.Loaded);
         }
     }
 
-    // The question comes after a click on a button that is disabled by then, and hides itself when it is answered. Both
-    // would lose the keyboard focus.
-    private void MoveFocusForBackupQuestion()
+    // A button that starts or ends an operation is hidden or disabled by that, and a question about a backup hides itself
+    // when it is answered. All of them would lose the keyboard focus.
+    private void MoveLostFocus()
     {
         if (_viewModel?.HasBackupQuestion == true)
         {
-            BackupQuestionPanel.FocusFirstAnswer();
+            VerdictArea.FocusBackupQuestion();
         }
         else if (FocusManager?.GetFocusedElement() is null)
         {
-            (_viewModel?.IsOperationActive == true ? PauseButton : VerifyButton).Focus();
+            (_viewModel?.IsOperationActive == true ? PauseButton : CheckButton).Focus();
         }
     }
 

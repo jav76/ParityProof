@@ -16,32 +16,30 @@
     </Style>
 
     <!-- The colored edge shows the state. Text stays on a neutral surface, because white on a status color is hard to read. -->
-    <Style Selector="Border.banner, Border.notice">
-        <Setter Property="Background" Value="{DynamicResource SurfacePanel}"/>
-        <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}"/>
-    </Style>
-    <Style Selector="Border.banner">
+    <Style Selector="Border.verdict">
         <Setter Property="BorderBrush" Value="{DynamicResource StatusNotChecked}"/>
         <Setter Property="BorderThickness" Value="10,0,0,0"/>
-        <Setter Property="Padding" Value="{StaticResource PanelPadding}"/>
+        <Setter Property="Padding" Value="20,0,0,0"/>
     </Style>
-    <Style Selector="Border.banner.safe">
+    <Style Selector="Border.verdict.safe">
         <Setter Property="BorderBrush" Value="{DynamicResource StatusVerified}"/>
     </Style>
-    <Style Selector="Border.banner.partial, Border.banner.incomplete">
+    <Style Selector="Border.verdict.partial, Border.verdict.incomplete">
         <Setter Property="BorderBrush" Value="{DynamicResource StatusPartial}"/>
     </Style>
-    <Style Selector="Border.banner.unsafe">
+    <Style Selector="Border.verdict.unsafe">
         <Setter Property="BorderBrush" Value="{DynamicResource StatusMissing}"/>
     </Style>
     <!-- Last, so that an old verdict never colors a running operation -->
-    <Style Selector="Border.banner.operation">
+    <Style Selector="Border.verdict.operation">
         <Setter Property="BorderBrush" Value="{DynamicResource ControlAccent}"/>
     </Style>
 
     <Style Selector="Border.notice">
+        <Setter Property="Background" Value="{DynamicResource SurfacePanel}"/>
         <Setter Property="BorderBrush" Value="{DynamicResource ControlAccent}"/>
         <Setter Property="BorderThickness" Value="4,0,0,0"/>
+        <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}"/>
         <Setter Property="Padding" Value="12,6"/>
     </Style>
     <Style Selector="Border.notice.warning">
@@ -49,6 +47,29 @@
     </Style>
     <Style Selector="Border.notice.error">
         <Setter Property="BorderBrush" Value="{DynamicResource StatusMissing}"/>
+    </Style>
+
+    <!-- Goes from edge to edge, with a line above and below -->
+    <Style Selector="Border.band">
+        <Setter Property="Background" Value="{DynamicResource SurfacePanel}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+        <Setter Property="BorderThickness" Value="0,1"/>
+    </Style>
+
+    <!-- The edge of a side panel, which can be dragged. The line is on its outer side. -->
+    <Style Selector="Border.handle">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+        <Setter Property="Cursor" Value="SizeWestEast"/>
+    </Style>
+    <Style Selector="Border.handle.left">
+        <Setter Property="BorderThickness" Value="1,0,0,0"/>
+    </Style>
+    <Style Selector="Border.handle.right">
+        <Setter Property="BorderThickness" Value="0,0,1,0"/>
+    </Style>
+    <Style Selector="Border.handle:pointerover">
+        <Setter Property="BorderBrush" Value="{DynamicResource TextMuted}"/>
     </Style>
 
     <Style Selector="Border.badge">
@@ -59,8 +80,8 @@
 
     <!-- A figure with its name above it -->
     <Style Selector="HeaderedContentControl.total">
-        <Setter Property="FontSize" Value="{StaticResource FontSizeTitle}"/>
-        <Setter Property="Padding" Value="12,8"/>
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+        <Setter Property="Padding" Value="10,6"/>
         <Setter Property="Template">
             <ControlTemplate>
                 <Border Background="{DynamicResource SurfacePanel}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
@@ -74,11 +95,6 @@
             </ControlTemplate>
         </Setter>
     </Style>
-    <Style Selector="HeaderedContentControl.total.compact">
-        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
-        <Setter Property="Padding" Value="10,6"/>
-    </Style>
-
     <Style Selector="ProgressBar.operation">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
         <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
@@ -94,6 +110,14 @@
 
     <Style Selector="TextBlock.heading.verdict">
         <Setter Property="FontSize" Value="{StaticResource FontSizeVerdict}"/>
+    </Style>
+
+    <!-- The name of a group of settings -->
+    <Style Selector="TextBlock.section">
+        <Setter Property="FontFamily" Value="{StaticResource FontHeading}"/>
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
     </Style>
 
     <Style Selector="TextBlock.supporting">
@@ -192,19 +216,18 @@
 
     <!-- One of several views. A radio button, so that screen readers announce which one is selected. -->
     <Style Selector="RadioButton.tab">
-        <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
         <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
         <Setter Property="Background" Value="Transparent"/>
         <Setter Property="BorderBrush" Value="Transparent"/>
-        <Setter Property="BorderThickness" Value="1"/>
-        <Setter Property="CornerRadius" Value="{StaticResource ControlRadius}"/>
-        <Setter Property="Padding" Value="10,6"/>
+        <Setter Property="BorderThickness" Value="0,0,0,2"/>
+        <Setter Property="Padding" Value="10,7"/>
         <Setter Property="MinHeight" Value="0"/>
         <Setter Property="Template">
             <ControlTemplate>
                 <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
                                   Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                                  BorderThickness="{TemplateBinding BorderThickness}"
                                   Padding="{TemplateBinding Padding}"/>
             </ControlTemplate>
         </Setter>
@@ -213,8 +236,7 @@
         </Style>
         <Style Selector="^:checked">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
-            <Setter Property="Background" Value="{DynamicResource SurfaceRaised}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource TextPrimary}"/>
         </Style>
     </Style>
 
@@ -289,15 +311,14 @@
 
     <Style Selector="DataGrid.files">
         <Setter Property="Background" Value="{DynamicResource SurfaceWindow}"/>
-        <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
-        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderThickness" Value="0"/>
         <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource Line}"/>
 
         <Style Selector="^ DataGridColumnHeader">
             <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
             <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}"/>
             <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
-            <Setter Property="Background" Value="{DynamicResource SurfacePanel}"/>
+            <Setter Property="Background" Value="{DynamicResource SurfaceWindow}"/>
             <Setter Property="SeparatorBrush" Value="{DynamicResource Line}"/>
         </Style>
         <!-- The arrow for the sort order goes into the empty space before the name, because a backup column has no other. -->

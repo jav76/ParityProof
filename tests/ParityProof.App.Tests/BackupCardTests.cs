@@ -93,7 +93,7 @@ public sealed class BackupCardTests : MainWindowTest
         MainWindowHarness app = Open(width, height, backupCount);
         app.Engine.Files = [MediaStatus.Verified];
         Directory.Delete(app.ViewModel.Destinations[0].RootPath);
-        Button verify = app.Find<Button>("Verify Backups");
+        Button verify = app.Find<Button>("Check ");
         verify.Focus(NavigationMethod.Tab);
 
         Press(app, PhysicalKey.Enter);

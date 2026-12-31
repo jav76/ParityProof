@@ -84,7 +84,7 @@ public sealed class SafetyVerdictTests
         Assert.Equal(
             "The only checked file has a good copy on every backup. " +
             "The file filter left out 40 files that were not checked (.mp4). " +
-            "Choose a wider filter and verify again before you format the card.",
+            "Choose a wider filter and check again before you format the card.",
             verdict.Explanation);
     }
 
@@ -201,7 +201,7 @@ public sealed class SafetyVerdictTests
         Assert.Equal("Not every backup was checked", verdict.Headline);
         Assert.Equal(
             "All 128 files have a good copy on every checked backup. Checked 1 of 2 backups: SSD. NAS was not connected. " +
-            "Connect it and verify again before you format the card.",
+            "Connect it and check again before you format the card.",
             verdict.Explanation);
         Assert.Equal(verdict, SafetyVerdict.From(summary with { SafetyStatus = OverallSafetyStatus.SafeToFormat }));
     }
@@ -219,7 +219,7 @@ public sealed class SafetyVerdictTests
             "The only checked file has a good copy on every checked backup. " +
             "The file filter left out 40 files that were not checked (.mp4). " +
             "Checked 1 of 3 backups: SSD. NAS and T7 were not connected. " +
-            "Connect every backup, choose a wider filter and verify again before you format the card.",
+            "Connect every backup, choose a wider filter and check again before you format the card.",
             verdict.Explanation);
     }
 
@@ -251,7 +251,7 @@ public sealed class SafetyVerdictTests
     {
         Assert.Equal("Not checked yet", SafetyVerdict.NotChecked.Headline);
         Assert.Equal(
-            "Choose the card and its backups, then run a verification before you format the card.",
+            "Choose the card and its backups, then check them before you format the card.",
             SafetyVerdict.NotChecked.Explanation);
     }
 

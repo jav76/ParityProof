@@ -32,7 +32,7 @@ public sealed class BackupColumnTests : MainWindowTest
     public async Task EveryBackupOfTheCheck_HasAColumnAfterTheOverallStatus(int backupCount)
     {
         MainWindowHarness app = Open(1440, 900, backupCount);
-        Assert.Equal(["Type", "File", "Size", "Status", "Folder"], GetHeaders(app));
+        Assert.Empty(GetHeaders(app));
 
         app.Engine.Files = [MediaStatus.Verified, MediaStatus.Missing];
         await app.VerifyAsync();
@@ -154,7 +154,7 @@ public sealed class BackupColumnTests : MainWindowTest
 
         app.ViewModel.Destinations[0].IsEnabled = false;
         app.Settle();
-        Assert.Equal(["Type", "File", "Size", "Status", "Folder"], GetHeaders(app));
+        Assert.Empty(GetHeaders(app));
 
         await app.VerifyAsync();
         Assert.Equal(["Type", "File", "Size", "Status", "Backup 2", "Folder"], GetHeaders(app));
@@ -162,7 +162,7 @@ public sealed class BackupColumnTests : MainWindowTest
 
         app.ViewModel.Destinations[0].IsEnabled = true;
         AddBackup(app, "Backup 3");
-        Assert.Equal(["Type", "File", "Size", "Status", "Folder"], GetHeaders(app));
+        Assert.Empty(GetHeaders(app));
 
         await app.VerifyAsync();
         Assert.Equal(["Type", "File", "Size", "Status", "Backup 1", "Backup 2", "Backup 3", "Folder"], GetHeaders(app));
@@ -245,7 +245,7 @@ public sealed class BackupColumnTests : MainWindowTest
 
     [AvaloniaTheory]
     [InlineData(960, 650, 1, true)]
-    [InlineData(960, 650, 2, false)]
+    [InlineData(960, 650, 2, true)]
     [InlineData(960, 650, 3, false)]
     [InlineData(960, 650, 5, false)]
     [InlineData(1440, 900, 2, true)]

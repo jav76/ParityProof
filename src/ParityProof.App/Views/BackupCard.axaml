@@ -6,7 +6,7 @@
              x:Class="ParityProof.App.Views.BackupCard"
              x:DataType="vm:BackupDestinationViewModel"
              AutomationProperties.AccessibilityView="Raw" ClipToBounds="False">
-    <Border Classes="panel" Padding="10,8">
+    <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="0,10">
         <StackPanel Spacing="6">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                 <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" Margin="0,0,8,0" VerticalAlignment="Center"

@@ -214,6 +214,29 @@ public sealed class ParityMapTests
         Assert.Equal([new ParityMapLabel(0, "0001"), new ParityMapLabel(2, "0002")], map.AxisLabels);
     }
 
+    [Fact]
+    public void WithCellCount_DividesTheSameFilesAndKeepsEveryStatus()
+    {
+        List<VerificationResultItem> results = Enumerable.Range(1, 100)
+            .Select(number => Result($"100CANON/IMG_{number:0000}.CR3", (Studio, number == 73 ? MediaStatus.Missing : MediaStatus.Verified)))
+            .Reverse()
+            .ToList();
+        ParityMap map = ParityMap.Build(results, [Studio], 10);
+        Assert.Equal(10, map.CellCount);
+
+        ParityMap fine = map.WithCellCount(50);
+
+        Assert.Equal(50, fine.CellCount);
+        Assert.Equal(map.Files, fine.Files);
+        ParityMapRow row = Assert.Single(fine.Rows);
+        Assert.Equal("Studio NAS", row.Destination.Name);
+        Assert.Equal(50, row.Cells.Count);
+        Assert.Equal(100, row.Cells.Sum(cell => cell.FileCount));
+        ParityMapCell problem = Assert.Single(row.Cells, cell => cell.Status == MediaStatus.Missing);
+        Assert.Equal((72, 1), (problem.FirstFileIndex, problem.MissingCount));
+        Assert.Equal(100, map.WithCellCount(1000).CellCount);
+    }
+
     private static void AssertOrder(params string[] expected)
     {
         VerificationResultItem[] reversed = expected.Reverse().Select(path => Result(path)).ToArray();

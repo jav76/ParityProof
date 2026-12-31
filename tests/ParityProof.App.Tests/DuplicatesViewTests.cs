@@ -58,6 +58,28 @@ public sealed class DuplicatesViewTests : MainWindowTest
             $"\"{text.Text}\" needs {text.TextLayout.Width:F1} px and has {text.Bounds.Width:F1}"));
     }
 
+    [AvaloniaFact]
+    public async Task Scan_CanBeStartedAndRepeatedHere()
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 1);
+        app.WriteCardPhoto();
+        app.DuplicateAnalyzer.Result = CreateResult();
+        app.ViewModel.ActiveTab = "Duplicates";
+        app.Settle();
+        Assert.False(app.Find<Button>("Scan for duplicates again").IsEffectivelyVisible);
+
+        app.Click("Scan for duplicates");
+        await app.WaitUntilOperationEndsAsync();
+        Assert.Contains("IMG_0001.CR3", ShownGroups(app));
+        app.AssertFullyVisible(app.Find<Button>("Scan for duplicates again"));
+
+        app.DuplicateAnalyzer.Result = DuplicateAnalysisResult.Empty;
+        app.Click("Scan again");
+        await app.WaitUntilOperationEndsAsync();
+        Assert.True(app.ViewModel.IsDuplicateAllClear);
+        app.AssertFullyVisible(app.Find<Button>("Scan for duplicates again"));
+    }
+
     internal static DuplicateAnalysisResult CreateResult()
     {
         DuplicateGroup[] groups =

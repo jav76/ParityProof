@@ -148,40 +148,21 @@ public sealed class EnumToBooleanConverterTests
     }
 
     [Fact]
-    public void MainViewModel_SelectedMode_UpdatesDisplayedScanMode_WhenNoResults()
-    {
-        using MainViewModel vm = TestViewModel.Create();
-        Assert.Equal(VerificationMode.Quick, vm.SelectedMode);
-        Assert.Equal("Quick", vm.DisplayedScanMode);
-
-        vm.SelectedMode = VerificationMode.SuperFast;
-        Assert.Equal("Super-Fast", vm.DisplayedScanMode);
-
-        vm.SelectedMode = VerificationMode.Deep;
-        Assert.Equal("Deep Probe", vm.DisplayedScanMode);
-
-        vm.SelectedMode = VerificationMode.Full;
-        Assert.Equal("Full", vm.DisplayedScanMode);
-    }
-
-    [Fact]
-    public void MainViewModel_SelectedMode_WhenResultsPresent_ClearsResultsAndShowsNewMode()
+    public void MainViewModel_SelectedMode_WhenResultsPresent_ClearsResults()
     {
         using MainViewModel vm = TestViewModel.Create();
         vm.SelectedMode = VerificationMode.SuperFast;
-        Assert.Equal("Super-Fast", vm.DisplayedScanMode);
 
         vm.HasResults = true;
 
         vm.SelectedMode = VerificationMode.Full;
 
         Assert.False(vm.HasResults);
-        Assert.Equal("Full", vm.DisplayedScanMode);
         Assert.Equal(VerificationMode.Full, vm.SelectedMode);
     }
 
     [Fact]
-    public void MainViewModel_VerifyAsync_ExecutesWithSelectedMode_AndUpdatesDisplayedScanMode()
+    public void MainViewModel_VerifyAsync_ExecutesWithSelectedMode_AndNamesItInTheFacts()
     {
         UiThreadSimulator.Run(async () =>
         {
@@ -204,21 +185,21 @@ public sealed class EnumToBooleanConverterTests
                 vm.AddDestinationCommand.Execute(destDir);
 
                 vm.SelectedMode = VerificationMode.SuperFast;
-                Assert.Equal("Super-Fast", vm.DisplayedScanMode);
+                Assert.Null(vm.CheckFacts);
 
                 await vm.VerifyCommand.ExecuteAsync(null);
 
                 Assert.True(vm.HasResults);
                 Assert.Equal(1, vm.VerifiedCount);
-                Assert.Equal("Super-Fast", vm.DisplayedScanMode);
+                Assert.StartsWith("Super-Fast check of 1 file (1 KB) in ", vm.CheckFacts);
 
                 vm.SelectedMode = VerificationMode.Full;
                 Assert.False(vm.HasResults);
-                Assert.Equal("Full", vm.DisplayedScanMode);
+                Assert.Null(vm.CheckFacts);
 
                 await vm.VerifyCommand.ExecuteAsync(null);
                 Assert.True(vm.HasResults);
-                Assert.Equal("Full", vm.DisplayedScanMode);
+                Assert.StartsWith("Full check of 1 file (1 KB) in ", vm.CheckFacts);
             }
             finally
             {
@@ -231,7 +212,7 @@ public sealed class EnumToBooleanConverterTests
     }
 
     [Fact]
-    public async Task MainViewModel_ScanDuplicatesAsync_ExecutesWithSelectedMode_AndUpdatesDisplayedScanMode()
+    public async Task MainViewModel_ScanDuplicatesAsync_ShowsNoFactsAboutACheck()
     {
         string tempDir = Path.Combine(Path.GetTempPath(), "pp_dup_test_" + Guid.NewGuid().ToString("N"));
         string sourceDir = Path.Combine(tempDir, "source");
@@ -252,11 +233,11 @@ public sealed class EnumToBooleanConverterTests
             vm.AddDestinationCommand.Execute(destDir);
 
             vm.SelectedMode = VerificationMode.Full;
-            Assert.Equal("Full", vm.DisplayedScanMode);
 
             await vm.ScanDuplicatesCommand.ExecuteAsync(null);
 
-            Assert.Equal("Full", vm.DisplayedScanMode);
+            Assert.True(vm.HasDuplicateScanResult);
+            Assert.Null(vm.CheckFacts);
         }
         finally
         {

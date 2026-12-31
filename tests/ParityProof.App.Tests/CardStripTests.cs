@@ -1,0 +1,215 @@
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using ParityProof.App.Controls;
+using ParityProof.App.ViewModels;
+using ParityProof.Core.Enums;
+using ParityProof.Core.Models;
+using Xunit;
+
+namespace ParityProof.App.Tests;
+
+/// <summary>
+/// The parity strip in the window, with the real view model behind it.
+/// </summary>
+public sealed class CardStripTests : MainWindowTest
+{
+    [AvaloniaFact]
+    public async Task BeforeACheck_OneLanePerBackupInUseSaysNotChecked()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 3);
+        app.ViewModel.Destinations[1].IsEnabled = false;
+        app.ViewModel.Destinations[2].Name = "Studio NAS";
+        app.Settle();
+        AssertUnchecked(app, "Backup 1", "Studio NAS");
+
+        app.Engine.Files = [MediaStatus.Verified];
+        await app.VerifyAsync();
+        Assert.Null(FindStrip(app).Progress);
+        Assert.Equal(["Backup 1", "Studio NAS"], FindStrip(app).Map!.Rows.Select(row => row.Destination.Name));
+
+        app.ViewModel.SelectedMode = VerificationMode.Full;
+        app.Settle();
+        Assert.Null(FindStrip(app).Map);
+        AssertUnchecked(app, "Backup 1", "Studio NAS");
+    }
+
+    [AvaloniaFact]
+    public void WithoutABackup_ThereIsNoStrip()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 0);
+        Assert.DoesNotContain(app.Window.GetVisualDescendants(), visual => visual is ParityStrip);
+
+        app.ViewModel.AddDestination(app.CreateDirectory("Archive"));
+        app.Settle();
+        AssertUnchecked(app, "Archive");
+
+        app.ViewModel.RemoveDestinationCommand.Execute(app.ViewModel.Destinations[0]);
+        app.Settle();
+        Assert.False(FindStrip(app).IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task ACardWithoutMedia_IsShownAsNotChecked()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 1);
+        app.Engine.SafetyStatus = OverallSafetyStatus.NoMediaFound;
+
+        await app.VerifyAsync();
+
+        AssertUnchecked(app, "Backup 1");
+    }
+
+    [AvaloniaFact]
+    public async Task WhileAnOperationRuns_TheStripOfTheOldResultIsHidden()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 1);
+        app.Engine.Files = [MediaStatus.Verified];
+        await app.VerifyAsync();
+        Assert.True(FindStrip(app).IsEffectivelyVisible);
+
+        await app.StartScanningDuplicatesAsync();
+
+        Assert.False(FindStrip(app).IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public async Task Dragging_ListsTheSelectedFilesAndNamesThem()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 2);
+        app.Engine.Files = Enumerable.Repeat(MediaStatus.Verified, 100).ToArray();
+        app.Engine.StatusOnBackup = (file, backup) => backup == 1 && file == 45 ? MediaStatus.Missing : MediaStatus.Verified;
+        await app.VerifyAsync();
+        Rect list = app.BoundsInWindow(FindStrip(app));
+
+        Drag(app, 0.45, 0.55);
+
+        ParityMapRange range = Assert.NotNull(app.ViewModel.SelectedRange);
+        Assert.Equal(range, FindStrip(app).Selection);
+        Assert.InRange(range.FileCount, 5, 20);
+        Assert.Equal(range.FileCount, app.ViewModel.FilteredItems.Count);
+        Assert.Equal(list, app.BoundsInWindow(FindStrip(app)));
+        string expected = $"Showing only frames {range.FirstFileIndex + 1:0000} to {range.FirstFileIndex + range.FileCount:0000}";
+        app.AssertFullyVisible(FindText(app, expected));
+        app.AssertFullyVisible(FindText(app, "Do not format this card"));
+        Assert.Equal((100, 99, 1), (app.ViewModel.TotalFiles, app.ViewModel.VerifiedCount, app.ViewModel.PartialCount));
+
+        app.ViewModel.ActiveTab = "Missing";
+        app.Settle();
+        app.AssertFullyVisible(FindText(app, "No files match this filter."));
+
+        app.Click("Clear");
+        Assert.Null(FindStrip(app).Selection);
+    }
+
+    [AvaloniaFact]
+    public async Task TheSelectedFile_IsMarkedInTheStrip()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 1);
+        app.Engine.Files = [MediaStatus.Verified, MediaStatus.Missing];
+        await app.VerifyAsync();
+
+        app.ViewModel.SelectedMediaItem = app.ViewModel.FilteredItems[0];
+        app.Settle();
+
+        Assert.Equal("DCIM/100EOSR5/IMG_0002.CR3", FindStrip(app).HighlightedFile?.SourceFile.RelativePath);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(5000)]
+    [InlineData(150)]
+    public async Task CellsFollowTheWidthOfTheWindow_AndTheSelectionStays(int fileCount)
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 2);
+        app.Engine.Files = Enumerable.Repeat(MediaStatus.Verified, fileCount).ToArray();
+        await app.VerifyAsync();
+        await WaitForCellsAsync(app);
+        int wideCells = FindStrip(app).Map!.CellCount;
+        Assert.InRange(wideCells, 150, 220);
+        Drag(app, 0.3, 0.6);
+        ParityMapRange? selection = app.ViewModel.SelectedRange;
+        Assert.NotNull(selection);
+
+        app.Window.Width = 960;
+        app.Settle();
+        await WaitForCellsAsync(app);
+
+        Assert.InRange(FindStrip(app).Map!.CellCount, 90, 120);
+        Assert.Equal(selection, app.ViewModel.SelectedRange);
+        Assert.Equal(selection, FindStrip(app).Selection);
+        Assert.Equal(selection.Value.FileCount, app.ViewModel.FilteredItems.Count);
+        Assert.Same(app.ViewModel.AllItems[^1].Item, FindStrip(app).Map!.Files[^1]);
+
+        app.Window.Width = 1440;
+        app.Settle();
+        await WaitForCellsAsync(app);
+        Assert.Equal(wideCells, FindStrip(app).Map!.CellCount);
+    }
+
+    // Results that are gone must not come back from a map that was still being divided.
+    [AvaloniaFact]
+    public async Task InputsThatChangeWhileCellsAreDivided_LeaveNoOldStrip()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 1);
+        app.Engine.Files = Enumerable.Repeat(MediaStatus.Verified, 20000).ToArray();
+        await app.VerifyAsync();
+        await WaitForCellsAsync(app);
+
+        app.ViewModel.FitCardMap(50);
+        app.ViewModel.SelectedMode = VerificationMode.Full;
+        await Task.Delay(200, TestContext.Current.CancellationToken);
+        app.Settle();
+
+        Assert.Null(app.ViewModel.CardMap);
+        AssertUnchecked(app, "Backup 1");
+    }
+
+    private static void AssertUnchecked(MainWindowHarness app, params string[] backups)
+    {
+        ParityStrip strip = FindStrip(app);
+        app.AssertFullyVisible(strip);
+        Assert.Equal(backups.Select(name => new ParityStripProgress(name, 0, 0)), strip.Progress);
+        Assert.Equal(
+            [StatusKind.NotChecked],
+            strip.GetVisualDescendants().OfType<StatusMark>().Where(mark => mark.IsEffectivelyVisible).Select(mark => mark.Status));
+    }
+
+    private static async Task WaitForCellsAsync(MainWindowHarness app)
+    {
+        ParityStrip strip = FindStrip(app);
+        while (strip.Map!.CellCount != Math.Min(strip.CellCapacity, strip.Map.Files.Count))
+        {
+            await Task.Delay(5, TestContext.Current.CancellationToken);
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        app.Settle();
+    }
+
+    private static void Drag(MainWindowHarness app, double from, double to)
+    {
+        Rect strip = app.BoundsInWindow(FindStrip(app));
+        app.Window.MouseDown(At(from), MouseButton.Left);
+        for (int step = 1; step <= 10; step++)
+        {
+            app.Window.MouseMove(At(from + ((to - from) * step / 10)));
+        }
+
+        app.Window.MouseUp(At(to), MouseButton.Left);
+        app.Settle();
+
+        Point At(double share) => new(strip.Left + (strip.Width * share), strip.Top + 45);
+    }
+
+    private static ParityStrip FindStrip(MainWindowHarness app) => app.Find<ParityStrip>("Card by backup");
+
+    private static TextBlock FindText(MainWindowHarness app, string text) =>
+        app.Window.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Text == text && block.IsEffectivelyVisible);
+}
