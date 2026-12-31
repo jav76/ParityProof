@@ -132,9 +132,10 @@ public sealed partial class MainViewModel
             // The user has asked for the operation already, so connecting the right drive is all that was left to do.
             _ = StartAgainAsync(question, question.TurnedOff);
         }
-        else if (question.IsAboutADifferentDrive && question.Backups[0].Availability == BackupAvailability.NotConnected)
+        else if (question.IsAboutADifferentDrive && question.Backups[0].Availability == BackupAvailability.NotConnected &&
+            !GetWantedBackups(question.TurnedOff).Any(backup => backup.IsChecking))
         {
-            // There is no drive to use anymore.
+            // There is no drive to use anymore. While another backup has not answered, nobody knows if it is there.
             BackupQuestion updated = AskAbout(GetWantedBackups(question.TurnedOff), question.TurnedOff, question.Start);
             BackupQuestion = question.IsAboutARefusedCopy ? AskToCheckInsteadOfCopying(updated) : updated;
         }
@@ -165,7 +166,9 @@ public sealed partial class MainViewModel
             backup.Availability = BackupAvailability.Checking;
         }
 
-        (BackupFolder folder, string problem) = await read.ConfigureAwait(true);
+        // Always later: whoever asked for the look can still be in the middle of an operation.
+        (BackupFolder folder, string problem) = await read.ConfigureAwait(
+            ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding);
         if (backup.IsLatestReading(reading))
         {
             backup.Show(folder, problem);
@@ -181,7 +184,7 @@ public sealed partial class MainViewModel
     {
         if (_usedBackupIds.Remove(backup.Id))
         {
-            InvalidateVerificationResults($"{backup.Name} {change}");
+            InvalidateVerificationResults($"{GetDistinctName(backup)} {change}");
         }
     }
 
@@ -268,7 +271,14 @@ public sealed partial class MainViewModel
     private List<BackupDestinationViewModel> GetWantedBackups(IReadOnlyList<string> turnedOff) =>
         Destinations.Where(backup => backup.IsEnabled && !turnedOff.Contains(backup.Id)).ToList();
 
-    private static BackupQuestion AskAbout(
+    // The names of the verdict and the reports.
+    private IReadOnlyList<BackupDestination> NameBackups() =>
+        BackupNames.MakeDistinct(Destinations.Select(backup => backup.ToModel()).ToList());
+
+    private string GetDistinctName(BackupDestinationViewModel backup) =>
+        NameBackups().FirstOrDefault(named => named.Id == backup.Id)?.Name ?? backup.Name;
+
+    private BackupQuestion AskAbout(
         IReadOnlyList<BackupDestinationViewModel> wanted,
         IReadOnlyList<string> turnedOff,
         Func<IReadOnlyList<string>, Task> start)
@@ -277,42 +287,44 @@ public sealed partial class MainViewModel
         List<BackupDestinationViewModel> backups = differentDrive is null
             ? wanted.Where(backup => backup.Availability != BackupAvailability.Connected).ToList()
             : [differentDrive];
-        bool canTurnOff = wanted.Count > backups.Count;
-        string names = string.Join(", ", backups.Select(backup => backup.Name));
-        string message;
-        string detail;
-        if (differentDrive is null)
-        {
-            message = $"{names} {(backups.Count == 1 ? "is" : "are")} not connected.";
-            detail = $"Connect {(backups.Count == 1 ? "it" : "them")} to continue";
-        }
-        else
-        {
-            message = $"{names} is on a different drive than before.";
-            detail = $"Connect the right drive to continue, or use this one if {differentDrive.RootPath} is the right folder";
-        }
-
-        detail += canTurnOff
-            ? $". You can also turn {(backups.Count == 1 ? "it" : "them")} off for this run. The result will say so."
-            : ".";
-        return new BackupQuestion(
-            message,
-            detail,
-            canTurnOff,
+        return WithText(new BackupQuestion(
+            Message: string.Empty,
+            Detail: string.Empty,
+            CanTurnOff: wanted.Count > backups.Count,
             IsAboutADifferentDrive: differentDrive is not null,
             backups,
             turnedOff,
             IsAboutARefusedCopy: false,
-            start);
+            start));
     }
 
-    private BackupQuestion AskToCheckInsteadOfCopying(BackupQuestion question) => question with
+    private BackupQuestion AskToCheckInsteadOfCopying(BackupQuestion question) =>
+        WithText(question with { IsAboutARefusedCopy = true, Start = StartVerificationAsync });
+
+    private BackupQuestion WithText(BackupQuestion question)
     {
-        Message = $"Nothing was copied. {question.Message}",
-        Detail = $"{question.Detail} The card is then checked again.",
-        IsAboutARefusedCopy = true,
-        Start = StartVerificationAsync
-    };
+        string names = string.Join(", ", question.Backups.Select(GetDistinctName));
+        bool isAboutOne = question.Backups.Count == 1;
+        string message;
+        string detail;
+        if (question.IsAboutADifferentDrive)
+        {
+            message = $"{names} is on a different drive than before.";
+            detail = $"Connect the right drive to continue, or use this one if {question.Backups[0].RootPath} is the right folder";
+        }
+        else
+        {
+            message = $"{names} {(isAboutOne ? "is" : "are")} not connected.";
+            detail = $"Connect {(isAboutOne ? "it" : "them")} to continue";
+        }
+
+        detail += question.CanTurnOff
+            ? $". You can also turn {(isAboutOne ? "it" : "them")} off for this run. The result will say so."
+            : ".";
+        return question.IsAboutARefusedCopy
+            ? question with { Message = $"Nothing was copied. {message}", Detail = $"{detail} The card is then checked again." }
+            : question with { Message = message, Detail = detail };
+    }
 
     private Task StartAgainAsync(BackupQuestion question, IReadOnlyList<string> turnedOff)
     {
@@ -346,15 +358,47 @@ public sealed partial class MainViewModel
     [RelayCommand]
     private void DismissBackupQuestion() => BackupQuestion = null;
 
-    // A name is not an input of the check, so the results stay and only show the new one.
-    private void RenameInResults()
+    // A name is not an input of the check, so the results and the question stay and only show the new one.
+    private void ShowNewNames()
+    {
+        if (BackupQuestion is { } question)
+        {
+            BackupQuestion = WithText(question);
+        }
+
+        IReadOnlyList<BackupDestination> named = NameBackups();
+        RenameInDuplicates(named);
+        RenameInResults(named);
+    }
+
+    private void RenameInDuplicates(IReadOnlyList<BackupDestination> named)
+    {
+        if (AllDuplicateGroups.Count == 0)
+        {
+            return;
+        }
+
+        List<DuplicateGroup> groups = AllDuplicateGroups
+            .Select(group => group.Group with { Files = group.Group.Files.Select(Rename).ToList() })
+            .ToList();
+        AllDuplicateGroups.ReplaceAll(groups.Select(group => new DuplicateGroupViewModel(group)).ToList());
+        ApplyDuplicateFilter();
+        if (LastVerificationSummary?.DuplicateAnalysis is { } analysis)
+        {
+            LastVerificationSummary = LastVerificationSummary with { DuplicateAnalysis = analysis with { Groups = groups } };
+        }
+
+        DuplicateFileItem Rename(DuplicateFileItem file) =>
+            file with { DestinationName = named.First(backup => backup.Id == file.DestinationId).Name };
+    }
+
+    private void RenameInResults(IReadOnlyList<BackupDestination> named)
     {
         if (LastVerificationSummary?.Backups is not { } coverage || CardMap is not { } map)
         {
             return;
         }
 
-        IReadOnlyList<BackupDestination> named = BackupNames.MakeDistinct(Destinations.Select(backup => backup.ToModel()).ToList());
         BackupCoverage renamed = new(Rename(coverage.Checked), Rename(coverage.NotConnected), Rename(coverage.TurnedOff));
         LastVerificationSummary = LastVerificationSummary with { Backups = renamed };
 

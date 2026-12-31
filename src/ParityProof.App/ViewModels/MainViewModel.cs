@@ -915,6 +915,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         CorruptCount = 0;
         HasResults = false;
         UnprotectedFileCount = 0;
+        foreach (BackupDestinationViewModel backup in Destinations)
+        {
+            backup.CheckRequiredSpace(0);
+        }
 
         if (hadResults)
         {
@@ -1274,7 +1278,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 ReadBackups([(BackupDestinationViewModel)sender!]);
                 break;
             case nameof(BackupDestinationViewModel.Name):
-                RenameInResults();
+                ShowNewNames();
                 NotifySetupChanged();
                 break;
             case nameof(BackupDestinationViewModel.IsEnabled):

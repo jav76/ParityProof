@@ -22,6 +22,7 @@ public partial class MainWindow : Window
     private Point _dragStartPoint;
     private double _dragStartWidth;
     private bool _closeRequested;
+    private bool _hasBackupQuestion;
     private MainViewModel? _viewModel;
 
     public MainWindow()
@@ -80,7 +81,7 @@ public partial class MainWindow : Window
                 return;
             }
 
-            Dispatcher.UIThread.Post(MoveLostFocus, DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(() => MoveLostFocus(isNewQuestion: false), DispatcherPriority.Loaded);
         }
         else if (e.PropertyName == nameof(MainViewModel.ShowCancelConfirmation))
         {
@@ -91,19 +92,25 @@ public partial class MainWindow : Window
         }
         else if (e.PropertyName == nameof(MainViewModel.BackupQuestion))
         {
-            Dispatcher.UIThread.Post(MoveLostFocus, DispatcherPriority.Loaded);
+            bool isNew = vm.HasBackupQuestion && !_hasBackupQuestion;
+            _hasBackupQuestion = vm.HasBackupQuestion;
+            Dispatcher.UIThread.Post(() => MoveLostFocus(isNew), DispatcherPriority.Loaded);
         }
     }
 
     // A button that starts or ends an operation is hidden or disabled by that, and a question about a backup hides itself
-    // when it is answered. All of them would lose the keyboard focus.
-    private void MoveLostFocus()
+    // when it is answered. All of them would lose the keyboard focus. A new question always gets it.
+    private void MoveLostFocus(bool isNewQuestion)
     {
+        bool isFocusLost = FocusManager?.GetFocusedElement() is null;
         if (_viewModel?.HasBackupQuestion == true)
         {
-            VerdictArea.FocusBackupQuestion();
+            if (isNewQuestion || isFocusLost)
+            {
+                VerdictArea.FocusBackupQuestion();
+            }
         }
-        else if (FocusManager?.GetFocusedElement() is null)
+        else if (isFocusLost)
         {
             (_viewModel?.IsOperationActive == true ? PauseButton : CheckButton).Focus();
         }
