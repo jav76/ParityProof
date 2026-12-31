@@ -31,6 +31,7 @@ SECRET_KEYS=$(gpg --homedir "$GPG_HOME" --batch --with-colons --list-secret-keys
 [ "$(grep -c '^sec:' <<< "$SECRET_KEYS")" = 1 ] || fail "$GPG_HOME must hold exactly one secret key."
 KEY_ID=$(awk -F: '$1 == "fpr" { print $10; exit }' <<< "$SECRET_KEYS")
 SIGN_ARGS=("--gpg-sign=$KEY_ID" "--gpg-homedir=$GPG_HOME")
+PUBLIC_KEY=$(gpg --homedir "$GPG_HOME" --batch --export "$KEY_ID" | base64 -w0)
 
 mkdir -p "$(dirname "$OUTPUT_DIR")"
 WORK_DIR=$(mktemp -d "$(dirname "$OUTPUT_DIR")/flatpak-repo-XXXXXX")
@@ -45,8 +46,9 @@ init_repo() {
 }
 
 # Installed apps trust only the key they were installed with, so a different key would silently end their updates.
+# They also keep their copy of it: a new subkey or expiry date on the same key never reaches them.
 check_published_key() {
-    local published="$WORK_DIR/published.flatpakrepo" status published_key
+    local published="$WORK_DIR/published.flatpakrepo" status published_value published_key
     status=$(curl -sSL --retry 3 --max-time 60 -o "$published" -w '%{http_code}' "$SITE_URL/parityproof.flatpakrepo") ||
         fail "$SITE_URL cannot be reached, so its signing key was not checked."
     if [ "$status" = 404 ]; then
@@ -55,14 +57,17 @@ check_published_key() {
     fi
     [ "$status" = 200 ] || fail "$SITE_URL answered with HTTP $status, so its signing key was not checked."
 
-    published_key=$(sed -n 's/^GPGKey=//p' "$published" | base64 -d |
+    published_value=$(sed -n 's/^GPGKey=//p' "$published")
+    [ "$published_value" != "$PUBLIC_KEY" ] || return 0
+
+    published_key=$(base64 -d <<< "$published_value" |
         gpg --homedir "$GPG_HOME" --batch --with-colons --show-keys |
         awk -F: '$1 == "fpr" && !found { print $10; found = 1 }') || published_key=""
-    [ "$published_key" != "$KEY_ID" ] || return 0
 
     local change="The published site uses signing key ${published_key:-(unreadable)}, not $KEY_ID"
-    [ "${ALLOW_KEY_CHANGE:-}" = "true" ] || fail "$change. Installed apps would stop updating."
-    echo "::warning::$change. Installed apps stop updating until users install again." >&2
+    [ "$published_key" != "$KEY_ID" ] || change="Signing key $KEY_ID has changed since it was published (subkeys, expiry date or user IDs)"
+    [ "${ALLOW_KEY_CHANGE:-}" = "true" ] || fail "$change. Installed apps may stop updating."
+    echo "::warning::$change. Installed apps may stop updating until users install again." >&2
 }
 
 check_published_key
@@ -145,8 +150,6 @@ flatpak build-update-repo "${SIGN_ARGS[@]}" \
     --homepage="$HOMEPAGE" \
     --default-branch="${BRANCHES[0]}" \
     "$REPO_DIR"
-
-PUBLIC_KEY=$(gpg --homedir "$GPG_HOME" --batch --export "$KEY_ID" | base64 -w0)
 
 cat << EOF > "$SITE_DIR/parityproof.flatpakrepo"
 [Flatpak Repo]

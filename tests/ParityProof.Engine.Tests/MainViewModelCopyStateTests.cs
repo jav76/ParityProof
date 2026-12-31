@@ -98,7 +98,9 @@ public sealed class MainViewModelCopyStateTests
 
             Assert.False(Directory.Exists(harness.BackupDir));
             Assert.NotEqual(SafetyVerdictKind.Safe, vm.Verdict.Kind);
-            Assert.Contains("files not copied to 'ssd'", vm.Notice?.Message);
+            Assert.Contains(
+                "files not copied to 'ssd' (the folder is missing or cannot be reached)",
+                vm.Notice?.Message);
         });
     }
 
