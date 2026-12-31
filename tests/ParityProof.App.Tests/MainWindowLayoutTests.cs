@@ -1,10 +1,13 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.VisualTree;
 using ParityProof.Core.Enums;
 using Xunit;
@@ -139,6 +142,36 @@ public sealed class MainWindowLayoutTests : MainWindowTest
             app.Settle();
             app.AssertFullyVisible(control);
         }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(960, 360, 280)]
+    [InlineData(1440, 500, 540)]
+    [InlineData(1700, 500, 600)]
+    public void DraggedPanels_LeaveRoomForTheFileList(double windowWidth, double expectedSetup, double expectedInspector)
+    {
+        MainWindowHarness app = Open(windowWidth, 900, backupCount: 1);
+        app.ViewModel.IsInspectorOpen = true;
+        app.Settle();
+
+        Drag(app, "Drag to resize controls sidebar", 600);
+        Drag(app, "Drag to resize inspector width", -600);
+        Assert.Equal((expectedSetup, expectedInspector), (app.ViewModel.SidebarWidth, app.ViewModel.InspectorWidth));
+
+        Drag(app, "Drag to resize controls sidebar", -400);
+        Drag(app, "Drag to resize inspector width", 400);
+        Assert.Equal((240, 280), (app.ViewModel.SidebarWidth, app.ViewModel.InspectorWidth));
+    }
+
+    private static void Drag(MainWindowHarness app, string handleToolTip, double distance)
+    {
+        Border handle = app.Window.GetVisualDescendants().OfType<Border>()
+            .Single(border => ToolTip.GetTip(border) as string == handleToolTip);
+        Point start = app.BoundsInWindow(handle).Center;
+        app.Window.MouseDown(start, MouseButton.Left);
+        app.Window.MouseMove(start + new Point(distance, 0));
+        app.Window.MouseUp(start + new Point(distance, 0), MouseButton.Left);
+        app.Settle();
     }
 
     private static void AssertFileListShowsEnoughRows(MainWindowHarness app)
