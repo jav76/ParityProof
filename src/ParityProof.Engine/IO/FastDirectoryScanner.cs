@@ -101,8 +101,8 @@ public static class FastDirectoryScanner
     /// from several threads at once. Files in such a folder can be absent from the result.
     /// </param>
     /// <param name="onSkippedFile">
-    /// Called with the extension of each file that the preset leaves out (empty if it has none), possibly from several
-    /// threads at once.
+    /// Called with the extension (empty if it has none) and the length of each file that the preset leaves out, possibly
+    /// from several threads at once.
     /// </param>
     [LogMethod]
     public static async Task<IReadOnlyList<MediaFile>> ScanDirectoryAsync(
@@ -118,7 +118,7 @@ public static class FastDirectoryScanner
         string? destinationName = null,
         string? excludedDirectory = null,
         Action<string>? onUnreadableDirectory = null,
-        Action<string>? onSkippedFile = null)
+        Action<string, long>? onSkippedFile = null)
     {
         List<MediaFile> emptyList = new();
         if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
@@ -393,7 +393,7 @@ public static class FastDirectoryScanner
                                     if (!MatchesExtensionSpan(extSpan, preset.Extensions) &&
                                         (!preset.IncludeSidecars || !MatchesExtensionSpan(extSpan, MediaFileTypes.Sidecars)))
                                     {
-                                        onSkippedFile?.Invoke(extSpan.ToString());
+                                        onSkippedFile?.Invoke(extSpan.ToString(), fileLength);
                                         return false;
                                     }
 

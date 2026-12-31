@@ -89,6 +89,55 @@ public sealed class SafetyVerdictTests
     }
 
     [Fact]
+    public void CardWithAFileOfAnUnknownType_AsksToLookAtItAndNotForAWiderFilter()
+    {
+        SafetyVerdict verdict = SafetyVerdict.From(Summary(OverallSafetyStatus.NotFullyChecked, verified: 2) with
+        {
+            SkippedFileTypes = [new(".xyz", 1), new(".ctg", 5)]
+        });
+
+        Assert.Equal(SafetyVerdictKind.NotFullyChecked, verdict.Kind);
+        Assert.Equal("Not every file on this card was checked", verdict.Headline);
+        Assert.Equal(
+            "All 2 checked files have a good copy on every backup. " +
+            "The file filter left out 6 files that were not checked (.xyz, .ctg). " +
+            "ParityProof cannot check 1 file of an unknown type (.xyz). " +
+            "Look at it yourself and copy what you need before you format the card.",
+            verdict.Explanation);
+    }
+
+    [Fact]
+    public void CardWithLeftOutMediaAndUnknownTypes_NamesBoth()
+    {
+        SafetyVerdict verdict = SafetyVerdict.From(Summary(OverallSafetyStatus.NotFullyChecked, verified: 2) with
+        {
+            SkippedFileTypes = [new(".mp4", 3), new(".dat", 2) { HasLargeFiles = true }, new("", 1)]
+        });
+
+        Assert.EndsWith(
+            " Choose a wider filter and check again before you format the card. " +
+            "ParityProof cannot check 3 files of an unknown type (.dat, no extension). " +
+            "Look at them yourself and copy what you need before you format the card.",
+            verdict.Explanation);
+    }
+
+    [Fact]
+    public void CardCheckedWithoutABackupAndWithAnUnknownType_NamesBoth()
+    {
+        SafetyVerdict verdict = SafetyVerdict.From((Summary(OverallSafetyStatus.NotFullyChecked, verified: 2) with
+        {
+            SkippedFileTypes = [new(".xyz", 1)]
+        }).WithBackups(Coverage(["SSD"], notConnected: ["NAS"])));
+
+        Assert.Equal("Not everything was checked", verdict.Headline);
+        Assert.EndsWith(
+            " NAS was not connected. Connect it and check again before you format the card. " +
+            "ParityProof cannot check 1 file of an unknown type (.xyz). " +
+            "Look at it yourself and copy what you need before you format the card.",
+            verdict.Explanation);
+    }
+
+    [Fact]
     public void CardWithOnlyLeftOutFiles_PointsToTheFilter()
     {
         VerificationSummary summary = Summary(OverallSafetyStatus.NoMediaFound, verified: 0);

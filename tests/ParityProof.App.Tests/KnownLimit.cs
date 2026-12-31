@@ -30,7 +30,7 @@ internal sealed record KnownLimit(
             VERDICT_FIRST,
             [
                 "live-problems", "paused", "cancel-question", "cancelling", "copying", "copy-stopped", "safe",
-                "not-fully-checked", "partial", "unsafe", "duplicates-scanning"
+                "not-fully-checked", "unknown-types", "partial", "unsafe", "duplicates-scanning"
             ]),
         new(
             FILES,
@@ -38,7 +38,7 @@ internal sealed record KnownLimit(
             VERDICT_FIRST,
             [
                 "live-problems", "paused", "cancel-question", "cancelling", "copying", "copy-stopped", "safe",
-                "not-fully-checked", "partial", "unsafe"
+                "not-fully-checked", "unknown-types", "partial", "unsafe"
             ],
             MinimumRows: 2),
         new(
