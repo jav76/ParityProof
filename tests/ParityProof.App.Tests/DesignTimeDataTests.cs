@@ -23,6 +23,16 @@ public sealed class DesignTimeDataTests
     }
 
     [AvaloniaFact]
+    public void InspectorPreview_ShowsACorruptFile()
+    {
+        using InspectorViewModel inspector = DesignTimeData.Inspector;
+
+        Assert.Equal(FileOverallStatus.Corrupt, inspector.Item?.OverallStatus);
+        Assert.True(inspector.Metadata.HasExif);
+        Assert.Equal(InspectorState.NoPreview, inspector.State);
+    }
+
+    [AvaloniaFact]
     public void RunningApp_DoesNotShowThePreviewResults()
     {
         MainWindow window = new();

@@ -81,6 +81,25 @@ color in a view model: report the state there and let a style class pick the col
 - `ShowLabel="False"` hides the label. Screen readers still announce it.
 - `Label` replaces the wording where the status word does not fit, such as "Match" for a checksum.
 - `Size` sets the height of the mark. The default is 16.
+- `AutomationProperties.Name` replaces what screen readers announce where the status alone is not clear, such as
+  "Studio NAS: Missing".
+
+## File list
+
+`FileTable` is the `DataGrid` for the files of a check. It adds one status column per backup after the overall status.
+
+- **Which backups:** `Backups` gets the backups of the last check (`MainViewModel.CheckedBackups`), not the current list.
+  Without results there are no backup columns.
+- **Names:** backups with the same folder name also show parent folders: "Samsung T7/Photos". Use the names in
+  `CheckedBackups` wherever results are shown.
+- **Little space:** all backup columns get the same width, from 108 px down to 39 px. Below 100 px, only the mark is
+  shown. The tooltip and the accessible name always say "backup: status".
+- **Long names:** `BackupHeader` shows two lines. A name that does not fit keeps its start and the parts that differ
+  from the other backups: "Wedding Backup 2" becomes "Wed…2". It gets a third line if even its shortest form does not
+  fit in two. The tooltip and the accessible name keep the full name.
+- **Sort arrow:** it is before the name in every column, so that it takes no space from the name.
+- **Sorting:** the first click puts problems first: corrupt, missing, not checked, verified.
+- **No result:** a file without a result for a backup shows "Not checked".
 
 ## HTML report
 

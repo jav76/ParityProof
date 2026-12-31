@@ -21,19 +21,10 @@ internal sealed record FileListFilter(ParityMapRange? Range = null, StatusKind? 
         IEnumerable<MediaItemViewModel> filesInRange = Range is ParityMapRange range
             ? files.Skip(range.FirstFileIndex).Take(range.FileCount)
             : files;
-        return filesInRange.Where(Matches).OrderBy(file => GetRank(file.StatusKind)).ToList();
+        return filesInRange.Where(Matches).OrderBy(file => file.StatusKind.GetProblemRank()).ToList();
     }
 
     private bool Matches(MediaItemViewModel file) =>
         (Status is null || file.StatusKind == Status) &&
         file.RelativePath.Contains(Text, StringComparison.OrdinalIgnoreCase);
-
-    private static int GetRank(StatusKind status) => status switch
-    {
-        StatusKind.Corrupt => 0,
-        StatusKind.Missing => 1,
-        StatusKind.Partial => 2,
-        StatusKind.Verified => 4,
-        _ => 3
-    };
 }

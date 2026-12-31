@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -60,7 +61,7 @@ public sealed class StatusMark : TemplatedControl
     {
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Text;
 
-        protected override string? GetNameCore() => owner.Label;
+        protected override string? GetNameCore() => AutomationProperties.GetName(owner) ?? owner.Label;
 
         // Without this, screen readers would announce a visible label twice.
         protected override IReadOnlyList<AutomationPeer>? GetChildrenCore() => null;

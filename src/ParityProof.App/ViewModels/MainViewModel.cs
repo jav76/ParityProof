@@ -9,7 +9,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input.Platform;
-using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -20,7 +19,6 @@ using ParityProof.Core.Interfaces;
 using ParityProof.Core.Logging;
 using ParityProof.Core.Models;
 using ParityProof.Core.Utils;
-using ParityProof.Engine.IO;
 using ParityProof.Engine.Matching;
 using ParityProof.Engine.Reporting;
 using ParityProof.Platform.Common;
@@ -171,6 +169,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    internal event EventHandler? PreferencesResetRequested;
+
+    // Not while an operation runs: another mode or file filter would discard its results.
+    [RelayCommand(CanExecute = nameof(CanStartOperation))]
+    private void ResetPreferences() => PreferencesResetRequested?.Invoke(this, EventArgs.Empty);
+
     [ObservableProperty]
     private string _sourcePath = string.Empty;
 
@@ -234,6 +238,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyCanExecuteChangedFor(nameof(VerifyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ScanDuplicatesCommand))]
     [NotifyCanExecuteChangedFor(nameof(CopyMissingCommand))]
+    [NotifyCanExecuteChangedFor(nameof(ResetPreferencesCommand))]
     private bool _isOperationActive;
 
     [ObservableProperty]
@@ -490,10 +495,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public bool CanStartOperation => !IsOperationActive;
     public bool CanStartCopy => HasUnprotectedFiles && !IsOperationActive;
 
+    /// <summary>
+    /// The backups that the shown results are about, with names that tell them apart. The list of backups can have
+    /// changed since then.
+    /// </summary>
+    [ObservableProperty]
+    private IReadOnlyList<BackupDestination> _checkedBackups = [];
+
     public ObservableRangeCollection<MediaItemViewModel> AllItems { get; } = new();
     public ObservableRangeCollection<MediaItemViewModel> FilteredItems { get; } = new();
     public ObservableRangeCollection<DuplicateGroupViewModel> AllDuplicateGroups { get; } = new();
     public ObservableRangeCollection<DuplicateGroupViewModel> FilteredDuplicateGroups { get; } = new();
+
+    public InspectorViewModel Inspector { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HighlightedFile))]
@@ -596,14 +610,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (value is null)
         {
             IsInspectorOpen = false;
-            InspectorThumbnail?.Dispose();
-            InspectorThumbnail = null;
-            InspectorMetadata = ExifMetadataInfo.Empty;
+            Inspector.Clear();
         }
         else
         {
+            Inspector.Show(value);
             IsInspectorOpen = true;
-            _ = LoadInspectorDetailsAsync(value);
         }
     }
 
@@ -612,9 +624,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnIsInspectorOpenChanged(bool value)
     {
-        if (value && SelectedMediaItem is not null && InspectorThumbnail is null && !IsLoadingThumbnail)
+        if (value && SelectedMediaItem is not null)
         {
-            _ = LoadInspectorDetailsAsync(SelectedMediaItem);
+            Inspector.Show(SelectedMediaItem);
         }
     }
 
@@ -624,139 +636,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private double _inspectorWidth = 360;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNoPreview))]
-    private Bitmap? _inspectorThumbnail;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNoPreview))]
-    private bool _isLoadingThumbnail;
-
-    public bool HasNoPreview => !IsLoadingThumbnail && InspectorThumbnail is null;
-
-    [ObservableProperty]
-    private ExifMetadataInfo _inspectorMetadata = ExifMetadataInfo.Empty;
-
-    private CancellationTokenSource? _thumbnailCts;
-
-    private async Task LoadInspectorDetailsAsync(MediaItemViewModel item)
-    {
-        _thumbnailCts?.Cancel();
-        _thumbnailCts?.Dispose();
-        _thumbnailCts = new CancellationTokenSource();
-        CancellationToken ct = _thumbnailCts.Token;
-
-        IsLoadingThumbnail = true;
-        InspectorThumbnail?.Dispose();
-        InspectorThumbnail = null;
-        InspectorMetadata = ExifMetadataInfo.Empty;
-
-        string filePath = item.FullPath;
-
-        try
-        {
-            ExifMetadataInfo metadata = await Task.Run(
-                () => ExifMetadataExtractor.ExtractMetadata(filePath),
-                ct).ConfigureAwait(true);
-
-            if (ct.IsCancellationRequested)
-            {
-                return;
-            }
-
-            InspectorMetadata = metadata;
-
-            byte[]? thumbBytes = await Task.Run(
-                () => ExifMetadataExtractor.ExtractThumbnailBytes(filePath),
-                ct).ConfigureAwait(true);
-
-            if (ct.IsCancellationRequested)
-            {
-                return;
-            }
-
-            if (thumbBytes is not null && thumbBytes.Length > 0)
-            {
-                try
-                {
-                    using MemoryStream ms = new(thumbBytes);
-                    Bitmap bitmap = Bitmap.DecodeToWidth(ms, 360);
-                    if (ct.IsCancellationRequested)
-                    {
-                        bitmap.Dispose();
-                        return;
-                    }
-
-                    InspectorThumbnail = bitmap;
-                }
-                catch (Exception ex)
-                {
-                    _logger.Debug(ex, "Embedded EXIF thumbnail decoding failed for {FilePath}; falling back to full stream decoding", filePath);
-                }
-            }
-
-            if (InspectorThumbnail is null && !ct.IsCancellationRequested)
-            {
-                string ext = Path.GetExtension(filePath).ToLowerInvariant();
-                if (ext is ".jpg" or ".jpeg" or ".png" or ".webp" or ".bmp" or ".tif" or ".tiff")
-                {
-                    Bitmap? streamedBitmap = await Task.Run(() =>
-                    {
-                        try
-                        {
-                            using FileStream fs = new(
-                                filePath,
-                                FileMode.Open,
-                                FileAccess.Read,
-                                FileShare.ReadWrite | FileShare.Delete,
-                                4096,
-                                FileOptions.SequentialScan);
-                            return Bitmap.DecodeToWidth(fs, 360);
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.Debug(ex, "Direct stream image decoding failed for {FilePath}", filePath);
-                            return null;
-                        }
-                    }, ct).ConfigureAwait(true);
-
-                    if (ct.IsCancellationRequested)
-                    {
-                        streamedBitmap?.Dispose();
-                        return;
-                    }
-
-                    InspectorThumbnail = streamedBitmap;
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected cancellation when user selects a different file
-        }
-        catch (Exception ex)
-        {
-            _logger.Warning(ex, "Failed to load thumbnail preview for {FilePath}", filePath);
-        }
-        finally
-        {
-            if (!ct.IsCancellationRequested)
-            {
-                IsLoadingThumbnail = false;
-            }
-        }
-    }
-
     [RelayCommand]
     private void CloseInspector()
     {
         IsInspectorOpen = false;
-    }
-
-    [RelayCommand]
-    private void ToggleInspector()
-    {
-        IsInspectorOpen = !IsInspectorOpen;
     }
 
     [ObservableProperty]
@@ -766,19 +649,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _showFileColumn = true;
 
     [ObservableProperty]
-    private bool _showFormatColumn = true;
-
-    [ObservableProperty]
     private bool _showSizeColumn = true;
 
     [ObservableProperty]
     private bool _showStatusColumn = true;
 
     [ObservableProperty]
-    private bool _showDestinationsColumn = true;
+    private bool _showBackupColumns = true;
 
     [ObservableProperty]
-    private bool _showRelativePathColumn = true;
+    private bool _showFolderColumn = true;
 
     [RelayCommand]
     private void OpenFile(MediaItemViewModel? item)
@@ -876,7 +756,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IVerificationEngine verificationEngine,
         DuplicateScan duplicateScan,
         IMediaCopier mediaCopier,
-        IDriveDetector driveDetector)
+        IDriveDetector driveDetector,
+        IMediaDetailsReader mediaDetailsReader)
     {
         _selectedPreset = FilterPresets[0];
 
@@ -884,6 +765,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _duplicateScan = duplicateScan;
         _mediaCopier = mediaCopier;
         _driveDetector = driveDetector;
+        Inspector = new InspectorViewModel(mediaDetailsReader);
 
         Destinations.CollectionChanged += OnDestinationsCollectionChanged;
         _driveDetector.DriveChanged += OnDriveChanged;
@@ -985,6 +867,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         SelectedMediaItem = null;
         AllItems.Clear();
+        CheckedBackups = [];
         ClearDuplicateResults();
         ClearFileFilters();
         DuplicateFilterMode = "All";
@@ -1521,7 +1404,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 int connectedBackups = scanDuplicates
                     ? await CountConnectedBackupsAsync(destinationModels).ConfigureAwait(false)
                     : 0;
-                ParityMap builtMap = ParityMap.Build(verified.Results, destinationModels, CARD_MAP_CELL_COUNT);
+                ParityMap builtMap = ParityMap.Build(verified.Results, BackupNames.MakeDistinct(destinationModels), CARD_MAP_CELL_COUNT);
                 return (verified.Summary, verified.Results, builtMap, connectedBackups);
             }).ConfigureAwait(true);
 
@@ -1537,7 +1420,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        ApplyVerificationResults(summary, results, map, scanDuplicates, connectedBackupCount, destinationModels.Count);
+        ApplyVerificationResults(summary, results, map, scanDuplicates, connectedBackupCount, destinationModels);
     }
 
     internal void ApplyVerificationResults(
@@ -1546,7 +1429,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ParityMap map,
         bool scannedDuplicates,
         int connectedBackupCount,
-        int backupCount)
+        IReadOnlyList<BackupDestination> backups)
     {
         LastVerificationSummary = summary;
         _lastResults = results;
@@ -1560,15 +1443,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         CorruptCount = summary.CorruptFiles;
         DisplayedScanMode = FormatScanMode(summary.Mode);
 
-        Dictionary<string, string> destNames = new(StringComparer.OrdinalIgnoreCase);
-        foreach (BackupDestinationViewModel dest in Destinations)
-        {
-            if (!string.IsNullOrWhiteSpace(dest.Id) && !string.IsNullOrWhiteSpace(dest.Name))
-            {
-                destNames[dest.Id] = dest.Name;
-            }
-        }
-
+        CheckedBackups = BackupNames.MakeDistinct(backups);
+        Dictionary<string, string> destNames = CheckedBackups.ToDictionary(backup => backup.Id, backup => backup.Name);
         List<MediaItemViewModel> newItems = new(map.Files.Count);
         foreach (VerificationResultItem item in map.Files)
         {
@@ -1586,7 +1462,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 summary.DuplicateAnalysis ?? DuplicateAnalysisResult.Empty,
                 hasSourceMedia: summary.TotalFiles > 0,
                 connectedBackupCount,
-                backupCount);
+                backups.Count);
 
             if (!HasDuplicateScanResult)
             {
@@ -2294,8 +2170,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         _searchDebounceTimer?.Stop();
         _driveDetector.DriveChanged -= OnDriveChanged;
-        _thumbnailCts?.Cancel();
-        _thumbnailCts?.Dispose();
-        InspectorThumbnail?.Dispose();
+        Inspector.Dispose();
     }
 }

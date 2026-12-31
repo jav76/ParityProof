@@ -32,4 +32,16 @@ public static class StatusKindExtensions
         MediaStatus.Corrupt => StatusKind.Corrupt,
         _ => StatusKind.NotChecked
     };
+
+    /// <summary>
+    /// Sorts statuses with the most serious one first.
+    /// </summary>
+    public static int GetProblemRank(this StatusKind status) => status switch
+    {
+        StatusKind.Corrupt => 0,
+        StatusKind.Missing => 1,
+        StatusKind.Partial => 2,
+        StatusKind.Verified => 4,
+        _ => 3
+    };
 }

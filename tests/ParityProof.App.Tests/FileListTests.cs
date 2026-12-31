@@ -189,6 +189,7 @@ public sealed class FileListTests : MainWindowTest
         app.Settle();
         List<string?> changes = [];
         app.ViewModel.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+        int readCount = app.MediaDetails.Files.Count;
 
         app.ViewModel.SelectedRange = new ParityMapRange(2, 5);
         app.Settle();
@@ -197,7 +198,7 @@ public sealed class FileListTests : MainWindowTest
         Assert.Same(selected, FindList(app).SelectedItem);
         Assert.Equal(isInspectorOpen, app.ViewModel.IsInspectorOpen);
         Assert.DoesNotContain(nameof(MainViewModel.IsInspectorOpen), changes);
-        Assert.DoesNotContain(nameof(MainViewModel.InspectorMetadata), changes);
+        Assert.Equal(readCount, app.MediaDetails.Files.Count);
 
         app.ViewModel.SelectedRange = new ParityMapRange(5, 5);
         app.Settle();
@@ -370,7 +371,7 @@ public sealed class FileListTests : MainWindowTest
             .Where(header => header.IsEffectivelyVisible)
             .SelectMany(header => header.GetVisualDescendants().OfType<TextBlock>())
             .ToArray();
-        Assert.Equal(["Type", "File", "Format", "Size", "Status", "Destinations", "Relative Path"], headers.Select(text => text.Text));
+        Assert.Equal(["Type", "File", "Size", "Status", "Backup 1", "Folder"], headers.Select(text => text.Text));
         Assert.All(headers, text => Assert.True(
             text.TextLayout.Width <= text.Bounds.Width + 0.5,
             $"\"{text.Text}\" needs {text.TextLayout.Width:F1} px and has {text.Bounds.Width:F1}"));
