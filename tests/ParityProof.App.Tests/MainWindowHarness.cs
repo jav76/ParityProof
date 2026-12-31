@@ -164,6 +164,19 @@ internal sealed class MainWindowHarness : IDisposable
         Settle();
     }
 
+    /// <summary>
+    /// Waits until the folder of the card has been looked at.
+    /// </summary>
+    public void WaitForCard()
+    {
+        while (!ViewModel.LatestCardLook.IsCompleted)
+        {
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Settle();
+    }
+
     public void Settle()
     {
         Dispatcher.UIThread.RunJobs();

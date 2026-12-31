@@ -1,3 +1,4 @@
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -6,6 +7,7 @@ using Avalonia.VisualTree;
 using ParityProof.App.Controls;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
+using ParityProof.Core.Models;
 using Xunit;
 
 namespace ParityProof.App.Tests;
@@ -22,7 +24,7 @@ public sealed class SetupGuideTests : MainWindowTest
     {
         MainWindowHarness app = Open(width, height, backupCount: 0);
         app.ViewModel.SourcePath = string.Empty;
-        app.Settle();
+        app.WaitForCard();
         string[] nothingDone =
         [
             "1", "Choose the card", "Insert it, or browse to its folder.",
@@ -34,7 +36,7 @@ public sealed class SetupGuideTests : MainWindowTest
         Assert.Equal(0, CountTicks(app));
 
         app.ViewModel.SourcePath = app.CardDir;
-        app.Settle();
+        app.WaitForCard();
         AssertShown(app, ["Choose the card", app.CardDir, .. nothingDone[3..]]);
         Assert.Equal(1, CountTicks(app));
 
@@ -47,6 +49,43 @@ public sealed class SetupGuideTests : MainWindowTest
         await app.VerifyAsync();
         Assert.False(FindArea(app).IsEffectivelyVisible);
         Assert.True(app.Find<TextBox>("Search Media Files").IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public void ACardFolderThatIsNotThere_IsNotTickedOffUntilItIs()
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 0);
+        string card = app.CardDir + "2";
+
+        app.ViewModel.SourcePath = card;
+        app.WaitForCard();
+        Assert.Equal(new SetupStep(1, "Choose the card", "This folder was not found.", IsDone: false), app.ViewModel.SetupSteps[0]);
+        Assert.Equal(0, CountTicks(app));
+
+        app.CreateDirectory("EOS_DIGITAL2");
+        app.ViewModel.RefreshBackups();
+        app.WaitForCard();
+        Assert.Equal(new SetupStep(1, "Choose the card", card, IsDone: true), app.ViewModel.SetupSteps[0]);
+        Assert.Equal(1, CountTicks(app));
+
+        Directory.Delete(card);
+        app.Drives.Raise("/media/other-drive", DriveEventType.Removed);
+        app.Settle();
+        app.WaitForCard();
+        Assert.Equal(0, CountTicks(app));
+    }
+
+    // A slow folder must not look chosen because the one before it was there.
+    [AvaloniaFact]
+    public void AnotherCardFolder_IsNotTickedOffBeforeItWasLookedAt()
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 0);
+        app.WaitForCard();
+        Assert.Equal(1, CountTicks(app));
+
+        app.ViewModel.SourcePath = app.CardDir + "2";
+
+        Assert.Equal(new SetupStep(1, "Choose the card", app.CardDir + "2", IsDone: false), app.ViewModel.SetupSteps[0]);
     }
 
     [AvaloniaFact]

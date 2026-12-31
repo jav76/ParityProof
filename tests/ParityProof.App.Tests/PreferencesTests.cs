@@ -48,7 +48,7 @@ public sealed class PreferencesTests : IDisposable
             vm.ScanDuplicatesDuringVerification = true;
             vm.ShowBackupColumns = false;
             vm.ShowFolderColumn = false;
-            vm.SidebarWidth = 300;
+            vm.SidebarWidth = 320;
             vm.InspectorWidth = 450;
             window.Width = 1200;
             window.Height = 720;
@@ -67,7 +67,7 @@ public sealed class PreferencesTests : IDisposable
             Assert.Equal(
                 (true, true, true, true),
                 (vm.ShowTypeColumn, vm.ShowFileColumn, vm.ShowSizeColumn, vm.ShowStatusColumn));
-            Assert.Equal((300, 450), (vm.SidebarWidth, vm.InspectorWidth));
+            Assert.Equal((320, 450), (vm.SidebarWidth, vm.InspectorWidth));
             Assert.Equal(new Size(1200, 720), window.ClientSize);
             Assert.Equal(new PixelPoint(150, 90), window.Position);
             Assert.Equal(WindowState.Normal, window.WindowState);

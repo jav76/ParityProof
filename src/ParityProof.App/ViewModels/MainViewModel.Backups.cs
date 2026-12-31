@@ -78,12 +78,13 @@ public sealed partial class MainViewModel
     }
 
     /// <summary>
-    /// Looks again which backups are there. Call it when something outside the app can have changed that.
+    /// Looks again whether the card and the backups are there. Call it when something outside the app can have changed that.
     /// </summary>
     internal void RefreshBackups()
     {
         if (!IsOperationActive)
         {
+            LookForCard();
             ReadBackups(Destinations.Where(backup => !backup.IsBeingRead));
         }
     }
@@ -192,6 +193,7 @@ public sealed partial class MainViewModel
         }
 
         // Also while an operation runs, because the drive can be one that it does not use.
+        LookForCard();
         ReadBackups(Destinations);
     }
 

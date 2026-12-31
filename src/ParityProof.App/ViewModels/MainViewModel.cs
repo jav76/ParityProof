@@ -198,7 +198,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnSourcePathChanged(string value)
     {
-        OnPropertyChanged(nameof(SetupSteps));
+        LookForNewCard();
         if (LastVerificationSummary is not null && IsSamePath(value, LastVerificationSummary.SourcePath))
         {
             return;
@@ -352,6 +352,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             field = value;
             NotifyVerdictChanged();
+            OnPropertyChanged(nameof(UncheckedBackups));
+            OnPropertyChanged(nameof(IsStripShown));
+            OnPropertyChanged(nameof(AreCountsShown));
         }
     }
 
@@ -400,6 +403,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _isDuplicatesTabActive;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AreCountsShown))]
     private bool _hasResults;
 
     // Missing, partially verified and corrupt files: everything Copy to Backup would transfer.

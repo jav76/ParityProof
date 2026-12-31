@@ -252,6 +252,28 @@ public sealed class MainWindowLayoutTests : MainWindowTest
         Assert.Equal((240, 280), (app.ViewModel.SidebarWidth, app.ViewModel.InspectorWidth));
     }
 
+    // The setup has only one width then. A drag that shows nothing must not change the saved width either.
+    [AvaloniaTheory]
+    [InlineData(960, 650, "1.10", 264)]
+    [InlineData(960, 650, "1.25", 300)]
+    [InlineData(1280, 800, "1.50", 360)]
+    public void WithLargeText_TheSetupPanelCannotBeDragged(double width, double height, string scale, double expectedWidth)
+    {
+        MainWindowHarness app = Open(width, height, backupCount: 1);
+        app.ViewModel.SetTextScaleCommand.Execute(scale);
+        app.Settle();
+
+        Drag(app, "Drag to resize controls sidebar", 60);
+
+        Control setup = app.Window.GetVisualDescendants().OfType<Control>().Single(control => control.Name == "SetupColumn");
+        Assert.Equal((expectedWidth, 300), (app.BoundsInWindow(setup).Width, app.ViewModel.SidebarWidth));
+
+        app.ViewModel.ResetTextScaleCommand.Execute(null);
+        app.Settle();
+        Drag(app, "Drag to resize controls sidebar", 60);
+        Assert.Equal((360, 360), (app.BoundsInWindow(setup).Width, app.ViewModel.SidebarWidth));
+    }
+
     private static void Drag(MainWindowHarness app, string handleToolTip, double distance)
     {
         Border handle = app.Window.GetVisualDescendants().OfType<Border>()

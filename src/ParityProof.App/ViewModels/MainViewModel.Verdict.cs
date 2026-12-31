@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
@@ -15,6 +17,10 @@ public sealed partial class MainViewModel
 {
     private int _cardMapCellCount = CARD_MAP_CELL_COUNT;
     private bool _isFittingCardMap;
+    private int _cardLookCount;
+
+    // Null until the first look at the folder has ended.
+    private bool? _isCardFound;
 
     /// <summary>
     /// Copying is the action to highlight. Never together with <see cref="IsCheckNext"/>.
@@ -40,9 +46,9 @@ public sealed partial class MainViewModel
         : null;
 
     /// <summary>
-    /// The lanes of the parity strip while there is no result to show in them, otherwise null.
+    /// The lanes of the parity strip while there is no current result to show in them, otherwise null.
     /// </summary>
-    public IReadOnlyList<ParityStripProgress>? UncheckedBackups => CardMap is { CellCount: > 0 }
+    public IReadOnlyList<ParityStripProgress>? UncheckedBackups => InputsChangedReason is null && CardMap is { CellCount: > 0 }
         ? null
         : BackupNames.MakeDistinct(Destinations.Select(backup => backup.ToModel()).ToList())
             .Where(backup => backup.IsEnabled)
@@ -50,6 +56,13 @@ public sealed partial class MainViewModel
             .ToList();
 
     public bool IsStripShown => !IsOperationActive && (UncheckedBackups?.Count ?? CardMap!.Rows.Count) > 0;
+
+    public bool AreCountsShown => HasResults && InputsChangedReason is null;
+
+    /// <summary>
+    /// The files stay listed when a copy stops, so that it can be repeated, but the backups are different by then.
+    /// </summary>
+    public bool IsFileListOutdated => LastVerificationSummary is not null && InputsChangedReason is not null;
 
     public bool IsFileListEmpty => AllItems.Count == 0;
 
@@ -60,15 +73,25 @@ public sealed partial class MainViewModel
 
     public bool IsSetupGuideShown => !IsOperationActive && Verdict.Kind == SafetyVerdictKind.NotChecked;
 
+    /// <summary>
+    /// The look at the folder of the card that began last.
+    /// </summary>
+    internal Task LatestCardLook { get; private set; } = Task.CompletedTask;
+
     public IReadOnlyList<SetupStep> SetupSteps
     {
         get
         {
-            bool hasCard = !string.IsNullOrWhiteSpace(SourcePath);
+            string card = (string.IsNullOrWhiteSpace(SourcePath), _isCardFound) switch
+            {
+                (true, _) => "Insert it, or browse to its folder.",
+                (_, false) => "This folder was not found.",
+                _ => SourcePath
+            };
             string backups = string.Join(", ", Destinations.Where(backup => backup.IsEnabled).Select(backup => backup.Name));
             return
             [
-                new SetupStep(1, "Choose the card", hasCard ? SourcePath : "Insert it, or browse to its folder.", hasCard),
+                new SetupStep(1, "Choose the card", card, IsDone: _isCardFound == true),
                 new SetupStep(
                     2,
                     "Add your backups",
@@ -132,6 +155,33 @@ public sealed partial class MainViewModel
         _ = FitCardMapAsync();
     }
 
+    private void LookForNewCard()
+    {
+        _isCardFound = null;
+        OnPropertyChanged(nameof(SetupSteps));
+        LookForCard();
+    }
+
+    private void LookForCard() => LatestCardLook = LookForCardAsync();
+
+    private async Task LookForCardAsync()
+    {
+        int look = ++_cardLookCount;
+        string path = SourcePath?.Trim() ?? string.Empty;
+
+        // Its own thread, because a server that is switched off can keep it waiting for minutes.
+        bool isFound = await Task.Factory.StartNew(
+            () => Directory.Exists(path),
+            CancellationToken.None,
+            TaskCreationOptions.LongRunning,
+            TaskScheduler.Default).ConfigureAwait(true);
+        if (look == _cardLookCount && isFound != _isCardFound)
+        {
+            _isCardFound = isFound;
+            OnPropertyChanged(nameof(SetupSteps));
+        }
+    }
+
     private void NotifyVerdictChanged()
     {
         OnPropertyChanged(nameof(Verdict));
@@ -140,6 +190,7 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(IsCopyNext));
         OnPropertyChanged(nameof(IsCheckNext));
         OnPropertyChanged(nameof(IsSetupGuideShown));
+        OnPropertyChanged(nameof(IsFileListOutdated));
         OnPropertyChanged(nameof(EmptyFileListText));
         NotifyExportChanged();
     }

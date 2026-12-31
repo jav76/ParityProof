@@ -72,6 +72,10 @@
                 <Style Selector="Grid#SetupColumn">
                     <Setter Property="MaxWidth" Value="240"/>
                 </Style>
+                <!-- There is only one width, so dragging would change nothing but the saved one. -->
+                <Style Selector="Border#SetupHandle">
+                    <Setter Property="IsHitTestVisible" Value="False"/>
+                </Style>
                 <Style Selector="Border#Results">
                     <Setter Property="MinHeight" Value="900"/>
                 </Style>
@@ -296,7 +300,7 @@
                 </Grid>
             </Grid>
 
-            <Border Grid.Column="1" Width="8" Classes="handle right"
+            <Border x:Name="SetupHandle" Grid.Column="1" Width="8" Classes="handle right"
                     PointerPressed="OnSidebarSplitterPointerPressed"
                     PointerMoved="OnSidebarSplitterPointerMoved"
                     PointerReleased="OnSidebarSplitterPointerReleased"
@@ -441,7 +445,7 @@
                                          AutomationProperties.Name="Filter All Media Files (Ctrl+1)" GroupName="FileTabs" Classes="tab">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <TextBlock Text="All"/>
-                                    <TextBlock Text="{Binding TotalFiles, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasResults}"/>
+                                    <TextBlock Text="{Binding TotalFiles, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding AreCountsShown}"/>
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Verified}"
@@ -449,7 +453,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <controls:StatusMark Status="Verified" ShowLabel="False" Size="12"/>
                                     <TextBlock Text="Verified"/>
-                                    <TextBlock Text="{Binding VerifiedCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasResults}"/>
+                                    <TextBlock Text="{Binding VerifiedCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding AreCountsShown}"/>
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Missing}"
@@ -457,7 +461,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <controls:StatusMark Status="Missing" ShowLabel="False" Size="12"/>
                                     <TextBlock Text="Missing"/>
-                                    <TextBlock Text="{Binding MissingCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasResults}"/>
+                                    <TextBlock Text="{Binding MissingCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding AreCountsShown}"/>
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Partial}"
@@ -465,7 +469,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <controls:StatusMark Status="Partial" ShowLabel="False" Size="12"/>
                                     <TextBlock Text="Partial"/>
-                                    <TextBlock Text="{Binding PartialCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasResults}"/>
+                                    <TextBlock Text="{Binding PartialCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding AreCountsShown}"/>
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Corrupt}"
@@ -473,7 +477,7 @@
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <controls:StatusMark Status="Corrupt" ShowLabel="False" Size="12"/>
                                     <TextBlock Text="Corrupt"/>
-                                    <TextBlock Text="{Binding CorruptCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding HasResults}"/>
+                                    <TextBlock Text="{Binding CorruptCount, StringFormat={}{0:N0}}" Classes="figures" FontWeight="SemiBold" IsVisible="{Binding AreCountsShown}"/>
                                 </StackPanel>
                             </RadioButton>
                             <RadioButton IsChecked="{Binding ActiveTab, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Duplicates}"
@@ -526,15 +530,20 @@
                     </Grid>
                 </Border>
 
-                <!-- Range selected in the parity strip -->
-                <WrapPanel x:Name="RangeBar" Grid.Row="2" ItemSpacing="12" LineSpacing="4" Margin="24,10,24,6"
-                           IsVisible="{Binding IsRangeShown}">
-                    <TextBlock Text="{Binding RangeText}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                    <Button Content="Clear" Command="{Binding ClearRangeCommand}" Classes="secondary compact"
-                            Click="OnClearFilterClicked"
-                            AutomationProperties.Name="Clear Range"/>
-                    <TextBlock Text="Tab counts are for the whole card." Classes="caption" VerticalAlignment="Center"/>
-                </WrapPanel>
+                <!-- What the listed files are: from an old check, or only a range selected in the parity strip -->
+                <StackPanel Grid.Row="2" IsVisible="{Binding !IsDuplicatesTabActive}">
+                    <TextBlock Text="This list is from the last check, before the copy." Classes="supporting" TextWrapping="Wrap"
+                               Margin="24,10,24,4" IsVisible="{Binding IsFileListOutdated}"/>
+                    <WrapPanel x:Name="RangeBar" ItemSpacing="12" LineSpacing="4" Margin="24,10,24,6"
+                               IsVisible="{Binding IsRangeShown}">
+                        <TextBlock Text="{Binding RangeText}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        <Button Content="Clear" Command="{Binding ClearRangeCommand}" Classes="secondary compact"
+                                Click="OnClearFilterClicked"
+                                AutomationProperties.Name="Clear Range"/>
+                        <TextBlock Text="Tab counts are for the whole card." Classes="caption" VerticalAlignment="Center"
+                                   IsVisible="{Binding AreCountsShown}"/>
+                    </WrapPanel>
+                </StackPanel>
 
                 <!-- Files, with the details of the selected one -->
                 <Grid Grid.Row="3" ColumnDefinitions="*,Auto" IsVisible="{Binding !IsDuplicatesTabActive}">

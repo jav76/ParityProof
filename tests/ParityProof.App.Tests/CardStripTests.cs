@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -23,6 +24,8 @@ namespace ParityProof.App.Tests;
 /// </summary>
 public sealed class CardStripTests : MainWindowTest
 {
+    private const string OLD_LIST = "This list is from the last check, before the copy.";
+
     [AvaloniaFact]
     public async Task BeforeACheck_OneLanePerBackupInUseSaysNotChecked()
     {
@@ -66,7 +69,7 @@ public sealed class CardStripTests : MainWindowTest
         int changes = 0;
         app.ViewModel.PropertyChanged += (_, e) => changes += e.PropertyName == nameof(MainViewModel.UncheckedBackups) ? 1 : 0;
 
-        backup.Show(BackupFolder.NotConnected, isBlocked: false);
+        backup.Show(BackupFolder.NotConnected, blockedReason: string.Empty);
         Assert.Equal(0, changes);
 
         backup.Name = "Studio NAS";
@@ -97,6 +100,102 @@ public sealed class CardStripTests : MainWindowTest
         await app.StartScanningDuplicatesAsync();
 
         Assert.False(FindStrip(app).IsEffectivelyVisible);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(960, 650)]
+    [InlineData(1440, 900)]
+    public async Task ACopyThatWasStopped_LeavesNoOldResultInTheStripOrTheTabs(double width, double height)
+    {
+        MainWindowHarness app = Open(width, height, backupCount: 2);
+        app.Engine.Files = [MediaStatus.Verified, MediaStatus.Verified, MediaStatus.Missing];
+        await app.VerifyAsync();
+        Assert.Null(FindStrip(app).Progress);
+        Assert.Equal(["3", "2", "1", "0", "0"], ShownCounts(app));
+        Assert.False(IsTextShown(app, OLD_LIST));
+        app.ViewModel.SelectedRange = new ParityMapRange(1, 2);
+
+        Task copy = app.ViewModel.CopyMissingCommand.ExecuteAsync(null);
+        app.ViewModel.ConfirmCancelCommand.Execute(null);
+        await copy;
+        app.Settle();
+
+        Assert.Equal(SafetyVerdictKind.InputsChanged, app.ViewModel.Verdict.Kind);
+        AssertUnchecked(app, "Backup 1", "Backup 2");
+        Assert.Empty(ShownCounts(app));
+        app.AssertFullyVisible(FindText(app, OLD_LIST));
+        Assert.False(IsTextShown(app, "Tab counts are for the whole card."));
+        Assert.Equal(2, app.ViewModel.FilteredItems.Count);
+        app.AssertFullyVisible(app.Find<Button>("Copy 1 file"));
+
+        app.ViewModel.ActiveTab = "Duplicates";
+        app.Settle();
+        Assert.False(IsTextShown(app, OLD_LIST));
+
+        await app.VerifyAsync();
+        Assert.Null(FindStrip(app).Progress);
+        Assert.Equal(["3", "2", "1", "0", "0"], ShownCounts(app));
+        Assert.False(IsTextShown(app, OLD_LIST));
+    }
+
+    // Nothing was copied, so the result is still true.
+    [AvaloniaFact]
+    public async Task ACopyThatCouldNotStart_KeepsTheStripAndTheCounts()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 2);
+        app.Engine.Files = [MediaStatus.Verified, MediaStatus.Missing];
+        Directory.Delete(app.ViewModel.Destinations[1].RootPath);
+        await app.VerifyAsync();
+        await app.ViewModel.TurnOffForThisRunCommand.ExecuteAsync(null);
+
+        await app.ViewModel.CopyMissingCommand.ExecuteAsync(null);
+        app.Settle();
+
+        Assert.Equal("Backup 2 is not connected.", app.ViewModel.BackupQuestion?.Message);
+        Assert.Null(FindStrip(app).Progress);
+        Assert.Equal(["Backup 1"], FindStrip(app).Map!.Rows.Select(row => row.Destination.Name));
+        Assert.Equal(["2", "1", "1", "0", "0"], ShownCounts(app));
+        Assert.False(IsTextShown(app, OLD_LIST));
+    }
+
+    [AvaloniaFact]
+    public void MovingThroughManyLanes_ScrollsToTheCurrentOne()
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 9);
+        ParityStrip strip = FindStrip(app);
+        ScrollViewer area = app.Window.GetVisualDescendants().OfType<ScrollViewer>().Single(viewer => viewer.Name == "Strips");
+        Assert.True(strip.Bounds.Height > area.Viewport.Height, "The strips do not scroll");
+        strip.Focus(NavigationMethod.Tab);
+        app.Settle();
+        area.Offset = default;
+
+        for (int lane = 1; lane < 9; lane++)
+        {
+            Press(PhysicalKey.ArrowDown);
+        }
+
+        Assert.StartsWith("Backup 9: ", ToolTip.GetTip(strip) as string);
+        Assert.InRange(LaneTop(9), 0, area.Viewport.Height - strip.LaneHeight);
+
+        area.Offset = new Vector(0, area.Extent.Height);
+        for (int lane = 8; lane > 0; lane--)
+        {
+            Press(PhysicalKey.ArrowUp);
+        }
+
+        Assert.StartsWith("Backup 1: ", ToolTip.GetTip(strip) as string);
+        Assert.InRange(LaneTop(1), 0, area.Viewport.Height - strip.LaneHeight);
+
+        // The axis above the lanes is 29 high, and there is a gap of 2 between them.
+        double LaneTop(int number) =>
+            strip.TranslatePoint(new Point(0, 29 + ((number - 1) * (strip.LaneHeight + 2))), area)!.Value.Y;
+
+        void Press(PhysicalKey key)
+        {
+            app.Window.KeyPressQwerty(key, RawInputModifiers.None);
+            app.Window.KeyReleaseQwerty(key, RawInputModifiers.None);
+            app.Settle();
+        }
     }
 
     [AvaloniaFact]
@@ -230,6 +329,16 @@ public sealed class CardStripTests : MainWindowTest
     }
 
     private static ParityStrip FindStrip(MainWindowHarness app) => app.Find<ParityStrip>("Card by backup");
+
+    private static string[] ShownCounts(MainWindowHarness app) => app.Window.GetVisualDescendants().OfType<RadioButton>()
+        .Where(tab => tab.Classes.Contains("tab"))
+        .SelectMany(tab => tab.GetVisualDescendants().OfType<TextBlock>())
+        .Where(text => text.Classes.Contains("figures") && text.IsEffectivelyVisible)
+        .Select(text => text.Text ?? string.Empty)
+        .ToArray();
+
+    private static bool IsTextShown(MainWindowHarness app, string text) => app.Window.GetVisualDescendants().OfType<TextBlock>()
+        .Any(block => block.Text == text && block.IsEffectivelyVisible);
 
     private static TextBlock FindText(MainWindowHarness app, string text) =>
         app.Window.GetVisualDescendants().OfType<TextBlock>().Single(block => block.Text == text && block.IsEffectivelyVisible);
