@@ -45,18 +45,6 @@ public sealed partial class MainViewModel
             $"in {FormatDuration(summary.Duration)}."
         : null;
 
-    /// <summary>
-    /// The lanes of the parity strip while there is no current result to show in them, otherwise null.
-    /// </summary>
-    public IReadOnlyList<ParityStripProgress>? UncheckedBackups => InputsChangedReason is null && CardMap is { CellCount: > 0 }
-        ? null
-        : NameBackups()
-            .Where(backup => backup.IsEnabled)
-            .Select(backup => new ParityStripProgress(backup.Name, CheckedCount: 0, FileCount: 0))
-            .ToList();
-
-    public bool IsStripShown => !IsOperationActive && (UncheckedBackups?.Count ?? CardMap!.Rows.Count) > 0;
-
     public bool AreCountsShown => HasResults && InputsChangedReason is null;
 
     /// <summary>
@@ -221,13 +209,13 @@ public sealed partial class MainViewModel
     private void NotifySetupChanged()
     {
         OnPropertyChanged(nameof(SetupSteps));
-        OnPropertyChanged(nameof(UncheckedBackups));
+        OnPropertyChanged(nameof(StripProgress));
         OnPropertyChanged(nameof(IsStripShown));
     }
 
     private static string FormatFileCount(int count) => count == 1 ? "1 file" : $"{count:N0} files";
 
-    private static string FormatDuration(TimeSpan duration) => duration.TotalSeconds switch
+    internal static string FormatDuration(TimeSpan duration) => duration.TotalSeconds switch
     {
         < 1 => "less than 1 s",
         < 60 => $"{(int)duration.TotalSeconds} s",

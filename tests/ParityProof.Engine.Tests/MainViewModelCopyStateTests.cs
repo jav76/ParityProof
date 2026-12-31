@@ -163,14 +163,14 @@ public sealed class MainViewModelCopyStateTests
             harness.Copier.FinishGate.Close();
             Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
             await harness.Copier.Finishing.WaitAsync(_timeout);
-            await WaitUntilAsync(() => vm.DurationFormatted != "0.0s");
+            await WaitUntilAsync(() => vm.Run.Display.Headline.StartsWith("Copying 3 of 3", StringComparison.Ordinal));
             vm.RequestPauseResumeCommand.Execute(null);
             harness.Copier.FinishGate.Open();
-            await WaitUntilAsync(() => vm.IsPaused || copy.IsCompleted);
+            await WaitUntilAsync(() => vm.Run.Display.IsPaused || copy.IsCompleted);
 
-            Assert.True(vm.IsPaused);
-            Assert.Equal("Verification paused", vm.OperationHeadline);
-            Assert.Equal("0.0s", vm.DurationFormatted);
+            Assert.True(vm.Run.Display.IsPaused);
+            Assert.Equal("Check paused", vm.Run.Display.Headline);
+            Assert.Equal("Running for less than 1 s.", vm.Run.Display.Totals);
             Assert.False(copy.IsCompleted);
 
             vm.RequestPauseResumeCommand.Execute(null);
@@ -342,12 +342,13 @@ public sealed class MainViewModelCopyStateTests
             harness.WriteBackedUpPhoto("IMG_0009.JPG");
             await VerifyCardWithMissingPhotosAsync(harness);
 
-            harness.Copier.Gate.Close();
-            Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
-            Assert.Equal("0 / 3", vm.FilesCounterText);
-            harness.Copier.Gate.Open();
-            await copy.WaitAsync(_timeout);
+            HashSet<string> headlines = [];
+            vm.Run.PropertyChanged += (_, _) => headlines.Add(vm.Run.Display.Headline);
+            await vm.CopyMissingCommand.ExecuteAsync(null).WaitAsync(_timeout);
 
+            // The card has four files, and one of them is protected already.
+            Assert.Contains("Copying 0 of 3 files", headlines);
+            Assert.DoesNotContain("Copying 0 of 4 files", headlines);
             Assert.Empty(Directory.GetFileSystemEntries(disabledBackup));
             Assert.Equal(SafetyVerdictKind.Safe, vm.Verdict.Kind);
         });
@@ -487,12 +488,11 @@ public sealed class MainViewModelCopyStateTests
             Task copy = vm.CopyMissingCommand.ExecuteAsync(null);
             IProgress<CopyProgressInfo>? progress = await harness.Copier.Entered.WaitAsync(_timeout);
 
-            Assert.Equal("BACKUP COPY TRANSFER", vm.OperationTitle);
-            Assert.Equal("Backup copy in progress", vm.OperationHeadline);
-            Assert.Equal("Transferring unprotected media files...", vm.OperationStatusText);
-            Assert.Equal("0 / 3", vm.FilesCounterText);
-            Assert.False(vm.IsBatchIndeterminate);
-            Assert.False(vm.HasCurrentFileProgress);
+            Assert.Equal("Getting ready to copy", vm.Run.Display.Headline);
+            Assert.Equal("Nothing changes on the card.", vm.Run.Display.Status);
+            Assert.True(vm.Run.Display.IsIndeterminate);
+            Assert.Equal(string.Empty, vm.Run.Display.CurrentItem);
+            Assert.Equal("Copy started.", vm.Run.Announcement);
 
             CopyProgressInfo report = new(
                 CurrentFileName: "DCIM/IMG_0002.JPG",
@@ -507,32 +507,28 @@ public sealed class MainViewModelCopyStateTests
             progress!.Report(report);
             await Task.Yield();
 
-            Assert.Equal("Copying (1/3): DCIM/IMG_0002.JPG", vm.OperationStatusText);
-            Assert.Equal("Copying: DCIM/IMG_0002.JPG", vm.CurrentProgressPhase);
-            Assert.Equal("DCIM/IMG_0002.JPG", vm.CurrentFileDetailText);
-            Assert.Equal("25% (1 KB / 4 KB)", vm.BatchProgressSummaryText);
-            Assert.Equal(25.0, vm.BatchProgressPercentage);
-            Assert.Equal("1 / 3", vm.FilesCounterText);
-            Assert.Equal("87.5 MB/s", vm.ThroughputText);
-            Assert.Equal("01:15", vm.EtaText);
-            Assert.True(vm.HasCurrentFileProgress);
-            Assert.Equal("IMG_0002.JPG", vm.CurrentFileLabelText);
-            Assert.Equal(50.0, vm.CurrentFileProgressPercentage);
-            Assert.Equal("1 KB / 2 KB", vm.CurrentFileProgressText);
+            Assert.Equal("Copying 1 of 3 files", vm.Run.Display.Headline);
+            Assert.Equal("Working out the time left, 88 MB/s overall.", vm.Run.Display.Status);
+            Assert.Equal(25.0, vm.Run.Display.Percentage);
+            Assert.False(vm.Run.Display.IsIndeterminate);
+            Assert.Equal(
+                ("Current file", "DCIM/IMG_0002.JPG (1.0 KB of 2.0 KB)"),
+                (vm.Run.Display.CurrentItemLabel, vm.Run.Display.CurrentItem));
+            Assert.StartsWith("1.0 KB of 4.0 KB. Running for ", vm.Run.Display.Totals);
 
             vm.RequestPauseResumeCommand.Execute(null);
             progress.Report(report with { IsPaused = true });
             await Task.Yield();
 
-            Assert.True(vm.IsPaused);
-            Assert.Equal("Backup copy paused", vm.OperationHeadline);
-            Assert.Equal("Copy paused at file boundary.", vm.OperationStatusText);
+            Assert.True(vm.Run.Display.IsPaused);
+            Assert.Equal("Copy paused", vm.Run.Display.Headline);
+            Assert.Equal("1 of 3 files copied. Press Resume to continue.", vm.Run.Display.Status);
 
             vm.ConfirmCancelCommand.Execute(null);
             await copy.WaitAsync(_timeout);
 
             VerdictTestHarness.AssertNotice(vm, NoticeSeverity.Info, "File copy cancelled by user.");
-            Assert.False(vm.HasCurrentFileProgress);
+            Assert.Equal(string.Empty, vm.Run.Display.CurrentItem);
         });
     }
 

@@ -272,7 +272,7 @@ public sealed class MainViewModelNoticeTests
             Task run = vm.VerifyCommand.ExecuteAsync(null);
             Assert.False(vm.HasNotice);
             harness.ChangeDrive(OTHER_DRIVE, DriveEventType.Removed);
-            Assert.Equal("Verification in progress", vm.OperationHeadline);
+            Assert.Equal("Looking for files", vm.Run.Display.Headline);
             harness.Engine.Gate.Open();
             await run.WaitAsync(_timeout);
 
@@ -430,29 +430,18 @@ public sealed class MainViewModelNoticeTests
             using VerdictTestHarness harness = new();
             await harness.VerifySafeCardAsync();
             MainViewModel vm = harness.ViewModel;
-            bool isPausedAnnounced = false;
-            string? announcedHeadline = null;
-            vm.PropertyChanged += (_, e) =>
-            {
-                switch (e.PropertyName)
-                {
-                    case nameof(MainViewModel.IsPaused):
-                        isPausedAnnounced = vm.IsPaused;
-                        break;
-                    case nameof(MainViewModel.OperationHeadline):
-                        announcedHeadline = vm.OperationHeadline;
-                        break;
-                }
-            };
+            RunDisplay? announced = null;
+            vm.Run.PropertyChanged += (_, e) =>
+                announced = e.PropertyName == nameof(RunViewModel.Display) ? vm.Run.Display : announced;
 
             Task run = await OperationPauser.StartAndPauseAsync(
                 vm,
-                "Verification paused",
+                "Check paused",
                 () => Task.CompletedTask,
                 () => vm.VerifyCommand.ExecuteAsync(null));
 
-            Assert.True(isPausedAnnounced);
-            Assert.Equal("Verification paused", announcedHeadline);
+            Assert.True(announced?.IsPaused);
+            Assert.Equal("Check paused", announced?.Headline);
             vm.ConfirmCancelCommand.Execute(null);
             await run.WaitAsync(_timeout);
         });

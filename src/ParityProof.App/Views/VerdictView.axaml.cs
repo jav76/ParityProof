@@ -16,6 +16,8 @@ public partial class VerdictView : UserControl
         Strip.PropertyChanged += OnStripPropertyChanged;
     }
 
+    public void FocusRunningOperation() => RunArea.FocusNextAction();
+
     public void FocusBackupQuestion() => BackupQuestionPanel.FocusFirstAnswer();
 
     private void OnStripPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)

@@ -73,7 +73,6 @@ public sealed class MainViewModelSessionTests
 
             await harness.ViewModel.VerifyCommand.ExecuteAsync(null);
 
-            Assert.Equal("ERROR", harness.ViewModel.StateBadgeText);
             VerdictTestHarness.AssertNotice(
                 harness.ViewModel,
                 NoticeSeverity.Error,
@@ -95,7 +94,7 @@ public sealed class MainViewModelSessionTests
             Task run = vm.VerifyCommand.ExecuteAsync(null);
 
             vm.AddDestination(harness.CreateDirectory("second_ssd"));
-            Assert.Equal("Verification in progress", vm.OperationHeadline);
+            Assert.Equal("Looking for files", vm.Run.Display.Headline);
             harness.Engine.Gate.Open();
             await run.WaitAsync(_timeout);
 
@@ -167,14 +166,11 @@ public sealed class MainViewModelSessionTests
             Task run = vm.VerifyCommand.ExecuteAsync(null);
 
             Assert.True(vm.IsOperationActive);
-            Assert.Equal("MEDIA VERIFICATION", vm.OperationTitle);
-            Assert.Equal("Verification in progress", vm.OperationHeadline);
-            Assert.Equal("Scanning source and destination directories...", vm.OperationStatusText);
-            Assert.Equal("Scanning Source Directory...", vm.CurrentProgressPhase);
-            Assert.Equal("Traversing file tree...", vm.CurrentFileDetailText);
-            Assert.Equal("Scanning directory...", vm.BatchProgressSummaryText);
-            Assert.Equal("0 found", vm.FilesCounterText);
-            Assert.Equal("0.0 MB/s", vm.ThroughputText);
+            Assert.Equal("Looking for files", vm.Run.Display.Headline);
+            Assert.Equal("Reading the folders of the card and the backups.", vm.Run.Display.Status);
+            Assert.True(vm.Run.Display.IsIndeterminate);
+            Assert.Equal(string.Empty, vm.Run.Display.CurrentItem);
+            Assert.Equal("Check started.", vm.Run.Announcement);
 
             harness.Engine.Gate.Open();
             IProgress<VerificationProgress> progress = await harness.Engine.Finishing.WaitAsync(_timeout);
@@ -186,7 +182,7 @@ public sealed class MainViewModelSessionTests
                 TotalBytes: 0,
                 Phase: "Indexing"));
             await Task.Yield();
-            Assert.Equal("Traversing: DCIM/100CANON", vm.CurrentFileDetailText);
+            Assert.Equal(("Current folder", "DCIM/100CANON"), (vm.Run.Display.CurrentItemLabel, vm.Run.Display.CurrentItem));
 
             vm.ConfirmCancelCommand.Execute(null);
             harness.Engine.FinishGate.Open();
@@ -271,9 +267,7 @@ public sealed class MainViewModelSessionTests
                 wasAnnounced = true;
                 Assert.False(vm.IsOperationActive);
                 Assert.False(vm.IsCancelling);
-                Assert.False(vm.CanPauseResume);
-                Assert.False(vm.IsBatchIndeterminate);
-                Assert.Equal("--:--", vm.EtaText);
+                Assert.Equal(new RunDisplay(), vm.Run.Display);
                 Assert.Equal(expectedKind, vm.Verdict.Kind);
                 Assert.Equal(expectedNotice, vm.Notice?.Message);
                 Assert.Equal(ending == "complete", vm.HasResults);

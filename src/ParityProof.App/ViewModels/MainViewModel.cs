@@ -34,50 +34,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private static readonly OperationTexts _verificationTexts = new(
         Kind: OperationKind.Verification,
-        RunningHeadline: "Verification in progress",
-        PausedHeadline: "Verification paused",
-        PausedStatusText: "Operation paused.",
-        Title: "MEDIA VERIFICATION",
-        StartStatusText: "Scanning source and destination directories...",
-        StartPhase: "Scanning Source Directory...",
-        StartFileDetail: "Traversing file tree...",
-        StartBatchSummary: "Scanning directory...",
-        StartFilesCounter: "0 found",
-        StartThroughput: "0.0 MB/s",
-        FolderPrefix: "Traversing: ",
         CancelledMessage: "Verification cancelled by user.",
         FailedMessagePrefix: "Verification failed: ");
 
     private static readonly OperationTexts _duplicateScanTexts = new(
         Kind: OperationKind.DuplicateScan,
-        RunningHeadline: "Duplicate scan in progress",
-        PausedHeadline: "Duplicate scan paused",
-        PausedStatusText: "Operation paused.",
-        Title: "DUPLICATE STORAGE AUDIT",
-        StartStatusText: "Scanning destination directories for duplicate media...",
-        StartPhase: "Scanning Destination Directories...",
-        StartFileDetail: "Traversing destination file trees...",
-        StartBatchSummary: "Scanning destinations...",
-        StartFilesCounter: "0 files",
-        StartThroughput: "-- MB/s",
-        FolderPrefix: string.Empty,
         CancelledMessage: "Duplicate scan cancelled by user.",
         FailedMessagePrefix: "Duplicate scan failed: ");
 
-    // The number of files is only known once a copy starts, so each run fills in its own counter.
     private static readonly OperationTexts _backupCopyTexts = new(
         Kind: OperationKind.BackupCopy,
-        RunningHeadline: "Backup copy in progress",
-        PausedHeadline: "Backup copy paused",
-        PausedStatusText: "Copy paused at file boundary.",
-        Title: "BACKUP COPY TRANSFER",
-        StartStatusText: "Transferring unprotected media files...",
-        StartPhase: "Starting copy transfer...",
-        StartFileDetail: "Preparing file streams...",
-        StartBatchSummary: "0% (0 / 0)",
-        StartFilesCounter: "0 / 0",
-        StartThroughput: "-- MB/s",
-        FolderPrefix: string.Empty,
         CancelledMessage: "File copy cancelled by user.",
         FailedMessagePrefix: "Backup copy failed: ");
 
@@ -85,7 +51,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IMediaCopier _mediaCopier;
     private readonly IDriveDetector _driveDetector;
     private readonly DuplicateScan _duplicateScan;
-    private readonly object _driveActivitiesLock = new();
     private readonly OperationSession _session = new();
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
 
@@ -103,21 +68,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     // Belongs to the run that is active. Shown at its end, whatever becomes of the verification after the copy.
     private string? _copyFailureText;
 
-    private sealed record OperationTexts(
-        OperationKind Kind,
-        string RunningHeadline,
-        string PausedHeadline,
-        string PausedStatusText,
-        string Title,
-        string StartStatusText,
-        string StartPhase,
-        string StartFileDetail,
-        string StartBatchSummary,
-        string StartFilesCounter,
-        string StartThroughput,
-        string FolderPrefix,
-        string CancelledMessage,
-        string FailedMessagePrefix);
+    private sealed record OperationTexts(OperationKind Kind, string CancelledMessage, string FailedMessagePrefix);
 
     private bool HaveInputsChangedSinceStart => _operationInputsVersion != _verificationInputsVersion;
 
@@ -242,7 +193,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         InvalidateVerificationResults("Filter preset changed");
     }
 
-    public string CancelConfirmationMessage => _operationTexts.Kind == OperationKind.BackupCopy
+    public string CancelConfirmationMessage => _shownOperation.Kind == OperationKind.BackupCopy
         ? "Any partial file transfer will be safely removed."
         : "Verification progress will stop immediately.";
 
@@ -250,6 +201,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(CanStartOperation))]
     [NotifyPropertyChangedFor(nameof(CanStartCopy))]
     [NotifyPropertyChangedFor(nameof(CanExportReport))]
+    [NotifyPropertyChangedFor(nameof(StripProgress))]
     [NotifyPropertyChangedFor(nameof(IsStripShown))]
     [NotifyPropertyChangedFor(nameof(IsSetupGuideShown))]
     [NotifyPropertyChangedFor(nameof(EmptyFileListText))]
@@ -261,72 +213,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _isOperationActive;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PauseResumeButtonText))]
-    private bool _isPausing;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PauseResumeButtonText))]
-    private bool _isPaused;
-
-    [ObservableProperty]
     private bool _isCancelling;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CancelConfirmationMessage))]
     private bool _showCancelConfirmation;
-
-    [ObservableProperty]
-    private string _operationTitle = "OPERATION STATUS";
-
-    [ObservableProperty]
-    private string _stateBadgeText = "IDLE";
-
-    [ObservableProperty]
-    private string _currentFileDetailText = "No active background operation.";
-
-    [ObservableProperty]
-    private double _batchProgressPercentage;
-
-    [ObservableProperty]
-    private bool _isBatchIndeterminate;
-
-    [ObservableProperty]
-    private string _batchProgressSummaryText = "Waiting for operation...";
-
-    [ObservableProperty]
-    private bool _hasCurrentFileProgress;
-
-    [ObservableProperty]
-    private double _currentFileProgressPercentage;
-
-    [ObservableProperty]
-    private string _currentFileLabelText = "Current File";
-
-    [ObservableProperty]
-    private string _currentFileProgressText = string.Empty;
-
-    [ObservableProperty]
-    private string _throughputText = "0.0 MB/s";
-
-    [ObservableProperty]
-    private string _etaText = "--:--";
-
-    [ObservableProperty]
-    private string _filesCounterText = "0 files";
-
-    [ObservableProperty]
-    private bool _canPauseResume;
-
-    public string PauseResumeButtonText => IsPausing ? "Pausing..." : IsPaused ? "Resume" : "Pause";
-
-    // What is running. The window shows these in place of the verdict while an operation is active.
-    [ObservableProperty]
-    private string _operationHeadline = string.Empty;
-
-    [ObservableProperty]
-    private string _operationStatusText = string.Empty;
-
-    [ObservableProperty]
-    private string _currentProgressPhase = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNotice))]
@@ -352,7 +243,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             field = value;
             NotifyVerdictChanged();
-            OnPropertyChanged(nameof(UncheckedBackups));
+            OnPropertyChanged(nameof(StripProgress));
             OnPropertyChanged(nameof(IsStripShown));
             OnPropertyChanged(nameof(AreCountsShown));
         }
@@ -388,9 +279,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private int _corruptCount;
-
-    [ObservableProperty]
-    private string _durationFormatted = "--:--";
 
     [ObservableProperty]
     private string _searchText = string.Empty;
@@ -510,11 +398,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ApplyFilter();
     }
 
-    public ObservableCollection<DriveActivityViewModel> DriveActivities { get; } = new();
-
-    [ObservableProperty]
-    private bool _hasDriveActivity;
-
     public bool CanStartOperation => !IsOperationActive;
     public bool CanStartCopy => HasUnprotectedFiles && !IsOperationActive;
 
@@ -546,7 +429,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <see cref="AllItems"/>.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(UncheckedBackups))]
+    [NotifyPropertyChangedFor(nameof(StripProgress))]
     [NotifyPropertyChangedFor(nameof(IsStripShown))]
     [NotifyPropertyChangedFor(nameof(IsFileListEmpty))]
     [NotifyPropertyChangedFor(nameof(AreFileToolsShown))]
@@ -798,7 +681,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         Destinations.CollectionChanged += OnDestinationsCollectionChanged;
         _driveDetector.DriveChanged += OnDriveChanged;
-        _session.Changed += OnOperationChanged;
+        _session.Changed += ShowOperation;
+        Run.PropertyChanged += OnRunPropertyChanged;
     }
 
     private void OnDriveChanged(object? sender, DriveNotificationEventArgs e)
@@ -880,8 +764,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             return;
         }
-
-        DurationFormatted = "--:--";
 
         // "No duplicates found" or a link to the exported report would describe results that are gone.
         if (Notice is { Severity: NoticeSeverity.Info })
@@ -1301,22 +1183,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _session.TogglePause();
     }
 
-    private void ShowPausingState()
-    {
-        IsPausing = true;
-        CanPauseResume = false;
-        StateBadgeText = "PAUSING...";
-        OperationStatusText = "Pausing operation...";
-    }
-
-    private void ShowResumedState()
-    {
-        IsPaused = false;
-        IsPausing = false;
-        CanPauseResume = true;
-        ApplyRunningUiState("Operation resumed.");
-    }
-
     [RelayCommand]
     private void RequestCancel()
     {
@@ -1333,17 +1199,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         _session.Cancel();
         ShowCancelConfirmation = false;
-    }
-
-    private void ShowCancellingState()
-    {
-        // Set first, so the window can tell a confirmed cancel from a dismissed question.
-        IsCancelling = true;
-        ShowCancelConfirmation = false;
-        CanPauseResume = false;
-        StateBadgeText = "CANCELLING...";
-        OperationHeadline = "Cancelling...";
-        OperationStatusText = "Cancelling operation and cleaning up...";
     }
 
     [RelayCommand]
@@ -1370,31 +1225,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _logger.Warning(
             "Ignoring {RequestedOperation} request while {ActiveOperation} is still running",
             requestedOperation,
-            OperationTitle);
+            _operationTexts.Kind);
         return true;
-    }
-
-    private void ShowPausedState()
-    {
-        IsPausing = false;
-        IsPaused = true;
-        CanPauseResume = true;
-        StateBadgeText = "PAUSED";
-        OperationHeadline = _operationTexts.PausedHeadline;
-        OperationStatusText = _operationTexts.PausedStatusText;
-    }
-
-    private void ApplyRunningUiState(string statusText)
-    {
-        // A property changed handler can pause or cancel while the start of a step is still being shown.
-        if (IsPausing || IsPaused || IsCancelling)
-        {
-            return;
-        }
-
-        StateBadgeText = "RUNNING";
-        OperationHeadline = _operationTexts.RunningHeadline;
-        OperationStatusText = statusText;
     }
 
     [RelayCommand(CanExecute = nameof(CanStartOperation))]
@@ -1516,6 +1348,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Notice = new Notice(
                 NoticeSeverity.Warning,
                 "Inputs changed during verification. Results were discarded; check again before formatting.");
+            Run.ExpectNoResult();
             return;
         }
 
@@ -1567,11 +1400,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         HasResults = true;
         UnprotectedFileCount = summary.MissingFiles + summary.PartiallyVerifiedFiles + summary.CorruptFiles;
 
-        OperationTitle = "VERIFICATION COMPLETE";
-        StateBadgeText = "FINISHED";
-        BatchProgressPercentage = 100.0;
-        BatchProgressSummaryText = $"100% ({summary.TotalFiles} / {summary.TotalFiles})";
-
         ApplyFilter();
 
         _logger.Information(
@@ -1606,11 +1434,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         CardMap = map;
     }
 
-    // Everything the window shows about an operation run by the session is set here.
-    private void OnOperationChanged(OperationSnapshot snapshot)
+    // Everything the window shows about an operation run by the session is set here, or in Run.
+    internal void ShowOperation(OperationSnapshot snapshot)
     {
-        OperationSnapshot previous = _shownOperation;
+        OperationKind? previousKind = _shownOperation.Kind;
         _shownOperation = snapshot;
+        Run.Show(snapshot);
+        if (!ReferenceEquals(_shownOperation, snapshot))
+        {
+            // A property changed handler paused or cancelled, and what followed is already shown.
+            return;
+        }
 
         if (!snapshot.IsActive)
         {
@@ -1618,155 +1452,26 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (!previous.IsActive)
+        if (!IsOperationActive)
         {
             Notice = null;
             BackupQuestion = null;
+            IsOperationActive = true;
         }
 
-        bool isNewStep = !previous.IsActive || snapshot.Kind != previous.Kind;
-        bool isNewState = isNewStep || snapshot.State != previous.State;
-        bool isNewReport = !isNewStep && !ReferenceEquals(snapshot.Progress, previous.Progress);
-
-        if (isNewStep)
+        // The cancel question is left alone: it is about the whole run, so it stays open when the next step starts.
+        if (snapshot.Kind != previousKind)
         {
-            ShowStepStart();
-        }
-        else if (snapshot.Elapsed != previous.Elapsed)
-        {
-            DurationFormatted = $"{snapshot.Elapsed.TotalSeconds:F1}s";
+            OnPropertyChanged(nameof(CancelConfirmationMessage));
+            OnPropertyChanged(nameof(StripProgress));
         }
 
-        if (isNewReport)
+        if (snapshot.State == OperationState.Cancelling && !IsCancelling)
         {
-            ShowOperationProgress(snapshot.Progress);
+            // Set first, so the window can tell a confirmed cancel from a dismissed question.
+            IsCancelling = true;
+            ShowCancelConfirmation = false;
         }
-
-        if (!isNewStep && !ReferenceEquals(snapshot.Drives, previous.Drives))
-        {
-            ShowDriveReadings(snapshot.Drives);
-        }
-
-        switch (snapshot.State)
-        {
-            case OperationState.Running when previous.State == OperationState.Paused:
-                ShowResumedState();
-                break;
-            case OperationState.Running when isNewReport && !snapshot.Progress.IsPaused:
-                ApplyRunningUiState(GetProgressStatus(snapshot.Progress));
-                break;
-            case OperationState.Pausing when isNewState:
-                ShowPausingState();
-                break;
-            case OperationState.Paused when isNewState || (isNewReport && snapshot.Progress.IsPaused):
-                ShowPausedState();
-                break;
-            case OperationState.Cancelling when isNewState:
-                ShowCancellingState();
-                break;
-        }
-    }
-
-    // The cancel question is left alone: it is about the whole run, so it stays open when the next step starts.
-    private void ShowStepStart()
-    {
-        IsOperationActive = true;
-        IsBatchIndeterminate = _operationTexts.Kind != OperationKind.BackupCopy;
-        IsPausing = false;
-        IsPaused = false;
-        IsCancelling = false;
-        OnPropertyChanged(nameof(CancelConfirmationMessage));
-        CanPauseResume = true;
-        OperationTitle = _operationTexts.Title;
-        BatchProgressPercentage = 0;
-        BatchProgressSummaryText = _operationTexts.StartBatchSummary;
-        ClearDriveActivity();
-        HasCurrentFileProgress = false;
-        ThroughputText = _operationTexts.StartThroughput;
-        EtaText = EtaSmoother.DEFAULT_ETA_TEXT;
-        DurationFormatted = "0.0s";
-        FilesCounterText = _operationTexts.StartFilesCounter;
-        CurrentProgressPhase = _operationTexts.StartPhase;
-        CurrentFileDetailText = _operationTexts.StartFileDetail;
-        ApplyRunningUiState(_operationTexts.StartStatusText);
-    }
-
-    private string GetProgressStatus(OperationProgress progress) =>
-        _operationTexts.Kind == OperationKind.BackupCopy && progress.FilesTotal > 0
-        ? $"Copying ({progress.FilesDone}/{progress.FilesTotal}): {progress.CurrentFile}"
-        : progress.Phase;
-
-    private void ShowOperationProgress(OperationProgress progress)
-    {
-        CurrentProgressPhase = progress.Phase;
-
-        if (progress.FilesTotal > 0)
-        {
-            IsBatchIndeterminate = false;
-            double percentage = progress.BytesTotal > 0
-                ? (progress.BytesDone / (double)progress.BytesTotal) * 100.0
-                : (progress.FilesDone / (double)progress.FilesTotal) * 100.0;
-            BatchProgressPercentage = Math.Min(100.0, percentage);
-            BatchProgressSummaryText = progress.BytesTotal > 0
-                ? $"{BatchProgressPercentage:F0}% ({FormatBytes(progress.BytesDone)} / {FormatBytes(progress.BytesTotal)})"
-                : $"{BatchProgressPercentage:F0}% ({progress.FilesDone} / {progress.FilesTotal})";
-            FilesCounterText = $"{progress.FilesDone} / {progress.FilesTotal}";
-        }
-        else
-        {
-            IsBatchIndeterminate = !progress.IsPaused;
-            BatchProgressPercentage = 0;
-            BatchProgressSummaryText = progress.BytesDone > 0
-                ? $"Scanning: {progress.FilesDone} files ({FormatBytes(progress.BytesDone)})"
-                : $"Scanning: {progress.FilesDone} files";
-            FilesCounterText = $"{progress.FilesDone} found";
-        }
-
-        if (!string.IsNullOrEmpty(progress.CurrentFile))
-        {
-            CurrentFileDetailText = progress.FilesTotal == 0
-                ? $"{_operationTexts.FolderPrefix}{progress.CurrentFile}"
-                : progress.CurrentFile;
-        }
-
-        if (!string.IsNullOrWhiteSpace(progress.MultiDriveSpeedText))
-        {
-            ThroughputText = progress.MultiDriveSpeedText;
-        }
-        else if (progress.MegabytesPerSecond > 0)
-        {
-            ThroughputText = $"{progress.MegabytesPerSecond:F1} MB/s";
-        }
-        else if (progress.FilesPerSecond > 0)
-        {
-            ThroughputText = $"{progress.FilesPerSecond:N0} files/s";
-        }
-        else
-        {
-            ThroughputText = "-- MB/s";
-        }
-
-        EtaText = EtaSmoother.FormatTimeSpan(progress.TimeLeft);
-
-        if (_operationTexts.Kind == OperationKind.BackupCopy)
-        {
-            ShowCurrentFileProgress(progress);
-        }
-    }
-
-    private void ShowCurrentFileProgress(OperationProgress progress)
-    {
-        CurrentFileLabelText = Path.GetFileName(progress.CurrentFile);
-        if (progress.CurrentFileBytesTotal > 0)
-        {
-            CurrentFileProgressPercentage = Math.Min(
-                100.0,
-                progress.CurrentFileBytesDone / (double)progress.CurrentFileBytesTotal * 100.0);
-            CurrentFileProgressText =
-                $"{FormatBytes(progress.CurrentFileBytesDone)} / {FormatBytes(progress.CurrentFileBytesTotal)}";
-        }
-
-        HasCurrentFileProgress = progress.CurrentFileBytesTotal > 0;
     }
 
     private void ShowOperationEnd(OperationSnapshot snapshot)
@@ -1781,14 +1486,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             case OperationState.Cancelled:
                 Notice = new Notice(NoticeSeverity.Info, _operationTexts.CancelledMessage);
-                CurrentProgressPhase = "Cancelled.";
-                StateBadgeText = "CANCELLED";
                 break;
             case OperationState.Failed:
                 Notice = new Notice(
                     NoticeSeverity.Error,
                     $"{_operationTexts.FailedMessagePrefix}{snapshot.Error?.Message}");
-                StateBadgeText = "ERROR";
                 break;
         }
 
@@ -1800,14 +1502,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             _copyFailureText = null;
         }
 
-        DurationFormatted = _isOperationRefused ? "--:--" : $"{snapshot.Elapsed.TotalSeconds:F1}s";
-        EtaText = EtaSmoother.DEFAULT_ETA_TEXT;
-        HasCurrentFileProgress = false;
-        IsBatchIndeterminate = false;
-        IsPausing = false;
-        IsPaused = false;
         IsCancelling = false;
-        CanPauseResume = false;
 
         // Last but one, because the window closes and other operations can start as soon as this changes. The
         // question goes after it: closed any earlier, it would look dismissed and the window would stay open.
@@ -1926,6 +1621,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Notice = new Notice(
                 NoticeSeverity.Warning,
                 "Inputs changed during the duplicate scan. Results were discarded; scan again.");
+            Run.ExpectNoResult();
             return;
         }
 
@@ -1936,6 +1632,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         DuplicateAnalysisResult result = scan.Analysis;
         ApplyDuplicateResult(result, scan.HasSourceMedia, scan.CheckedBackupCount, backupCount);
+        if (!HasDuplicateScanResult)
+        {
+            Run.ExpectNoResult();
+        }
 
         ActiveTab = "Duplicates";
         ApplyFilter();
@@ -1957,11 +1657,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             _ => DuplicateMessage
         };
         Notice = new Notice(HasDuplicateScanResult ? NoticeSeverity.Info : NoticeSeverity.Warning, outcomeText);
-        StateBadgeText = "FINISHED";
-        BatchProgressPercentage = 100;
-        BatchProgressSummaryText = HasDuplicateScanResult
-            ? $"{result.Groups.Count} duplicate groups found"
-            : "Duplicates not checked";
         ReadBackups(Destinations);
 
         _logger.Information(
@@ -2033,8 +1728,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             "Starting copy of {UnprotectedCount} unprotected files across {DestCount} destinations",
             unprotectedFiles.Count,
             activeDestinations.Count);
-        _operationTexts = _backupCopyTexts with { StartFilesCounter = $"0 / {unprotectedFiles.Count}" };
         List<string> targetPaths = activeDestinations.Select(d => d.RootPath).ToList();
+        Dictionary<string, string> backupNames = NameBackups()
+            .DistinctBy(backup => backup.RootPath)
+            .ToDictionary(backup => backup.RootPath, backup => backup.Name);
 
         // The results are kept so a copy that stops can be repeated, but they no longer describe the backups.
         string? earlierReason = InputsChangedReason;
@@ -2047,7 +1744,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 : await _mediaCopier.CopyMissingFilesAsync(
                     unprotectedFiles,
                     targetPaths,
-                    step.Report<CopyProgressInfo>(OperationProgress.From),
+                    step.Report<CopyProgressInfo>(report => OperationProgress.From(report, backupNames)),
                     step.CancellationToken,
                     step.PauseToken).ConfigureAwait(false)).ConfigureAwait(true);
         if (copied is null)
@@ -2263,47 +1960,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         VerificationMode.Full => "Full",
         _ => mode.ToString()
     };
-
-    private void ClearDriveActivity()
-    {
-        lock (_driveActivitiesLock)
-        {
-            DriveActivities.Clear();
-            HasDriveActivity = false;
-        }
-    }
-
-    private void ShowDriveReadings(IReadOnlyList<DriveReading> readings)
-    {
-        if (readings.Count == 0)
-        {
-            ClearDriveActivity();
-            return;
-        }
-
-        lock (_driveActivitiesLock)
-        {
-            foreach (DriveReading reading in readings)
-            {
-                GetOrAddDriveActivity(reading.Id, reading.Name).Update(reading);
-            }
-
-            HasDriveActivity = true;
-        }
-    }
-
-    private DriveActivityViewModel GetOrAddDriveActivity(string id, string name)
-    {
-        DriveActivityViewModel? existing = DriveActivities.FirstOrDefault(drive => drive.Id == id);
-        if (existing is not null)
-        {
-            return existing;
-        }
-
-        DriveActivityViewModel added = new(id, name);
-        DriveActivities.Add(added);
-        return added;
-    }
 
     public void Dispose()
     {
