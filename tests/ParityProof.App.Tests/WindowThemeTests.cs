@@ -41,7 +41,9 @@ public sealed class WindowThemeTests : MainWindowTest
     [InlineData(null)]
     [InlineData(OverallSafetyStatus.SafeToFormat)]
     [InlineData(OverallSafetyStatus.PartiallyBackedUp)]
+    [InlineData(OverallSafetyStatus.NotFullyChecked)]
     [InlineData(OverallSafetyStatus.UnsafeToFormat)]
+    [InlineData(OverallSafetyStatus.NoMediaFound)]
     public async Task VerdictNoticeAndTotals_AreReadable(OverallSafetyStatus? status)
     {
         MainWindowHarness app = Open(1280, 800, backupCount: 2);
@@ -52,13 +54,20 @@ public sealed class WindowThemeTests : MainWindowTest
             await app.VerifyAsync();
         }
 
-        app.ViewModel.LastExportedReportPath = "/tmp/report.html";
-        foreach (NoticeSeverity severity in Enum.GetValues<NoticeSeverity>())
-        {
-            app.ViewModel.Notice = new Notice(severity, "Something happened", "Open", app.ViewModel.DismissNoticeCommand);
-            app.Settle();
-            AssertThemedAreasAreReadable(app);
-        }
+        AssertVerdictNoticeAndTotalsAreReadable(app);
+    }
+
+    [AvaloniaFact]
+    public async Task VerdictNoticeAndTotals_AreReadableAfterTheInputsChanged()
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 2);
+        app.Engine.Files = [MediaStatus.Verified];
+        await app.VerifyAsync();
+
+        app.ViewModel.SelectedPreset = FilterPreset.PhotosAndVideos;
+
+        Assert.Equal(SafetyVerdictKind.InputsChanged, app.ViewModel.Verdict.Kind);
+        AssertVerdictNoticeAndTotalsAreReadable(app);
     }
 
     [AvaloniaTheory]
@@ -178,6 +187,17 @@ public sealed class WindowThemeTests : MainWindowTest
     {
         double contrast = ColorMeasurements.Contrast(Find<SolidColorBrush>(app.Window, token).Color, background);
         Assert.True(contrast >= minimum, $"{token} has a contrast of only {contrast:F2}");
+    }
+
+    private static void AssertVerdictNoticeAndTotalsAreReadable(MainWindowHarness app)
+    {
+        app.ViewModel.LastExportedReportPath = "/tmp/report.html";
+        foreach (NoticeSeverity severity in Enum.GetValues<NoticeSeverity>())
+        {
+            app.ViewModel.Notice = new Notice(severity, "Something happened", "Open", app.ViewModel.DismissNoticeCommand);
+            app.Settle();
+            AssertThemedAreasAreReadable(app);
+        }
     }
 
     private static void AssertThemedAreasAreReadable(MainWindowHarness app)

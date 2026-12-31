@@ -10,7 +10,7 @@ public sealed class BuildInfoUiTests
     [Fact]
     public void MainViewModel_ExposesBuildInfoAndWindowTitle()
     {
-        using MainViewModel vm = new();
+        using MainViewModel vm = TestViewModel.Create();
 
         Assert.NotNull(vm.AppVersionDisplay);
         Assert.NotEmpty(vm.AppVersionDisplay);

@@ -11,19 +11,18 @@ using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
-using Microsoft.Data.Sqlite;
 using ParityProof.App.ViewModels;
 using ParityProof.App.Views;
 using ParityProof.Core.Enums;
-using ParityProof.Core.Interfaces;
-using ParityProof.Core.Models;
-using ParityProof.Engine.Cache;
+using ParityProof.Engine.Matching;
+using ParityProof.Engine.Tests;
+using ParityProof.Engine.Transfer;
 using Xunit;
 
 namespace ParityProof.App.Tests;
 
 /// <summary>
-/// The real main window and view model, with scripted engines, a temporary cache and no drive detection.
+/// The real main window and view model, with scripted engines and drives, and without a cache.
 /// </summary>
 internal sealed class MainWindowHarness : IDisposable
 {
@@ -33,11 +32,7 @@ internal sealed class MainWindowHarness : IDisposable
     {
         _rootDir = Path.Combine(Path.GetTempPath(), "ParityProof_Window_" + Guid.NewGuid().ToString("N"));
         CardDir = CreateDirectory("EOS_DIGITAL");
-        ViewModel = new MainViewModel(
-            Engine,
-            DuplicateAnalyzer,
-            new SqliteIndexCache(CreatePath("cache_index.db")),
-            new NoDriveDetector())
+        ViewModel = new MainViewModel(Engine, new DuplicateScan(DuplicateAnalyzer), new MediaCopier(), Drives)
         {
             SourcePath = CardDir
         };
@@ -54,6 +49,8 @@ internal sealed class MainWindowHarness : IDisposable
     public ScriptedVerificationEngine Engine { get; } = new();
 
     public ScriptedDuplicateAnalyzer DuplicateAnalyzer { get; } = new();
+
+    public ScriptedDriveDetector Drives { get; } = new();
 
     public string CardDir { get; }
 
@@ -230,7 +227,6 @@ internal sealed class MainWindowHarness : IDisposable
 
         Window.Close();
         ViewModel.Dispose();
-        SqliteConnection.ClearAllPools();
         Directory.Delete(_rootDir, recursive: true);
     }
 
@@ -238,27 +234,4 @@ internal sealed class MainWindowHarness : IDisposable
         control.GetVisualAncestors().Where(ancestor => ancestor.ClipToBounds || ancestor == Window);
 
     private string CreateDirectory(string name) => Directory.CreateDirectory(Path.Combine(_rootDir, name)).FullName;
-
-    private string CreatePath(string fileName) => Path.Combine(Directory.CreateDirectory(_rootDir).FullName, fileName);
-
-    private sealed class NoDriveDetector : IDriveDetector
-    {
-        public event EventHandler<DriveNotificationEventArgs>? DriveChanged
-        {
-            add { }
-            remove { }
-        }
-
-        public void Start()
-        {
-        }
-
-        public void Stop()
-        {
-        }
-
-        public void Dispose()
-        {
-        }
-    }
 }

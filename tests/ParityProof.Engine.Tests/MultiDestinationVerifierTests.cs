@@ -439,7 +439,7 @@ public sealed class MultiDestinationVerifierTests : IDisposable
     [Fact]
     public void MainViewModel_AddDestination_GeneratesUniqueIdsAfterRemoval()
     {
-        MainViewModel vm = new();
+        MainViewModel vm = TestViewModel.Create();
         string dir1 = Path.Combine(_testDir, "vm_dst1");
         string dir2 = Path.Combine(_testDir, "vm_dst2");
         string dir3 = Path.Combine(_testDir, "vm_dst3");

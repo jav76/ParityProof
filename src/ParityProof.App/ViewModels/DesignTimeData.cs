@@ -1,0 +1,154 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using ParityProof.Core.Enums;
+using ParityProof.Core.Interfaces;
+using ParityProof.Core.Models;
+using ParityProof.Core.Threading;
+using ParityProof.Engine.Matching;
+
+namespace ParityProof.App.ViewModels;
+
+/// <summary>
+/// Sample results for the XAML previewer. The app never uses them.
+/// </summary>
+internal static class DesignTimeData
+{
+    private const string CARD_PATH = "/media/EOS_DIGITAL";
+
+    private static readonly string[] _backupPaths =
+    [
+        "/media/Studio SSD",
+        "/media/Travel drive"
+    ];
+
+    // One status per backup.
+    private static readonly (string Name, MediaCategory Category, long Length, MediaStatus[] Statuses)[] _files =
+    [
+        ("IMG_0001.CR3", MediaCategory.PhotoRaw, 47_185_920, [MediaStatus.Verified, MediaStatus.Verified]),
+        ("IMG_0001.JPG", MediaCategory.PhotoStandard, 9_437_184, [MediaStatus.Verified, MediaStatus.Verified]),
+        ("IMG_0002.CR3", MediaCategory.PhotoRaw, 45_088_768, [MediaStatus.Verified, MediaStatus.Missing]),
+        ("IMG_0003.CR3", MediaCategory.PhotoRaw, 48_234_496, [MediaStatus.Missing, MediaStatus.Missing]),
+        ("IMG_0004.CR3", MediaCategory.PhotoRaw, 46_137_344, [MediaStatus.Verified, MediaStatus.Corrupt]),
+        ("IMG_0005.CR3", MediaCategory.PhotoRaw, 47_185_920, [MediaStatus.Verified, MediaStatus.Verified])
+    ];
+
+    public static MainViewModel MainViewModel => CreateMainViewModel();
+
+    private static MainViewModel CreateMainViewModel()
+    {
+        NoServices none = new();
+        MainViewModel viewModel = new(none, new DuplicateScan(none), none, none)
+        {
+            SourcePath = CARD_PATH
+        };
+        foreach (string backupPath in _backupPaths)
+        {
+            viewModel.AddDestination(backupPath);
+        }
+
+        List<VerificationResultItem> results = _files
+            .Select(file => CreateResult(file.Name, file.Category, file.Length, file.Statuses, viewModel.Destinations))
+            .ToList();
+        VerificationSummary summary = new(
+            TimestampUtc: DateTime.UtcNow,
+            SourcePath: CARD_PATH,
+            Mode: VerificationMode.Quick,
+            TotalFiles: results.Count,
+            TotalBytes: results.Sum(item => item.SourceFile.FileLength),
+            FullyVerifiedFiles: results.Count(item => item.OverallStatus == FileOverallStatus.Verified),
+            PartiallyVerifiedFiles: results.Count(item => item.OverallStatus == FileOverallStatus.Partial),
+            MissingFiles: results.Count(item => item.OverallStatus == FileOverallStatus.Missing),
+            CorruptFiles: results.Count(item => item.OverallStatus == FileOverallStatus.Corrupt),
+            SafetyStatus: OverallSafetyStatus.UnsafeToFormat,
+            Duration: TimeSpan.FromSeconds(41));
+        viewModel.ApplyVerificationResults(
+            summary,
+            results,
+            scannedDuplicates: false,
+            connectedBackupCount: 0,
+            backupCount: 0);
+        return viewModel;
+    }
+
+    private static VerificationResultItem CreateResult(
+        string name,
+        MediaCategory category,
+        long length,
+        IReadOnlyList<MediaStatus> statuses,
+        IReadOnlyList<BackupDestinationViewModel> backups)
+    {
+        string relativePath = $"DCIM/100EOSR5/{name}";
+        MediaFile file = new(
+            relativePath,
+            Path.Combine(CARD_PATH, relativePath),
+            length,
+            new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc),
+            category);
+        return new VerificationResultItem(
+            file,
+            backups
+                .Select((backup, index) => new FileMatchStatus(backup.Id, backup.RootPath, statuses[index]))
+                .ToDictionary(status => status.DestinationId));
+    }
+
+    /// <summary>
+    /// Nothing can be started in the previewer, and it must not watch drives or open the cache of the user.
+    /// </summary>
+    private sealed class NoServices : IVerificationEngine, IDuplicateAnalyzer, IMediaCopier, IDriveDetector
+    {
+        public event EventHandler<DriveNotificationEventArgs>? DriveChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public void Start()
+        {
+        }
+
+        public void Stop()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+
+        public Task<(VerificationSummary Summary, IReadOnlyList<VerificationResultItem> Results)> VerifyAsync(
+            string sourcePath,
+            IReadOnlyList<BackupDestination> destinations,
+            VerificationMode mode,
+            FilterPreset filterPreset,
+            IProgress<VerificationProgress>? progress = null,
+            CancellationToken cancellationToken = default,
+            PauseToken pauseToken = default,
+            bool scanDuplicates = false) => throw new NotSupportedException();
+
+        public Task<DuplicateAnalysisResult> AnalyzeDuplicatesAsync(
+            IReadOnlyList<MediaFile> sourceFiles,
+            IReadOnlyList<BackupDestination> destinations,
+            IReadOnlyDictionary<string, IReadOnlyList<MediaFile>> destinationFiles,
+            VerificationMode mode,
+            IProgress<VerificationProgress>? progress = null,
+            CancellationToken cancellationToken = default,
+            PauseToken pauseToken = default) => throw new NotSupportedException();
+
+        public Task<CopyBatchResult> CopyMissingFilesAsync(
+            IReadOnlyList<MediaFile> missingFiles,
+            string destinationRootPath,
+            IProgress<CopyProgressInfo>? progress = null,
+            CancellationToken cancellationToken = default,
+            PauseToken pauseToken = default) => throw new NotSupportedException();
+
+        public Task<CopyBatchResult> CopyMissingFilesAsync(
+            IReadOnlyList<MediaFile> missingFiles,
+            IReadOnlyList<string> destinationRootPaths,
+            IProgress<CopyProgressInfo>? progress = null,
+            CancellationToken cancellationToken = default,
+            PauseToken pauseToken = default) => throw new NotSupportedException();
+    }
+}

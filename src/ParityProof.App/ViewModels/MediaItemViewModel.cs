@@ -163,16 +163,6 @@ public sealed partial class MediaItemViewModel : ViewModelBase
         _ => "📁"
     };
 
-    public string CategoryColor => Item.SourceFile.Category switch
-    {
-        MediaCategory.PhotoRaw => "#F59E0B",
-        MediaCategory.PhotoStandard => "#10B981",
-        MediaCategory.Video => "#38BDF8",
-        MediaCategory.Audio => "#A78BFA",
-        MediaCategory.Sidecar => "#94A3B8",
-        _ => "#64748B"
-    };
-
     public string CategoryTooltip => Item.SourceFile.Category switch
     {
         MediaCategory.PhotoRaw => "RAW Photo",

@@ -9,7 +9,7 @@ public sealed class AccessibilityScalingTests
     [Fact]
     public void TextScale_DefaultValue_Is100Percent()
     {
-        using MainViewModel vm = new();
+        using MainViewModel vm = TestViewModel.Create();
 
         Assert.Equal(MainViewModel.DEFAULT_TEXT_SCALE, vm.TextScale);
         Assert.Equal("100%", vm.TextScalePercentageText);
@@ -20,7 +20,7 @@ public sealed class AccessibilityScalingTests
     [Fact]
     public void IncreaseTextScale_IncrementsScaleByStep()
     {
-        using MainViewModel vm = new();
+        using MainViewModel vm = TestViewModel.Create();
 
         vm.IncreaseTextScaleCommand.Execute(null);
 
@@ -31,7 +31,7 @@ public sealed class AccessibilityScalingTests
     [Fact]
     public void DecreaseTextScale_DecrementsScaleByStep()
     {
-        using MainViewModel vm = new();
+        using MainViewModel vm = TestViewModel.Create();
 
         vm.DecreaseTextScaleCommand.Execute(null);
 
@@ -42,7 +42,7 @@ public sealed class AccessibilityScalingTests
     [Fact]
     public void TextScale_ClampsAtMaximum()
     {
-        using MainViewModel vm = new();
+        using MainViewModel vm = TestViewModel.Create();
 
         for (int i = 0; i < 20; i++)
         {
@@ -57,7 +57,7 @@ public sealed class AccessibilityScalingTests
     [Fact]
     public void TextScale_ClampsAtMinimum()
     {
-        using MainViewModel vm = new();
+        using MainViewModel vm = TestViewModel.Create();
 
         for (int i = 0; i < 20; i++)
         {
@@ -72,7 +72,7 @@ public sealed class AccessibilityScalingTests
     [Fact]
     public void ResetTextScale_RestoresDefaultScale()
     {
-        using MainViewModel vm = new();
+        using MainViewModel vm = TestViewModel.Create();
 
         vm.IncreaseTextScaleCommand.Execute(null);
         vm.IncreaseTextScaleCommand.Execute(null);
@@ -91,7 +91,7 @@ public sealed class AccessibilityScalingTests
     [InlineData("1.50", 1.50, "150%")]
     public void SetTextScale_AppliesPresetCorrectly(string presetParam, double expectedScale, string expectedPercentage)
     {
-        using MainViewModel vm = new();
+        using MainViewModel vm = TestViewModel.Create();
 
         vm.SetTextScaleCommand.Execute(presetParam);
 
@@ -102,7 +102,7 @@ public sealed class AccessibilityScalingTests
     [Fact]
     public void SetTextScale_IgnoresInvalidString()
     {
-        using MainViewModel vm = new();
+        using MainViewModel vm = TestViewModel.Create();
 
         vm.SetTextScaleCommand.Execute("invalid_number");
 

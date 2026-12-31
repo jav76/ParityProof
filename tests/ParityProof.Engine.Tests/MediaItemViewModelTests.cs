@@ -201,15 +201,14 @@ public sealed class MediaItemViewModelTests
     }
 
     [Theory]
-    [InlineData(MediaCategory.PhotoRaw, "📷", "#F59E0B", "RAW Photo")]
-    [InlineData(MediaCategory.PhotoStandard, "🖼️", "#10B981", "Standard Photo")]
-    [InlineData(MediaCategory.Video, "🎬", "#38BDF8", "Video")]
-    [InlineData(MediaCategory.Sidecar, "📄", "#94A3B8", "Metadata Sidecar")]
-    [InlineData(MediaCategory.Other, "📁", "#64748B", "Other Media File")]
+    [InlineData(MediaCategory.PhotoRaw, "📷", "RAW Photo")]
+    [InlineData(MediaCategory.PhotoStandard, "🖼️", "Standard Photo")]
+    [InlineData(MediaCategory.Video, "🎬", "Video")]
+    [InlineData(MediaCategory.Sidecar, "📄", "Metadata Sidecar")]
+    [InlineData(MediaCategory.Other, "📁", "Other Media File")]
     public void CategoryProperties_ReturnExpectedVisualAttributes(
         MediaCategory category,
         string expectedGlyph,
-        string expectedColor,
         string expectedTooltip)
     {
         MediaFile source = new(
@@ -223,7 +222,6 @@ public sealed class MediaItemViewModelTests
         MediaItemViewModel vm = new(item);
 
         Assert.Equal(expectedGlyph, vm.CategoryGlyph);
-        Assert.Equal(expectedColor, vm.CategoryColor);
         Assert.Equal(expectedTooltip, vm.CategoryTooltip);
     }
 
@@ -263,7 +261,7 @@ public sealed class MediaItemViewModelTests
     [Fact]
     public void MainViewModel_ColumnVisibilityDefaults_AllTrue()
     {
-        MainViewModel vm = new();
+        MainViewModel vm = TestViewModel.Create();
 
         Assert.True(vm.ShowTypeColumn);
         Assert.True(vm.ShowFileColumn);

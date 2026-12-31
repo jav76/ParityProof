@@ -20,12 +20,9 @@ using ParityProof.Core.Interfaces;
 using ParityProof.Core.Logging;
 using ParityProof.Core.Models;
 using ParityProof.Core.Utils;
-using ParityProof.Engine.Cache;
 using ParityProof.Engine.IO;
 using ParityProof.Engine.Matching;
 using ParityProof.Engine.Reporting;
-using ParityProof.Engine.Transfer;
-using ParityProof.Platform;
 using ParityProof.Platform.Common;
 using Serilog;
 
@@ -35,24 +32,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 {
     private static readonly ILogger _logger = AppLogger.ForContext<MainViewModel>();
 
-    // Banner fills. White text on each must stay at 4.5:1 or better (SafetyBannerContrastTests).
-    private const string COLOR_SAFE = "#047857"; // Emerald
-    private const string COLOR_PARTIAL = "#B45309"; // Amber
-    private const string COLOR_UNSAFE = "#BE123C"; // Rose
-    private const string COLOR_IDLE = "#2563EB"; // Blue
-    private const string COLOR_RUNNING = "#0369A1"; // Sky
-    private const string COLOR_ATTENTION = "#B45309"; // Amber
-    private const string COLOR_NO_MEDIA = "#64748B"; // Slate
-    private const string COLOR_CANCELLING = "#7F1D1D"; // Dark red
-
     private static readonly OperationTexts _verificationTexts = new(
         Kind: OperationKind.Verification,
         RunningHeadline: "Verification in progress",
-        RunningColor: COLOR_RUNNING,
         PausedHeadline: "Verification paused",
         PausedStatusText: "Operation paused.",
         Title: "MEDIA VERIFICATION",
-        AccentColor: "#38BDF8",
         StartStatusText: "Scanning source and destination directories...",
         StartPhase: "Scanning Source Directory...",
         StartFileDetail: "Traversing file tree...",
@@ -66,11 +51,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private static readonly OperationTexts _duplicateScanTexts = new(
         Kind: OperationKind.DuplicateScan,
         RunningHeadline: "Duplicate scan in progress",
-        RunningColor: COLOR_ATTENTION,
         PausedHeadline: "Duplicate scan paused",
         PausedStatusText: "Operation paused.",
         Title: "DUPLICATE STORAGE AUDIT",
-        AccentColor: "#F59E0B",
         StartStatusText: "Scanning destination directories for duplicate media...",
         StartPhase: "Scanning Destination Directories...",
         StartFileDetail: "Traversing destination file trees...",
@@ -85,11 +68,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private static readonly OperationTexts _backupCopyTexts = new(
         Kind: OperationKind.BackupCopy,
         RunningHeadline: "Backup copy in progress",
-        RunningColor: COLOR_RUNNING,
         PausedHeadline: "Backup copy paused",
         PausedStatusText: "Copy paused at file boundary.",
         Title: "BACKUP COPY TRANSFER",
-        AccentColor: "#F59E0B",
         StartStatusText: "Transferring unprotected media files...",
         StartPhase: "Starting copy transfer...",
         StartFileDetail: "Preparing file streams...",
@@ -103,10 +84,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IVerificationEngine _verificationEngine;
     private readonly IMediaCopier _mediaCopier;
     private readonly IDriveDetector _driveDetector;
-    private readonly SqliteIndexCache _indexCache;
     private readonly DuplicateScan _duplicateScan;
     private readonly object _driveActivitiesLock = new();
     private readonly OperationSession _session = new();
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
 
     private IReadOnlyList<VerificationResultItem> _lastResults = Array.Empty<VerificationResultItem>();
     private int _verificationInputsVersion;
@@ -122,11 +103,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private sealed record OperationTexts(
         OperationKind Kind,
         string RunningHeadline,
-        string RunningColor,
         string PausedHeadline,
         string PausedStatusText,
         string Title,
-        string AccentColor,
         string StartStatusText,
         string StartPhase,
         string StartFileDetail,
@@ -246,7 +225,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanStartOperation))]
     [NotifyPropertyChangedFor(nameof(CanStartCopy))]
-    [NotifyPropertyChangedFor(nameof(BannerColor))]
     [NotifyCanExecuteChangedFor(nameof(ExportReportCommand))]
     [NotifyCanExecuteChangedFor(nameof(VerifyCommand))]
     [NotifyCanExecuteChangedFor(nameof(ScanDuplicatesCommand))]
@@ -269,16 +247,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string _operationTitle = "OPERATION STATUS";
 
     [ObservableProperty]
-    private string _operationAccentColor = "#3B82F6";
-
-    [ObservableProperty]
     private string _stateBadgeText = "IDLE";
-
-    [ObservableProperty]
-    private string _stateBadgeBackground = "#1E293B";
-
-    [ObservableProperty]
-    private string _stateBadgeForeground = "#94A3B8";
 
     [ObservableProperty]
     private string _currentFileDetailText = "No active background operation.";
@@ -317,9 +286,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string _pauseResumeButtonText = "⏸ PAUSE";
 
     [ObservableProperty]
-    private string _pauseResumeButtonBackground = "#334155";
-
-    [ObservableProperty]
     private bool _canPauseResume;
 
     // What is running. The window shows these in place of the verdict while an operation is active.
@@ -328,10 +294,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private string _operationStatusText = string.Empty;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BannerColor))]
-    private string _operationColor = COLOR_IDLE;
 
     [ObservableProperty]
     private string _currentProgressPhase = string.Empty;
@@ -348,7 +310,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         private set
         {
             field = value;
-            NotifyVerdictChanged();
+            OnPropertyChanged(nameof(Verdict));
         }
     }
 
@@ -359,7 +321,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         set
         {
             field = value;
-            NotifyVerdictChanged();
+            OnPropertyChanged(nameof(Verdict));
         }
     }
 
@@ -371,23 +333,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ({ } reason, _) => SafetyVerdict.InputsChanged(reason),
         (_, { } summary) => SafetyVerdict.From(summary),
         _ => SafetyVerdict.NotChecked
-    };
-
-    public string BannerColor => IsOperationActive ? OperationColor : GetVerdictColor(Verdict.Kind);
-
-    private void NotifyVerdictChanged()
-    {
-        OnPropertyChanged(nameof(Verdict));
-        OnPropertyChanged(nameof(BannerColor));
-    }
-
-    private static string GetVerdictColor(SafetyVerdictKind kind) => kind switch
-    {
-        SafetyVerdictKind.Safe => COLOR_SAFE,
-        SafetyVerdictKind.Partial or SafetyVerdictKind.NotFullyChecked => COLOR_PARTIAL,
-        SafetyVerdictKind.Unsafe => COLOR_UNSAFE,
-        SafetyVerdictKind.NoMedia => COLOR_NO_MEDIA,
-        _ => COLOR_IDLE
     };
 
     [RelayCommand]
@@ -826,58 +771,33 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         });
     }
 
-    public MainViewModel()
-        : this(new SqliteIndexCache(), DriveDetectorFactory.Create())
-    {
-    }
-
-    internal MainViewModel(
+    /// <remarks>
+    /// Create it on the UI thread. Whoever creates the drive detector also starts and disposes it.
+    /// </remarks>
+    public MainViewModel(
         IVerificationEngine verificationEngine,
-        IDuplicateAnalyzer duplicateAnalyzer,
-        IMediaCopier mediaCopier)
-        : this()
-    {
-        _verificationEngine = verificationEngine;
-        _duplicateScan = new DuplicateScan(duplicateAnalyzer);
-        _mediaCopier = mediaCopier;
-    }
-
-    internal MainViewModel(
-        IVerificationEngine verificationEngine,
-        IDuplicateAnalyzer duplicateAnalyzer,
-        SqliteIndexCache indexCache,
+        DuplicateScan duplicateScan,
+        IMediaCopier mediaCopier,
         IDriveDetector driveDetector)
-        : this(indexCache, driveDetector)
-    {
-        _verificationEngine = verificationEngine;
-        _duplicateScan = new DuplicateScan(duplicateAnalyzer);
-    }
-
-    private MainViewModel(SqliteIndexCache indexCache, IDriveDetector driveDetector)
     {
         _selectedPreset = FilterPresets[0];
 
-        _indexCache = indexCache;
-        DuplicateAnalyzer duplicateAnalyzer = new(_indexCache);
-        _duplicateScan = new DuplicateScan(duplicateAnalyzer);
-        _verificationEngine = new MultiDestinationVerifier(_indexCache, duplicateAnalyzer);
-        _mediaCopier = new MediaCopier();
+        _verificationEngine = verificationEngine;
+        _duplicateScan = duplicateScan;
+        _mediaCopier = mediaCopier;
+        _driveDetector = driveDetector;
 
         Destinations.CollectionChanged += OnDestinationsCollectionChanged;
-
-        _driveDetector = driveDetector;
         _driveDetector.DriveChanged += OnDriveChanged;
-        _driveDetector.Start();
-
         _session.Changed += OnOperationChanged;
     }
 
     private void OnDriveChanged(object? sender, DriveNotificationEventArgs e)
     {
-        Dispatcher.UIThread.Post(() => ApplyDriveNotification(e));
+        _dispatcher.Post(() => ApplyDriveNotification(e));
     }
 
-    internal void ApplyDriveNotification(DriveNotificationEventArgs e)
+    private void ApplyDriveNotification(DriveNotificationEventArgs e)
     {
         // A card swapped at the same mount path keeps SourcePath unchanged, so the drive event itself
         // must retire any verdict (finished or in flight) for media on that drive.
@@ -1325,8 +1245,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         CanPauseResume = false;
         PauseResumeButtonText = "⏳ PAUSING...";
         StateBadgeText = "PAUSING...";
-        StateBadgeBackground = "#78350F";
-        StateBadgeForeground = "#FBBF24";
         OperationStatusText = "Pausing operation...";
     }
 
@@ -1336,7 +1254,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IsPausing = false;
         CanPauseResume = true;
         PauseResumeButtonText = "⏸ PAUSE";
-        PauseResumeButtonBackground = "#D97706";
         ApplyRunningUiState("Operation resumed.");
     }
 
@@ -1365,10 +1282,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ShowCancelConfirmation = false;
         CanPauseResume = false;
         StateBadgeText = "CANCELLING...";
-        StateBadgeBackground = "#7F1D1D";
-        StateBadgeForeground = "#F87171";
         OperationHeadline = "Cancelling...";
-        OperationColor = COLOR_CANCELLING;
         OperationStatusText = "Cancelling operation and cleaning up...";
     }
 
@@ -1406,12 +1320,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IsPaused = true;
         CanPauseResume = true;
         PauseResumeButtonText = "▶ RESUME";
-        PauseResumeButtonBackground = "#059669";
         StateBadgeText = "PAUSED";
-        StateBadgeBackground = "#78350F";
-        StateBadgeForeground = "#FBBF24";
         OperationHeadline = _operationTexts.PausedHeadline;
-        OperationColor = COLOR_ATTENTION;
         OperationStatusText = _operationTexts.PausedStatusText;
     }
 
@@ -1424,10 +1334,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         StateBadgeText = "RUNNING";
-        StateBadgeBackground = "#064E3B";
-        StateBadgeForeground = "#10B981";
         OperationHeadline = _operationTexts.RunningHeadline;
-        OperationColor = _operationTexts.RunningColor;
         OperationStatusText = statusText;
     }
 
@@ -1531,7 +1438,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ApplyVerificationResults(summary, results, scanDuplicates, connectedBackupCount, destinationModels.Count);
     }
 
-    private void ApplyVerificationResults(
+    internal void ApplyVerificationResults(
         VerificationSummary summary,
         IReadOnlyList<VerificationResultItem> results,
         bool scannedDuplicates,
@@ -1584,10 +1491,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         UnprotectedFileCount = summary.MissingFiles + summary.PartiallyVerifiedFiles + summary.CorruptFiles;
 
         OperationTitle = "VERIFICATION COMPLETE";
-        OperationAccentColor = GetVerdictColor(Verdict.Kind);
         StateBadgeText = "FINISHED";
-        StateBadgeBackground = "#064E3B";
-        StateBadgeForeground = "#10B981";
         BatchProgressPercentage = 100.0;
         BatchProgressSummaryText = $"100% ({summary.TotalFiles} / {summary.TotalFiles})";
 
@@ -1688,9 +1592,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(CancelConfirmationMessage));
         CanPauseResume = true;
         OperationTitle = _operationTexts.Title;
-        OperationAccentColor = _operationTexts.AccentColor;
         PauseResumeButtonText = "⏸ PAUSE";
-        PauseResumeButtonBackground = "#D97706";
         BatchProgressPercentage = 0;
         BatchProgressSummaryText = _operationTexts.StartBatchSummary;
         ClearDriveActivity();
@@ -1795,16 +1697,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 Notice = new Notice(NoticeSeverity.Info, _operationTexts.CancelledMessage);
                 CurrentProgressPhase = "Cancelled.";
                 StateBadgeText = "CANCELLED";
-                StateBadgeBackground = "#7F1D1D";
-                StateBadgeForeground = "#F87171";
                 break;
             case OperationState.Failed:
                 Notice = new Notice(
                     NoticeSeverity.Error,
                     $"{_operationTexts.FailedMessagePrefix}{snapshot.Error?.Message}");
                 StateBadgeText = "ERROR";
-                StateBadgeBackground = "#7F1D1D";
-                StateBadgeForeground = "#F87171";
                 break;
         }
 
@@ -1825,7 +1723,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IsCancelling = false;
         CanPauseResume = false;
         PauseResumeButtonText = "⏸ PAUSE";
-        PauseResumeButtonBackground = "#334155";
 
         // Last but one, because the window closes and other operations can start as soon as this changes. The
         // question goes after it: closed any earlier, it would look dismissed and the window would stay open.
@@ -1961,8 +1858,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         };
         Notice = new Notice(HasDuplicateScanResult ? NoticeSeverity.Info : NoticeSeverity.Warning, outcomeText);
         StateBadgeText = "FINISHED";
-        StateBadgeBackground = "#064E3B";
-        StateBadgeForeground = "#10B981";
         BatchProgressPercentage = 100;
         BatchProgressSummaryText = HasDuplicateScanResult
             ? $"{result.Groups.Count} duplicate groups found"
@@ -2292,7 +2187,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         _searchDebounceTimer?.Stop();
         _driveDetector.DriveChanged -= OnDriveChanged;
-        _driveDetector.Dispose();
         _thumbnailCts?.Cancel();
         _thumbnailCts?.Dispose();
         InspectorThumbnail?.Dispose();

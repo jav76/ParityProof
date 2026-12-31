@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Controls;
@@ -8,7 +9,6 @@ using Avalonia.Styling;
 using Avalonia.VisualTree;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
-using ParityProof.Core.Models;
 using Xunit;
 
 namespace ParityProof.App.Tests;
@@ -42,6 +42,33 @@ public sealed class BannerTests : MainWindowTest
         Assert.True(IsTextShown(app, SAFE_HEADLINE));
         AssertBanner(app, isOperation: false);
         Assert.True(IsTextShown(app, "Duplicate scan cancelled by user."));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("verify")]
+    [InlineData("duplicate-audit")]
+    public async Task BannerEdge_NeverShowsAVerdictWhileAnOperationRuns(string operation)
+    {
+        MainWindowHarness app = Open(1280, 800, backupCount: 1);
+        app.WriteCardPhoto();
+        app.Engine.Files = [MediaStatus.Verified];
+        await app.VerifyAsync();
+        MainViewModel vm = app.ViewModel;
+        List<IBrush?> edges = [];
+        vm.PropertyChanged += (_, _) =>
+        {
+            if (vm.IsOperationActive)
+            {
+                edges.Add(((Border)FindNamed(app, "Banner")).BorderBrush);
+            }
+        };
+
+        await (operation == "verify" ? vm.VerifyCommand : vm.ScanDuplicatesCommand).ExecuteAsync(null);
+        app.Settle();
+
+        Assert.NotEmpty(edges);
+        Assert.All(edges, edge => Assert.Same(app.Window.FindResource(ThemeVariant.Dark, "ControlAccent"), edge));
+        AssertBanner(app, isOperation: false);
     }
 
     [AvaloniaTheory]
@@ -166,11 +193,7 @@ public sealed class BannerTests : MainWindowTest
 
     private static void RemoveAnotherDrive(MainWindowHarness app)
     {
-        app.ViewModel.ApplyDriveNotification(new DriveNotificationEventArgs(
-            "/media/other-drive",
-            "OTHER",
-            isRemovable: true,
-            DriveEventType.Removed));
+        app.Drives.Raise("/media/other-drive", DriveEventType.Removed);
         app.Settle();
     }
 
