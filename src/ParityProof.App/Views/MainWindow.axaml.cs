@@ -27,6 +27,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        // A folder can come or go without a drive event, for example on a network share.
+        Activated += OnActivated;
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -83,7 +86,27 @@ public partial class MainWindow : Window
                 _closeRequested = false;
             }
         }
+        else if (e.PropertyName == nameof(MainViewModel.BackupQuestion))
+        {
+            Dispatcher.UIThread.Post(MoveFocusForBackupQuestion, DispatcherPriority.Loaded);
+        }
     }
+
+    // The question comes after a click on a button that is disabled by then, and hides itself when it is answered. Both
+    // would lose the keyboard focus.
+    private void MoveFocusForBackupQuestion()
+    {
+        if (_viewModel?.HasBackupQuestion == true)
+        {
+            BackupQuestionPanel.FocusFirstAnswer();
+        }
+        else if (FocusManager?.GetFocusedElement() is null)
+        {
+            (_viewModel?.IsOperationActive == true ? PauseButton : VerifyButton).Focus();
+        }
+    }
+
+    private void OnActivated(object? sender, EventArgs e) => _viewModel?.RefreshBackups();
 
     protected override void OnKeyDown(KeyEventArgs e)
     {

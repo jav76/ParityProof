@@ -23,9 +23,12 @@ After a verification, the banner at the top of the window answers one question: 
 
 - 🟢 **This card is safe to format**: Every photo, video and recording on the card has a match on all your selected backups.
 - 🟡 **Not every file on this card was checked**: Every checked file has a match on all your selected backups, but the file filter left out photos, videos or recordings. Choose a wider filter and verify again.
+- 🟡 **Not every backup was checked**: Every file has a match on the backups that were checked, but you left out a backup that was not connected. Connect it and verify again.
 - 🟡 **Some backups are missing files**: Every file is on at least one backup (e.g., your laptop SSD), but not on all of them (e.g., your external backup drive).
 - 🔴 **Do not format this card**: One or more files are missing from every backup or have a corrupt copy, or a folder on the card could not be read.
 - 🔵 **Check this card again before you format it**: The card, backups or settings changed after the last verification, so its result no longer applies.
+
+The banner also names the backups that were checked and the ones that were not, for example "Checked 1 of 2 backups: Field SSD. Studio NAS was not connected." The reports say the same.
 
 While an operation runs, the banner shows its progress instead. Errors, drive events and other messages appear below the banner and do not replace the verdict.
 
@@ -93,7 +96,11 @@ To make a Full check read the drive, eject and reconnect the drive **before the 
 
 ## Your Settings
 
-ParityProof remembers the check mode, the file filter, the duplicate option, the text size, the columns, the panel widths and the window size and position. It never saves a verdict: check the card again after each start.
+ParityProof remembers your backups, the check mode, the file filter, the duplicate option, the text size, the columns, the panel widths and the window size and position. It never saves the card or a verdict: check the card again after each start.
+
+- **Backups:** each one comes back with its name and whether it is turned on. Click the pencil to rename it. **Reset all preferences** keeps the backups. Click **✕** on a backup to forget it.
+- **A backup is not connected:** its card says so. If you start a check or a copy, ParityProof asks first: connect it, or turn it off for this run.
+- **Another drive is at the same path:** ParityProof asks before it uses it. It cannot tell for drives without an ID, such as network shares, and not in the Flatpak version. The tooltip of the path says so.
 
 They are in `preferences.json` in the app's data folder: `%LOCALAPPDATA%\ParityProof` on Windows, `~/Library/Application Support/ParityProof` on macOS and `~/.local/share/ParityProof` on Linux. To go back to the defaults, click **Aa** at the top of the window, then **Reset all preferences**.
 

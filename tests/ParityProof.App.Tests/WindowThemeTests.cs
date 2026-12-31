@@ -154,6 +154,23 @@ public sealed class WindowThemeTests : MainWindowTest
     }
 
     [AvaloniaTheory]
+    [InlineData(960, 650)]
+    [InlineData(1440, 900)]
+    public async Task BackupsThatAreNotThere_AreReadable(double width, double height)
+    {
+        MainWindowHarness app = Open(width, height, backupCount: 3);
+        BackupCardTests.ChangeDrive(app, app.ViewModel.Destinations[1]);
+        await app.VerifyAsync();
+        Assert.True(app.ViewModel.HasBackupQuestion);
+        AssertThemedAreasAreReadable(app);
+
+        app.ViewModel.Destinations[0].StartRenamingCommand.Execute(null);
+        app.ViewModel.Destinations[2].Availability = BackupAvailability.Checking;
+        app.Settle();
+        AssertThemedAreasAreReadable(app);
+    }
+
+    [AvaloniaTheory]
     [InlineData("Text and Interface Scaling")]
     [InlineData("About ParityProof")]
     [InlineData("Toggle Column Visibility")]

@@ -239,6 +239,8 @@
                 </Grid>
             </Border>
 
+            <views:BackupQuestionView x:Name="BackupQuestionPanel"/>
+
             <!-- Totals -->
             <Grid ColumnDefinitions="*,1.2*,*,*,*,*,1.2*,1.35*" ColumnSpacing="8">
                 <HeaderedContentControl Grid.Column="0" Classes="total" Header="Total files" Content="{Binding TotalFiles}"/>
@@ -284,7 +286,8 @@
 
                         <!-- Right Actions (Pause/Resume & Cancel) -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding !ShowCancelConfirmation}">
-                            <Button Command="{Binding RequestPauseResumeCommand}"
+                            <Button x:Name="PauseButton"
+                                    Command="{Binding RequestPauseResumeCommand}"
                                     AutomationProperties.Name="Pause or Resume Current Operation (Ctrl+P)"
                                     IsEnabled="{Binding CanPauseResume}"
                                     Classes="secondary compact">
@@ -410,41 +413,7 @@
                             <ItemsControl ItemsSource="{Binding Destinations}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:BackupDestinationViewModel">
-                                        <Border Classes="panel" Padding="10,8" Margin="0,0,0,6">
-                                            <StackPanel Spacing="6">
-                                                <Grid ColumnDefinitions="Auto,*,Auto">
-                                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" Margin="0,0,8,0" VerticalAlignment="Center"
-                                                              AutomationProperties.Name="{Binding Name, StringFormat='Use {0}'}"/>
-                                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeSmall}"/>
-                                                        <TextBlock Text="{Binding RootPath}" Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RootPath}"/>
-                                                    </StackPanel>
-                                                    <Button Grid.Column="2" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveDestinationCommand}"
-                                                            CommandParameter="{Binding}"
-                                                            AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}"
-                                                            ToolTip.Tip="{Binding Name, StringFormat='Remove {0}'}"
-                                                            Classes="quiet compact">
-                                                        <controls:Icon Data="{StaticResource IconClose}"/>
-                                                    </Button>
-                                                </Grid>
-
-                                                <!-- Capacity Gauge Strip -->
-                                                <StackPanel Spacing="3" IsVisible="{Binding HasSpaceInfo}">
-                                                    <Grid ColumnDefinitions="*,Auto">
-                                                        <TextBlock Grid.Column="0" Text="{Binding CapacityFormatted}" Classes="caption"/>
-                                                        <TextBlock Grid.Column="1" Text="{Binding CapacityUsedPercentage, StringFormat='{}{0:F0}% used'}" Classes="caption"/>
-                                                    </Grid>
-                                                    <ProgressBar Value="{Binding CapacityUsedPercentage}" Maximum="100" Height="4" Classes="capacity"
-                                                                 Classes.low="{Binding SpaceLevel, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Low}"
-                                                                 Classes.critical="{Binding SpaceLevel, Converter={x:Static conv:EnumToBooleanConverter.Instance}, ConverterParameter=Critical}"
-                                                                 AutomationProperties.Name="Used Space"/>
-                                                    <!-- Low / Insufficient Space Alert -->
-                                                    <Border Classes="notice error" Margin="0,2,0,0" IsVisible="{Binding HasCapacityWarning}">
-                                                        <TextBlock Text="{Binding CapacityWarningText}" Classes="supporting" TextWrapping="Wrap"/>
-                                                    </Border>
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Border>
+                                        <views:BackupCard Margin="0,0,0,6"/>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -505,7 +474,7 @@
 
                 <!-- Actions, outside the scrolling settings so they are always visible -->
                 <StackPanel Grid.Row="1" Spacing="10" Margin="0,12,0,0">
-                    <Button Content="VERIFY BACKUPS" Command="{Binding VerifyCommand}"
+                    <Button x:Name="VerifyButton" Content="VERIFY BACKUPS" Command="{Binding VerifyCommand}"
                             HotKey="Ctrl+R" AutomationProperties.Name="Verify Backups (Ctrl+R)"
                             TabIndex="10"
                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"

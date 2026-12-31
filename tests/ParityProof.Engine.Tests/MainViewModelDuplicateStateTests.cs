@@ -229,6 +229,8 @@ public sealed class MainViewModelDuplicateStateTests
             Directory.Delete(unplugged);
 
             await RunDuplicateCheckAsync(vm, operation);
+            AssertNotScanned(vm);
+            await vm.TurnOffForThisRunCommand.ExecuteAsync(null);
 
             Assert.Equal(DuplicateState.NoneFound, vm.DuplicateState);
             Assert.Equal("No duplicates found on 1 backup.", vm.DuplicateMessage);

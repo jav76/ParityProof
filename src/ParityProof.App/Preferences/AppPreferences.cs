@@ -43,6 +43,12 @@ internal sealed record AppPreferences
     public WindowPlacement? Window { get; init; }
 
     /// <summary>
+    /// The backups by the path of their folder.
+    /// </summary>
+    [JsonConverter(typeof(ValidEntriesConverter<SavedBackup>))]
+    public Dictionary<string, SavedBackup>? Backups { get; init; }
+
+    /// <summary>
     /// Values saved by a newer version of the app. They are written back, so going back a version does not lose them.
     /// </summary>
     /// <remarks>
@@ -64,6 +70,7 @@ internal sealed record AppPreferences
         Columns = ChangedEntries(Columns, earlier.Columns),
         PanelWidths = ChangedEntries(PanelWidths, earlier.PanelWidths),
         Window = Window == earlier.Window ? null : Window,
+        Backups = ChangedBackups(Backups ?? [], earlier.Backups ?? []),
     };
 
     /// <summary>
@@ -79,7 +86,52 @@ internal sealed record AppPreferences
         Columns = WithEntries(Columns, changes.Columns),
         PanelWidths = WithEntries(PanelWidths, changes.PanelWidths),
         Window = changes.Window ?? Window,
+        Backups = WithBackups(Backups, changes.Backups),
     };
+
+    /// <summary>
+    /// Returns what to write to the file.
+    /// </summary>
+    public AppPreferences WithoutRemovedBackups() => this with
+    {
+        Backups = Backups is null ? null : new(Backups.Where(backup => !backup.Value.IsRemoved)),
+    };
+
+    private static Dictionary<string, SavedBackup>? ChangedBackups(
+        Dictionary<string, SavedBackup> backups,
+        Dictionary<string, SavedBackup> earlier)
+    {
+        Dictionary<string, SavedBackup> changed = new(backups.Except(earlier));
+        foreach (string path in earlier.Keys.Except(backups.Keys, BackupPathComparer.Instance))
+        {
+            changed[path] = new SavedBackup { IsRemoved = true };
+        }
+
+        return changed.Count == 0 ? null : changed;
+    }
+
+    private static Dictionary<string, SavedBackup>? WithBackups(
+        Dictionary<string, SavedBackup>? backups,
+        Dictionary<string, SavedBackup>? changes)
+    {
+        if (changes is null)
+        {
+            return backups;
+        }
+
+        Dictionary<string, SavedBackup> result = new(BackupPathComparer.Instance);
+        foreach ((string path, SavedBackup backup) in backups ?? [])
+        {
+            result.TryAdd(path, backup);
+        }
+
+        foreach ((string path, SavedBackup change) in changes)
+        {
+            result[path] = change with { UnknownValues = result.GetValueOrDefault(path).UnknownValues };
+        }
+
+        return result;
+    }
 
     private static Dictionary<string, T>? ChangedEntries<T>(Dictionary<string, T>? entries, Dictionary<string, T>? earlier)
         where T : struct
@@ -116,4 +168,6 @@ internal sealed record AppPreferences
 [JsonSerializable(typeof(bool?))]
 [JsonSerializable(typeof(Dictionary<string, bool>))]
 [JsonSerializable(typeof(Dictionary<string, double>))]
+[JsonSerializable(typeof(Dictionary<string, SavedBackup>))]
+[JsonSerializable(typeof(SavedBackup?))]
 internal sealed partial class PreferencesJsonContext : JsonSerializerContext;

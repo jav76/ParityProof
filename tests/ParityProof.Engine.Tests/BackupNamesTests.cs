@@ -43,6 +43,27 @@ public sealed class BackupNamesTests
             BackupNames.MakeDistinct(backups).Select(backup => backup.Name));
     }
 
+    [Fact]
+    public void MakeDistinct_KeepsNamesTheUserChose()
+    {
+        BackupDestination[] backups =
+        [
+            Create("dest_1", "/media/T7/Photos") with { Name = "Archive" },
+            Create("dest_2", "/media/T5/Photos") with { Name = "archive" },
+            Create("dest_3", "/media/T3/Archive"),
+            Create("dest_4", "/media/T1/Photos") with { Name = "T3/Archive" }
+        ];
+
+        Assert.Equal(
+            [
+                "Archive (T7/Photos)",
+                "archive (T5/Photos)",
+                "Archive (/media/T3/Archive)",
+                "T3/Archive (/media/T1/Photos)"
+            ],
+            BackupNames.MakeDistinct(backups).Select(backup => backup.Name));
+    }
+
     [Theory]
     [InlineData(1, "My Passport/Photos", "M…/…", "My Passport1/Photos")]
     [InlineData(3, "My Passport1/Photos", "My …1/P…", "My Passport/Photos")]

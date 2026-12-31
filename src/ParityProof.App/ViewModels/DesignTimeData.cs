@@ -52,7 +52,7 @@ internal static class DesignTimeData
     private static MainViewModel CreateMainViewModel()
     {
         NoServices none = new();
-        MainViewModel viewModel = new(none, new DuplicateScan(none), none, none, none)
+        MainViewModel viewModel = new(none, new DuplicateScan(none), none, none, none, none)
         {
             SourcePath = CARD_PATH
         };
@@ -85,7 +85,7 @@ internal static class DesignTimeData
                 MainViewModel.CARD_MAP_CELL_COUNT),
             scannedDuplicates: false,
             connectedBackupCount: 0,
-            backups: viewModel.Destinations.Select(backup => backup.ToModel()).ToList());
+            new BackupCoverage(viewModel.Destinations.Select(backup => backup.ToModel()).ToList(), [], []));
         return viewModel;
     }
 
@@ -113,13 +113,21 @@ internal static class DesignTimeData
     /// <summary>
     /// Nothing can be started in the previewer, and it must not watch drives or open the cache of the user.
     /// </summary>
-    private sealed class NoServices : IVerificationEngine, IDuplicateAnalyzer, IMediaCopier, IDriveDetector, IMediaDetailsReader
+    private sealed class NoServices :
+        IVerificationEngine,
+        IDuplicateAnalyzer,
+        IMediaCopier,
+        IDriveDetector,
+        IVolumeIdentifier,
+        IMediaDetailsReader
     {
         public event EventHandler<DriveNotificationEventArgs>? DriveChanged
         {
             add { }
             remove { }
         }
+
+        public string? GetVolumeId(string realPath) => null;
 
         public void Start()
         {

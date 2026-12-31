@@ -92,7 +92,16 @@ public sealed class AppLifetimeTests : IDisposable
         RunApp((window, viewModel, desktop) =>
         {
             StartOperation(viewModel, operation);
-            Assert.True(_cache.Entered.Wait(TimeSpan.FromSeconds(10)), "The operation did not read the cache.");
+            Assert.True(
+                SpinWait.SpinUntil(
+                    () =>
+                    {
+                        // The operation first waits until the window knows that the backup is connected.
+                        Dispatcher.UIThread.RunJobs();
+                        return _cache.Entered.IsSet;
+                    },
+                    TimeSpan.FromSeconds(10)),
+                "The operation did not read the cache.");
 
             if (isShutdown)
             {
@@ -116,7 +125,7 @@ public sealed class AppLifetimeTests : IDisposable
     private void RunApp(Action<Window, MainViewModel> script) => RunApp((window, viewModel, _) => script(window, viewModel));
 
     private void RunApp(Action<Window, MainViewModel, ClassicDesktopStyleApplicationLifetime> script) =>
-        AppRunner.Run(_cache, _drives, Path.Combine(_rootDir, "preferences.json"), (window, viewModel, desktop) =>
+        AppRunner.Run(_cache, _drives, new ScriptedVolumeIdentifier(), Path.Combine(_rootDir, "preferences.json"), (window, viewModel, desktop) =>
         {
             script(window, viewModel, desktop);
             return Task.CompletedTask;

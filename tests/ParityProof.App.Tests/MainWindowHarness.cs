@@ -32,7 +32,7 @@ internal sealed class MainWindowHarness : IDisposable
     {
         _rootDir = Path.Combine(Path.GetTempPath(), "ParityProof_Window_" + Guid.NewGuid().ToString("N"));
         CardDir = CreateDirectory("EOS_DIGITAL");
-        ViewModel = new MainViewModel(Engine, new DuplicateScan(DuplicateAnalyzer), new MediaCopier(), Drives, MediaDetails)
+        ViewModel = new MainViewModel(Engine, new DuplicateScan(DuplicateAnalyzer), new MediaCopier(), Drives, Volumes, MediaDetails)
         {
             SourcePath = CardDir
         };
@@ -43,7 +43,7 @@ internal sealed class MainWindowHarness : IDisposable
 
         Window = new MainWindow { DataContext = ViewModel, Width = width, Height = height };
         Window.Show();
-        Settle();
+        WaitForBackups();
     }
 
     public ScriptedVerificationEngine Engine { get; } = new();
@@ -51,6 +51,8 @@ internal sealed class MainWindowHarness : IDisposable
     public ScriptedDuplicateAnalyzer DuplicateAnalyzer { get; } = new();
 
     public ScriptedDriveDetector Drives { get; } = new();
+
+    public ScriptedVolumeIdentifier Volumes { get; } = new();
 
     public ScriptedMediaDetailsReader MediaDetails { get; } = new();
 
@@ -142,6 +144,19 @@ internal sealed class MainWindowHarness : IDisposable
         ViewModel.FilteredItems.Add(item);
         ViewModel.SelectedMediaItem = item;
         while (ViewModel.Inspector.IsLoading)
+        {
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        Settle();
+    }
+
+    /// <summary>
+    /// Waits until every backup folder has been looked at.
+    /// </summary>
+    public void WaitForBackups()
+    {
+        while (ViewModel.Destinations.Any(backup => backup.IsBeingRead))
         {
             Dispatcher.UIThread.RunJobs();
         }
@@ -242,6 +257,7 @@ internal sealed class MainWindowHarness : IDisposable
             Dispatcher.UIThread.RunJobs();
         }
 
+        WaitForBackups();
         Window.Close();
         ViewModel.Dispose();
         Directory.Delete(_rootDir, recursive: true);
@@ -250,5 +266,5 @@ internal sealed class MainWindowHarness : IDisposable
     private IEnumerable<Visual> ClippingContainers(Control control) =>
         control.GetVisualAncestors().Where(ancestor => ancestor.ClipToBounds || ancestor == Window);
 
-    private string CreateDirectory(string name) => Directory.CreateDirectory(Path.Combine(_rootDir, name)).FullName;
+    public string CreateDirectory(string name) => Directory.CreateDirectory(Path.Combine(_rootDir, name)).FullName;
 }

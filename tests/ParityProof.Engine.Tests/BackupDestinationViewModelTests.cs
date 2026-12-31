@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using ParityProof.App.ViewModels;
+using ParityProof.Engine.IO;
 using Xunit;
 
 namespace ParityProof.Engine.Tests;
@@ -8,10 +9,10 @@ namespace ParityProof.Engine.Tests;
 public sealed class BackupDestinationViewModelTests
 {
     [Fact]
-    public void Constructor_InitializesCapacityInfo()
+    public void ConnectedBackup_ShowsItsCapacity()
     {
         string tempDir = Path.GetTempPath();
-        BackupDestinationViewModel vm = new("dest_1", "Test Backup", tempDir);
+        BackupDestinationViewModel vm = CreateConnected(tempDir);
 
         Assert.Equal("dest_1", vm.Id);
         Assert.Equal("Test Backup", vm.Name);
@@ -25,8 +26,7 @@ public sealed class BackupDestinationViewModelTests
     [Fact]
     public void CheckRequiredSpace_ExceedsFreeSpace_SetsCapacityWarning()
     {
-        string tempDir = Path.GetTempPath();
-        BackupDestinationViewModel vm = new("dest_1", "Test Backup", tempDir);
+        BackupDestinationViewModel vm = CreateConnected(Path.GetTempPath());
 
         long hugePayloadBytes = vm.FreeSpaceBytes + (10L * 1024 * 1024 * 1024); // 10 GB over free space
         vm.CheckRequiredSpace(hugePayloadBytes);
@@ -38,13 +38,19 @@ public sealed class BackupDestinationViewModelTests
     [Fact]
     public void CheckRequiredSpace_WithinFreeSpace_ClearsCapacityWarning()
     {
-        string tempDir = Path.GetTempPath();
-        BackupDestinationViewModel vm = new("dest_1", "Test Backup", tempDir);
+        BackupDestinationViewModel vm = CreateConnected(Path.GetTempPath());
 
         long smallPayloadBytes = 1024; // 1 KB
         vm.CheckRequiredSpace(smallPayloadBytes);
 
         Assert.False(vm.HasCapacityWarning);
         Assert.Equal(string.Empty, vm.CapacityWarningText);
+    }
+
+    private static BackupDestinationViewModel CreateConnected(string path)
+    {
+        BackupDestinationViewModel vm = new("dest_1", "Test Backup", path);
+        vm.Show(BackupFolder.Read(path, new ScriptedVolumeIdentifier()), isBlocked: false);
+        return vm;
     }
 }

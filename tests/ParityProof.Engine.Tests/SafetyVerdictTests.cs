@@ -164,6 +164,80 @@ public sealed class SafetyVerdictTests
     }
 
     [Fact]
+    public void SafeCard_NamesTheBackupsThatWereChecked()
+    {
+        VerificationSummary safe = Summary(OverallSafetyStatus.SafeToFormat, verified: 128);
+
+        Assert.Equal(
+            "All 128 files have a good copy on every backup. Checked 1 backup: SSD.",
+            SafetyVerdict.From(safe.WithBackups(Coverage(["SSD"]))).Explanation);
+        Assert.Equal(
+            "All 128 files have a good copy on every backup. Checked 5 backups: SSD, NAS, T7 and 2 more.",
+            SafetyVerdict.From(safe.WithBackups(Coverage(["SSD", "NAS", "T7", "T5", "T3"]))).Explanation);
+    }
+
+    // The user turned it off before the check, maybe long ago, so the card stays safe but the text says it.
+    [Fact]
+    public void SafeCard_NamesABackupThatWasTurnedOff()
+    {
+        SafetyVerdict verdict = SafetyVerdict.From(
+            Summary(OverallSafetyStatus.SafeToFormat, verified: 128).WithBackups(Coverage(["SSD"], turnedOff: ["NAS"])));
+
+        Assert.Equal(SafetyVerdictKind.Safe, verdict.Kind);
+        Assert.Equal(
+            "All 128 files have a good copy on every checked backup. Checked 1 of 2 backups: SSD. NAS was turned off.",
+            verdict.Explanation);
+    }
+
+    [Fact]
+    public void CardCheckedWithoutADisconnectedBackup_IsNotSafe()
+    {
+        VerificationSummary summary = Summary(OverallSafetyStatus.SafeToFormat, verified: 128)
+            .WithBackups(Coverage(["SSD"], notConnected: ["NAS"]));
+
+        Assert.Equal(OverallSafetyStatus.NotFullyChecked, summary.SafetyStatus);
+        SafetyVerdict verdict = SafetyVerdict.From(summary);
+        Assert.Equal(SafetyVerdictKind.NotFullyChecked, verdict.Kind);
+        Assert.Equal("Not every backup was checked", verdict.Headline);
+        Assert.Equal(
+            "All 128 files have a good copy on every checked backup. Checked 1 of 2 backups: SSD. NAS was not connected. " +
+            "Connect it and verify again before you format the card.",
+            verdict.Explanation);
+        Assert.Equal(verdict, SafetyVerdict.From(summary with { SafetyStatus = OverallSafetyStatus.SafeToFormat }));
+    }
+
+    [Fact]
+    public void CardCheckedWithoutABackupAndWithoutItsVideos_NamesBoth()
+    {
+        SafetyVerdict verdict = SafetyVerdict.From((Summary(OverallSafetyStatus.NotFullyChecked, verified: 1) with
+        {
+            SkippedFileTypes = [new(".mp4", 40)]
+        }).WithBackups(Coverage(["SSD"], notConnected: ["NAS", "T7"])));
+
+        Assert.Equal("Not everything was checked", verdict.Headline);
+        Assert.Equal(
+            "The only checked file has a good copy on every checked backup. " +
+            "The file filter left out 40 files that were not checked (.mp4). " +
+            "Checked 1 of 3 backups: SSD. NAS and T7 were not connected. " +
+            "Connect every backup, choose a wider filter and verify again before you format the card.",
+            verdict.Explanation);
+    }
+
+    [Theory]
+    [InlineData(OverallSafetyStatus.PartiallyBackedUp, SafetyVerdictKind.Partial)]
+    [InlineData(OverallSafetyStatus.UnsafeToFormat, SafetyVerdictKind.Unsafe)]
+    [InlineData(OverallSafetyStatus.NoMediaFound, SafetyVerdictKind.NoMedia)]
+    public void ADisconnectedBackup_IsNamedInEveryVerdictAndHidesNoWorseOne(OverallSafetyStatus status, SafetyVerdictKind expected)
+    {
+        SafetyVerdict verdict = SafetyVerdict.From(
+            Summary(status, verified: 1, partial: 1, missing: 1).WithBackups(Coverage(["SSD"], notConnected: ["NAS"])));
+
+        Assert.Equal(expected, verdict.Kind);
+        Assert.EndsWith("NAS was not connected.", verdict.Explanation);
+        Assert.DoesNotContain("every backup", verdict.Explanation);
+    }
+
+    [Fact]
     public void ChangedInputs_SayWhatChanged()
     {
         SafetyVerdict verdict = SafetyVerdict.InputsChanged("Source path changed");
@@ -179,6 +253,14 @@ public sealed class SafetyVerdictTests
         Assert.Equal(
             "Choose the card and its backups, then run a verification before you format the card.",
             SafetyVerdict.NotChecked.Explanation);
+    }
+
+    private static BackupCoverage Coverage(string[] names, string[]? notConnected = null, string[]? turnedOff = null)
+    {
+        return new BackupCoverage(Create(names), Create(notConnected ?? []), Create(turnedOff ?? []));
+
+        static BackupDestination[] Create(string[] names) =>
+            names.Select(name => new BackupDestination(name, name, $"/media/{name}")).ToArray();
     }
 
     private static VerificationSummary Summary(
