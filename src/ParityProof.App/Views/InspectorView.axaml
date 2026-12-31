@@ -24,8 +24,10 @@
                         <TextBlock Grid.Column="0" Text="{Binding Item.FileName}" Classes="heading"
                                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                    ToolTip.Tip="{Binding Item.FileName}"/>
-                        <Button Grid.Column="1" Content="✕" Command="{Binding $parent[views:InspectorView].CloseCommand}" Classes="quiet compact"
-                                AutomationProperties.Name="Close Inspector (Esc)" ToolTip.Tip="Close Inspector (Esc)"/>
+                        <Button Grid.Column="1" Command="{Binding $parent[views:InspectorView].CloseCommand}" Classes="quiet compact"
+                                AutomationProperties.Name="Close Inspector (Esc)" ToolTip.Tip="Close Inspector (Esc)">
+                            <controls:Icon Data="{StaticResource IconClose}"/>
+                        </Button>
                     </Grid>
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <controls:StatusMark Status="{Binding Item.StatusKind}"/>

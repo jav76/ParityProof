@@ -14,8 +14,8 @@ public sealed class MainViewModelOperationStateTests
 {
     private const string DUPLICATE_AUDIT_TITLE = "DUPLICATE STORAGE AUDIT";
     private const string VERIFICATION_TITLE = "MEDIA VERIFICATION";
-    private const string RESUME_BUTTON_TEXT = "▶ RESUME";
-    private const string PAUSE_BUTTON_TEXT = "⏸ PAUSE";
+    private const string RESUME_BUTTON_TEXT = "Resume";
+    private const string PAUSE_BUTTON_TEXT = "Pause";
     private const string DUPLICATE_SCAN_PAUSED = "Duplicate scan paused";
     private const string DUPLICATE_SCAN_RUNNING = "Duplicate scan in progress";
     private const string DUPLICATE_SCAN_COMPLETE = "Duplicate scan complete: ";

@@ -108,14 +108,18 @@
                                                Classes="supporting" TextWrapping="Wrap"/>
                                     <Separator Background="{DynamicResource Line}" Height="1"/>
                                     <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
-                                        <Button Grid.Column="0" Content="A−" Command="{Binding DecreaseTextScaleCommand}" Classes="secondary"
+                                        <Button Grid.Column="0" Command="{Binding DecreaseTextScaleCommand}" Classes="secondary"
                                                 IsEnabled="{Binding CanDecreaseScale}"
-                                                AutomationProperties.Name="Decrease text scaling"/>
+                                                AutomationProperties.Name="Decrease text scaling" ToolTip.Tip="Smaller text (Ctrl+-)">
+                                            <controls:Icon Data="{StaticResource IconMinus}"/>
+                                        </Button>
                                         <TextBlock Grid.Column="1" Text="{Binding TextScalePercentageText}" Classes="heading"
                                                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                        <Button Grid.Column="2" Content="A+" Command="{Binding IncreaseTextScaleCommand}" Classes="secondary"
+                                        <Button Grid.Column="2" Command="{Binding IncreaseTextScaleCommand}" Classes="secondary"
                                                 IsEnabled="{Binding CanIncreaseScale}"
-                                                AutomationProperties.Name="Increase text scaling"/>
+                                                AutomationProperties.Name="Increase text scaling" ToolTip.Tip="Larger text (Ctrl++)">
+                                            <controls:Icon Data="{StaticResource IconPlus}"/>
+                                        </Button>
                                     </Grid>
                                     <UniformGrid Columns="5" ColumnSpacing="4" Margin="0,4,0,0">
                                         <UniformGrid.Styles>
@@ -149,9 +153,8 @@
                 </Button>
                 <Button AutomationProperties.Name="About ParityProof and Build Information" Classes="secondary">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <PathIcon Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-5h2v-4h-2v4zm0-6h2V7h-2v2z"
-                                  Width="13" Height="13" VerticalAlignment="Center"/>
-                        <TextBlock Text="About" VerticalAlignment="Center"/>
+                        <controls:Icon Data="{StaticResource IconInfo}"/>
+                        <TextBlock Text="About" VerticalAlignment="Center" AutomationProperties.AccessibilityView="Raw"/>
                     </StackPanel>
                     <Button.Flyout>
                         <Flyout Placement="BottomEdgeAlignedRight">
@@ -268,16 +271,25 @@
 
                         <!-- Right Actions (Pause/Resume & Cancel) -->
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding !ShowCancelConfirmation}">
-                            <Button Content="{Binding PauseResumeButtonText}"
-                                    Command="{Binding RequestPauseResumeCommand}"
+                            <Button Command="{Binding RequestPauseResumeCommand}"
                                     AutomationProperties.Name="Pause or Resume Current Operation (Ctrl+P)"
                                     IsEnabled="{Binding CanPauseResume}"
-                                    Classes="secondary compact"/>
-                            <Button Content="⏹ CANCEL"
-                                    Command="{Binding RequestCancelCommand}"
+                                    Classes="secondary compact">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:Icon Data="{StaticResource IconPause}" IsVisible="{Binding !IsPaused}"/>
+                                    <controls:Icon Data="{StaticResource IconResume}" IsVisible="{Binding IsPaused}"/>
+                                    <TextBlock Text="{Binding PauseResumeButtonText}" AutomationProperties.AccessibilityView="Raw"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Command="{Binding RequestCancelCommand}"
                                     AutomationProperties.Name="Cancel Active Operation"
                                     IsEnabled="{Binding IsOperationActive}"
-                                    Classes="secondary compact"/>
+                                    Classes="secondary compact">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:Icon Data="{StaticResource IconStop}"/>
+                                    <TextBlock Text="Cancel" AutomationProperties.AccessibilityView="Raw"/>
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </Grid>
 
@@ -372,9 +384,14 @@
                         <StackPanel Spacing="6" IsEnabled="{Binding CanStartOperation}">
                             <Grid ColumnDefinitions="*,Auto">
                                 <TextBlock Grid.Column="0" Text="Backup destinations" Classes="caption" VerticalAlignment="Center"/>
-                                <Button Grid.Column="1" Content="+ Add Dest" Click="OnAddDestinationClicked"
+                                <Button Grid.Column="1" Click="OnAddDestinationClicked"
                                         AutomationProperties.Name="Add Backup Destination Folder" TabIndex="3"
-                                        Classes="secondary compact"/>
+                                        Classes="secondary compact">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:Icon Data="{StaticResource IconPlus}"/>
+                                        <TextBlock Text="Add Dest" AutomationProperties.AccessibilityView="Raw"/>
+                                    </StackPanel>
+                                </Button>
                             </Grid>
 
                             <ItemsControl ItemsSource="{Binding Destinations}">
@@ -389,11 +406,13 @@
                                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="{StaticResource FontSizeSmall}"/>
                                                         <TextBlock Text="{Binding RootPath}" Classes="caption" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RootPath}"/>
                                                     </StackPanel>
-                                                    <Button Grid.Column="2" Content="✕"
-                                                            Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveDestinationCommand}"
+                                                    <Button Grid.Column="2" Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).RemoveDestinationCommand}"
                                                             CommandParameter="{Binding}"
                                                             AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}"
-                                                            Classes="quiet compact"/>
+                                                            ToolTip.Tip="{Binding Name, StringFormat='Remove {0}'}"
+                                                            Classes="quiet compact">
+                                                        <controls:Icon Data="{StaticResource IconClose}"/>
+                                                    </Button>
                                                 </Grid>
 
                                                 <!-- Capacity Gauge Strip -->
@@ -441,8 +460,7 @@
                                                 </StackPanel>
                                             </ToolTip.Tip>
                                             <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
-                                            <PathIcon Data="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-1-5h2v-4h-2v4zm0-6h2V7h-2v2z"
-                                                      Foreground="{DynamicResource TextMuted}" Width="13" Height="13" VerticalAlignment="Center"/>
+                                            <controls:Icon Data="{StaticResource IconInfo}" Foreground="{DynamicResource TextMuted}"/>
                                         </StackPanel>
                                     </DataTemplate>
                                 </ListBox.ItemTemplate>
@@ -567,13 +585,20 @@
                                      AutomationProperties.Name="Search Media Files (Ctrl+F)"
                                      ToolTip.Tip="Search media by filename or relative path (Ctrl+F)"/>
                             <ToggleButton IsChecked="{Binding IsInspectorOpen, Mode=TwoWay}"
-                                          Content="Inspector ◫"
                                           AutomationProperties.Name="Toggle Media Inspector Panel (Esc)"
                                           Classes="secondary compact"
-                                          ToolTip.Tip="Toggle Media Inspector Panel (Esc)"/>
-                            <Button Content="Columns ▾"
-                                    AutomationProperties.Name="Toggle Column Visibility"
+                                          ToolTip.Tip="Toggle Media Inspector Panel (Esc)">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:Icon Data="{StaticResource IconSidePanel}"/>
+                                    <TextBlock Text="Inspector" AutomationProperties.AccessibilityView="Raw"/>
+                                </StackPanel>
+                            </ToggleButton>
+                            <Button AutomationProperties.Name="Toggle Column Visibility"
                                     Classes="secondary compact">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="Columns" AutomationProperties.AccessibilityView="Raw"/>
+                                    <controls:Icon Data="{StaticResource IconExpand}"/>
+                                </StackPanel>
                                 <Button.Flyout>
                                     <Flyout Placement="BottomEdgeAlignedRight">
                                         <Border Classes="panel" TextElement.FontFamily="{StaticResource FontText}">
@@ -621,36 +646,49 @@
                                   Sorting="OnDataGridSorting">
                             <DataGrid.ContextMenu>
                                 <ContextMenu>
-                                    <MenuItem Header="🔍 Inspect Details"
+                                    <MenuItem Header="Inspect Details"
                                               Command="{Binding InspectDetailsCommand}"
-                                              CommandParameter="{Binding SelectedMediaItem}"/>
-                                    <MenuItem Header="↗ Open in Default App"
+                                              CommandParameter="{Binding SelectedMediaItem}">
+                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconInspect}"/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Open in Default App"
                                               Command="{Binding OpenFileCommand}"
-                                              CommandParameter="{Binding SelectedMediaItem}"/>
-                                    <MenuItem Header="📁 Reveal in File Manager"
+                                              CommandParameter="{Binding SelectedMediaItem}">
+                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconOpen}"/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Reveal in File Manager"
                                               Command="{Binding RevealInFileManagerCommand}"
-                                              CommandParameter="{Binding SelectedMediaItem}"/>
+                                              CommandParameter="{Binding SelectedMediaItem}">
+                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconFolder}"/></MenuItem.Icon>
+                                    </MenuItem>
                                     <Separator Background="{DynamicResource Line}"/>
-                                    <MenuItem Header="📋 Copy Relative Path"
+                                    <MenuItem Header="Copy Relative Path"
                                               Command="{Binding CopyRelativePathCommand}"
-                                              CommandParameter="{Binding SelectedMediaItem}"/>
-                                    <MenuItem Header="📋 Copy Full Path"
+                                              CommandParameter="{Binding SelectedMediaItem}">
+                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconCopy}"/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Copy Full Path"
                                               Command="{Binding CopyFullPathCommand}"
-                                              CommandParameter="{Binding SelectedMediaItem}"/>
-                                    <MenuItem Header="🔑 Copy xxHash Checksum"
+                                              CommandParameter="{Binding SelectedMediaItem}">
+                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconCopy}"/></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Copy xxHash Checksum"
                                               Command="{Binding CopyHashFingerprintCommand}"
-                                              CommandParameter="{Binding SelectedMediaItem}"/>
+                                              CommandParameter="{Binding SelectedMediaItem}">
+                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconChecksum}"/></MenuItem.Icon>
+                                    </MenuItem>
                                 </ContextMenu>
                             </DataGrid.ContextMenu>
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Header="Type" Width="44" MinWidth="44" CanUserResize="False" CanUserReorder="True" IsVisible="{Binding ShowTypeColumn}">
                                     <DataGridTemplateColumn.CellTemplate>
                                         <DataTemplate x:DataType="vm:MediaItemViewModel">
-                                            <TextBlock Text="{Binding CategoryGlyph}"
-                                                       ToolTip.Tip="{Binding CategoryTooltip}"
-                                                       Classes="supporting"
-                                                       HorizontalAlignment="Center"
-                                                       VerticalAlignment="Center"/>
+                                            <controls:FileTypeIcon Category="{Binding Item.SourceFile.Category}"
+                                                                   ToolTip.Tip="{Binding CategoryTooltip}"
+                                                                   AutomationProperties.Name="{Binding CategoryTooltip}"
+                                                                   AutomationProperties.ControlTypeOverride="Image"
+                                                                   AutomationProperties.AccessibilityView="Content"
+                                                                   HorizontalAlignment="Center"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
@@ -753,8 +791,8 @@
                                 IsVisible="{Binding !HasVisibleDuplicateGroups}" VerticalAlignment="Top">
                             <StackPanel Spacing="8" HorizontalAlignment="Center">
                                 <Grid ColumnDefinitions="Auto,*" HorizontalAlignment="Center">
-                                    <TextBlock Grid.Column="0" Text="✓" Classes="heading" Margin="0,0,8,0"
-                                               IsVisible="{Binding IsDuplicateAllClear}" AutomationProperties.AccessibilityView="Raw"/>
+                                    <controls:Icon Grid.Column="0" Data="{StaticResource IconDone}" Width="20" Height="20" Margin="0,0,8,0"
+                                                   IsVisible="{Binding IsDuplicateAllClear}"/>
                                     <TextBlock Grid.Column="1" Text="{Binding DuplicateMessage}" Classes="heading"
                                                TextWrapping="Wrap" TextAlignment="Center"/>
                                 </Grid>
@@ -813,11 +851,19 @@
                                                         <Border Background="Transparent" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,6">
                                                             <Border.ContextMenu>
                                                                 <ContextMenu>
-                                                                    <MenuItem Header="📁 Reveal in File Manager" Command="{Binding RevealInFolderCommand}"/>
-                                                                    <MenuItem Header="↗ Open in Default App" Command="{Binding OpenFileCommand}"/>
+                                                                    <MenuItem Header="Reveal in File Manager" Command="{Binding RevealInFolderCommand}">
+                                                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconFolder}"/></MenuItem.Icon>
+                                                                    </MenuItem>
+                                                                    <MenuItem Header="Open in Default App" Command="{Binding OpenFileCommand}">
+                                                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconOpen}"/></MenuItem.Icon>
+                                                                    </MenuItem>
                                                                     <Separator/>
-                                                                    <MenuItem Header="📋 Copy Full Path" Command="{Binding CopyFullPathCommand}"/>
-                                                                    <MenuItem Header="📋 Copy Relative Path" Command="{Binding CopyRelativePathCommand}"/>
+                                                                    <MenuItem Header="Copy Full Path" Command="{Binding CopyFullPathCommand}">
+                                                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconCopy}"/></MenuItem.Icon>
+                                                                    </MenuItem>
+                                                                    <MenuItem Header="Copy Relative Path" Command="{Binding CopyRelativePathCommand}">
+                                                                        <MenuItem.Icon><controls:Icon Data="{StaticResource IconCopy}"/></MenuItem.Icon>
+                                                                    </MenuItem>
                                                                 </ContextMenu>
                                                             </Border.ContextMenu>
                                                             <Grid ColumnDefinitions="90,Auto,*,Auto" ColumnSpacing="8">

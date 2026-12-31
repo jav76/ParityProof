@@ -12,6 +12,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <MergeResourceInclude Source="/Themes/Tokens.axaml"/>
+                <MergeResourceInclude Source="/Themes/Icons.axaml"/>
                 <MergeResourceInclude Source="/Themes/StatusMark.axaml"/>
                 <MergeResourceInclude Source="/Themes/ParityStrip.axaml"/>
             </ResourceDictionary.MergedDictionaries>

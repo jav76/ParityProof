@@ -4,11 +4,13 @@ One place decides how the app looks: `src/ParityProof.App/Themes`.
 
 - `Tokens.axaml`: colors, fonts, sizes, corner radius and spacing.
 - `Styles.axaml`: style classes built from the tokens.
+- `Icons.axaml`: every icon, and which icon each file type gets.
 - `StatusMark.axaml`: shape, color and wording of every status.
 - `ParityStrip.axaml`: legend of the strip, and the shapes that only the strip needs.
 
 `ThemeTests` checks every rule on this page that can be measured. `WindowThemeTests` checks the text in the window.
 `ColorLiteralTests` fails when a color is written anywhere in the app outside `Themes`. `Transparent` is allowed.
+`SymbolTests` fails when a symbol or emoji character is used in the source. `IconTests` checks icons and icon-only buttons.
 
 ## Rules
 
@@ -18,6 +20,7 @@ One place decides how the app looks: `src/ParityProof.App/Themes`.
   progress and totals stay gray. A drive is gray until it is 85% full.
 - Show a status color as an edge or a mark. Text stays on a surface token: white on a status color is hard to read.
 - Never show a status by color alone. Add a shape or a label.
+- Never use a symbol or emoji character as an icon. It looks different on every system, and screen readers read it aloud.
 - No text below 12 px.
 - Use `DynamicResource` for colors, so that they follow a change of theme. Fonts and sizes can use `StaticResource`.
 
@@ -83,6 +86,23 @@ color in a view model: report the state there and let a style class pick the col
 - `Size` sets the height of the mark. The default is 16.
 - `AutomationProperties.Name` replaces what screen readers announce where the status alone is not clear, such as
   "Studio NAS: Missing".
+
+## Icons
+
+Show an icon with the `Icon` control: `<controls:Icon Data="{StaticResource IconClose}"/>`.
+
+- **Color:** an icon has the color of the text around it, and fades with it in a disabled button or menu item.
+- **Size:** 16 px. Set `Width` and `Height` together for another size.
+- **Next to text:** put both in a horizontal `StackPanel` with a spacing of 6. In a menu, use `MenuItem.Icon`.
+  Give the button an `AutomationProperties.Name`, and the label `AutomationProperties.AccessibilityView="Raw"`, so that
+  screen readers read the button once.
+- **Without text:** give the button an `AutomationProperties.Name` and a `ToolTip.Tip`. Screen readers skip the icon.
+- **File types:** `<controls:FileTypeIcon Category="..."/>`. They are gray, because color is only for a status.
+- **New icons:** draw only lines, in a box of 16 by 16, at least 1 away from its edges. The control adds round line ends
+  and a line width of 1.5.
+
+**Source and license:** all icons were drawn for ParityProof and use the license of the project (MIT). None comes from an
+icon set.
 
 ## File list
 
