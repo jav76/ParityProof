@@ -170,7 +170,7 @@ internal static class DesignTimeData
             DoesCardFolderExist = _ => true,
             SourcePath = CARD_PATH
         };
-        MainViewModel viewModel = new(none, new DuplicateScan(none), none, setup, none);
+        MainViewModel viewModel = new(none, new DuplicateScan(none), none, setup, none, none);
         foreach (string backupPath in _backupPaths)
         {
             setup.AddDestination(backupPath);
@@ -239,7 +239,8 @@ internal static class DesignTimeData
         IDriveDetector,
         IVolumeIdentifier,
         IFolderPicker,
-        IMediaDetailsReader
+        IMediaDetailsReader,
+        IReportFilePicker
     {
         public event EventHandler<DriveNotificationEventArgs>? DriveChanged
         {
@@ -262,6 +263,8 @@ internal static class DesignTimeData
         }
 
         public Task<string?> PickFolderAsync(string title) => Task.FromResult<string?>(null);
+
+        public Task<string?> PickReportFileAsync(IReportGenerator generator) => Task.FromResult<string?>(null);
 
         public Task<ExifMetadataInfo> ReadMetadataAsync(string filePath, CancellationToken cancellationToken) =>
             Task.FromResult(new ExifMetadataInfo(

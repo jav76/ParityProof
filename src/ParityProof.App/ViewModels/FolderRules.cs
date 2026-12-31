@@ -112,6 +112,8 @@ internal static class FolderRules
         return true;
     }
 
+    public static bool IsReachable(string path) => Directory.Exists(path);
+
     public static string DescribeInvalidPath(Exception error) => $"This is not a valid path: {error.Message}";
 
     public static bool IsOutOfFlatpakReach(string? path, out string problem)

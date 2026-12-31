@@ -61,7 +61,8 @@ public partial class App : Application
             new DuplicateScan(duplicateAnalyzer),
             new MediaCopier(),
             setup,
-            new MediaDetailsReader());
+            new MediaDetailsReader(),
+            new ReportFilePicker(window));
         window.DataContext = viewModel;
         PreferencesKeeper preferences = new(preferencesStore, viewModel, window);
         if (OperatingSystem.IsLinux() && viewModel.Theme == ThemeChoice.System)
