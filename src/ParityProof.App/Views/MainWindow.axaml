@@ -153,14 +153,14 @@
                                         <Separator Background="{DynamicResource Line}" Height="1"/>
                                         <StackPanel Spacing="4">
                                             <TextBlock Text="Theme" Classes="caption"/>
-                                            <ListBox ItemsSource="{Binding ThemeChoices}" SelectedItem="{Binding Theme, Mode=TwoWay}"
-                                                     Classes="choices" FontFamily="{StaticResource FontText}" AutomationProperties.Name="Theme">
-                                                <ListBox.ItemsPanel>
+                                            <controls:ChoiceList ItemsSource="{Binding ThemeChoices}" SelectedItem="{Binding Theme, Mode=TwoWay}"
+                                                                 Classes="choices" FontFamily="{StaticResource FontText}" AutomationProperties.Name="Theme">
+                                                <controls:ChoiceList.ItemsPanel>
                                                     <ItemsPanelTemplate>
                                                         <StackPanel Orientation="Horizontal" Spacing="16"/>
                                                     </ItemsPanelTemplate>
-                                                </ListBox.ItemsPanel>
-                                            </ListBox>
+                                                </controls:ChoiceList.ItemsPanel>
+                                            </controls:ChoiceList>
                                         </StackPanel>
                                         <Separator Background="{DynamicResource Line}" Height="1"/>
                                         <StackPanel Spacing="6">
@@ -243,17 +243,17 @@
 
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Check depth" Classes="section"/>
-                                <ListBox ItemsSource="{Binding ModeOptions}" Classes="choices"
-                                         SelectedValue="{Binding SelectedMode, Mode=TwoWay}"
-                                         SelectedValueBinding="{Binding Mode, DataType={x:Type vm:VerificationModeOption}}"
-                                         AutomationProperties.Name="Verification Mode">
-                                    <ListBox.Styles>
+                                <controls:ChoiceList ItemsSource="{Binding ModeOptions}" Classes="choices"
+                                                     SelectedValue="{Binding SelectedMode, Mode=TwoWay}"
+                                                     SelectedValueBinding="{Binding Mode, DataType={x:Type vm:VerificationModeOption}}"
+                                                     AutomationProperties.Name="Verification Mode">
+                                    <controls:ChoiceList.Styles>
                                         <Style Selector="ListBoxItem" x:DataType="vm:VerificationModeOption">
                                             <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
                                             <Setter Property="AutomationProperties.HelpText" Value="{Binding Summary}"/>
                                         </Style>
-                                    </ListBox.Styles>
-                                    <ListBox.ItemTemplate>
+                                    </controls:ChoiceList.Styles>
+                                    <controls:ChoiceList.ItemTemplate>
                                         <DataTemplate x:DataType="vm:VerificationModeOption">
                                             <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent">
                                                 <ToolTip.Tip>
@@ -266,8 +266,8 @@
                                                 <controls:Icon Data="{StaticResource IconInfo}" Foreground="{DynamicResource TextMuted}"/>
                                             </StackPanel>
                                         </DataTemplate>
-                                    </ListBox.ItemTemplate>
-                                </ListBox>
+                                    </controls:ChoiceList.ItemTemplate>
+                                </controls:ChoiceList>
                             </StackPanel>
 
                             <StackPanel Spacing="6">

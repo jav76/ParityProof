@@ -68,6 +68,19 @@ public sealed class ThemeTests : IDisposable
         Assert.All(tokens, token => Assert.NotEqual(FindColor(token, ThemeVariant.Dark), FindColor(token, ThemeVariant.Light)));
     }
 
+    // The other tests cannot notice when two statuses have each other's color.
+    [AvaloniaTheory]
+    [InlineData("StatusVerified", "#ff3d9a74", "#ff0a6852")]
+    [InlineData("StatusPartial", "#ffd6a32a", "#ff977300")]
+    [InlineData("StatusMissing", "#ffe4572e", "#ffab1116")]
+    [InlineData("StatusCorrupt", "#ffb07be8", "#ff7f50c8")]
+    [InlineData("StatusNotChecked", "#ffc8c8c4", "#ff2a2a28")]
+    public void StatusColors_KeepTheirMeaning(string status, string dark, string light)
+    {
+        Assert.Equal(dark, FindColor(status, ThemeVariant.Dark).ToString());
+        Assert.Equal(light, FindColor(status, ThemeVariant.Light).ToString());
+    }
+
     [AvaloniaTheory]
     [InlineData("Dark")]
     [InlineData("Light")]

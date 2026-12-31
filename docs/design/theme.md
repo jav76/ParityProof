@@ -29,6 +29,9 @@ One place decides how the app looks: `src/ParityProof.App/Themes`.
 The app follows the system, also while it is open. In the `Aa` menu, the user can choose System, Light or Dark instead.
 `MainViewModel.Theme` holds the choice, and the preferences save it by name.
 
+A Linux desktop reports its theme shortly after the app starts. With the choice System, the app waits for it before it
+shows the window, but at most 250 ms. A slower desktop shows a light window first.
+
 - `Tokens.axaml` has one set of values per theme. When you add a color, give it a value in both.
 - Choose a light value for light surfaces and measure it. Do not invert the dark one.
 - The stock controls get their colors from the two palettes in `App.axaml`. The light set in `Tokens.axaml` also
@@ -258,7 +261,7 @@ Barlow has no Cyrillic, Greek or Asian letters. File names with those letters us
 | `operation` | `ProgressBar` | Progress of a running operation |
 | `capacity` | `ProgressBar` | Used space of a drive: add `low` or `critical` |
 | `tab` | `RadioButton` | One of several views of the same list |
-| `choices` | `ListBox` | A short list with one choice, drawn as radio buttons |
+| `choices` | `ChoiceList` | A short list with one choice, drawn as radio buttons |
 | `files` | `DataGrid` | A table of files |
 | `heading` | `TextBlock` | Headings. Add `verdict` for the verdict |
 | `section` | `TextBlock` | The name of a group of settings |

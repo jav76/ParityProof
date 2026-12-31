@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using Avalonia;
@@ -116,6 +117,45 @@ public sealed class ThemeChoiceTests : MainWindowTest
     }
 
     [AvaloniaFact]
+    public void ChosenTheme_CannotBeCleared()
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 1);
+        ListBoxItem[] choices = OpenChoices(app);
+        Click(app, choices[1]);
+
+        Click(app, choices[1], RawInputModifiers.Control);
+        AssertChosen(app, choices, ThemeChoice.Light);
+
+        choices[1].Focus(NavigationMethod.Tab);
+        Press(app, PhysicalKey.Space, RawInputModifiers.Control);
+        AssertChosen(app, choices, ThemeChoice.Light);
+
+        Click(app, choices[2], RawInputModifiers.Control);
+        AssertChosen(app, choices, ThemeChoice.Dark);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(ThemeChoice.System)]
+    [InlineData(ThemeChoice.Light)]
+    [InlineData(ThemeChoice.Dark)]
+    public void OpeningTheMenu_DoesNotChangeTheTheme(ThemeChoice choice)
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 1);
+        app.ViewModel.Theme = choice;
+        List<string?> changes = [];
+        app.ViewModel.PropertyChanged += (_, e) => changes.Add(e.PropertyName);
+
+        for (int i = 0; i < 2; i++)
+        {
+            AssertChosen(app, OpenChoices(app), choice);
+            app.Find<Button>("Text and Interface Scaling").Flyout!.Hide();
+            app.Settle();
+        }
+
+        Assert.DoesNotContain("Theme", changes);
+    }
+
+    [AvaloniaFact]
     public void ClosingTheMenu_KeepsTheChoice()
     {
         MainWindowHarness app = Open(960, 650, backupCount: 1);
@@ -171,18 +211,18 @@ public sealed class ThemeChoiceTests : MainWindowTest
 
     private static string GetColor(IBrush? brush) => Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color.ToString();
 
-    private static void Click(MainWindowHarness app, Control control)
+    private static void Click(MainWindowHarness app, Control control, RawInputModifiers modifiers = RawInputModifiers.None)
     {
         Point center = app.BoundsInWindow(control).Center;
-        app.Window.MouseDown(center, MouseButton.Left);
-        app.Window.MouseUp(center, MouseButton.Left);
+        app.Window.MouseDown(center, MouseButton.Left, modifiers);
+        app.Window.MouseUp(center, MouseButton.Left, modifiers);
         app.Settle();
     }
 
-    private static void Press(MainWindowHarness app, PhysicalKey key)
+    private static void Press(MainWindowHarness app, PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
     {
-        app.Window.KeyPressQwerty(key, RawInputModifiers.None);
-        app.Window.KeyReleaseQwerty(key, RawInputModifiers.None);
+        app.Window.KeyPressQwerty(key, modifiers);
+        app.Window.KeyReleaseQwerty(key, modifiers);
         app.Settle();
     }
 }
