@@ -5,7 +5,6 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.Styling;
 using Avalonia.VisualTree;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -73,7 +72,7 @@ public sealed class SetupPanelTests : MainWindowTest
         app.Settle();
 
         Assert.Equal(expectedLevel, app.ViewModel.Destinations[0].SpaceLevel);
-        Assert.Same(app.Window.FindResource(ThemeVariant.Dark, expectedToken), app.Find<ProgressBar>("Used Space").Foreground);
+        Assert.Same(app.Window.FindResource(app.Window.ActualThemeVariant, expectedToken), app.Find<ProgressBar>("Used Space").Foreground);
     }
 
     private static ListBoxItem[] FindModeOptions(MainWindowHarness app) =>

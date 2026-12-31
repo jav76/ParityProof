@@ -61,6 +61,7 @@ internal sealed class PreferencesKeeper : IDisposable
     private static readonly HashSet<string?> _savedProperties =
     [
         nameof(MainViewModel.TextScale),
+        nameof(MainViewModel.Theme),
         nameof(MainViewModel.SelectedMode),
         nameof(MainViewModel.SelectedPreset),
         nameof(MainViewModel.ScanDuplicatesDuringVerification),
@@ -124,6 +125,7 @@ internal sealed class PreferencesKeeper : IDisposable
     private AppPreferences Capture() => new()
     {
         TextScale = _viewModel.TextScale,
+        Theme = _viewModel.Theme.ToString(),
         VerificationMode = _viewModel.SelectedMode.ToString(),
         FileFilter = _fileFilters.FirstOrDefault(filter => filter.Preset == _viewModel.SelectedPreset).Name,
         ScanForDuplicates = _viewModel.ScanDuplicatesDuringVerification,
@@ -138,6 +140,14 @@ internal sealed class PreferencesKeeper : IDisposable
         if (preferences.TextScale is >= MainViewModel.MIN_TEXT_SCALE and <= MainViewModel.MAX_TEXT_SCALE)
         {
             _viewModel.TextScale = preferences.TextScale.Value;
+        }
+
+        foreach (ThemeChoice theme in Enum.GetValues<ThemeChoice>())
+        {
+            if (theme.ToString() == preferences.Theme)
+            {
+                _viewModel.Theme = theme;
+            }
         }
 
         foreach (VerificationMode mode in Enum.GetValues<VerificationMode>())

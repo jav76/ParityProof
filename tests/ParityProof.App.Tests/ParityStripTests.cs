@@ -41,7 +41,14 @@ public sealed partial class ParityStripTests : IDisposable
 
     public ParityStripTests()
     {
-        _window = new Window { Width = 600, Height = 300, Background = Brushes.Black, Content = _strip };
+        _window = new Window
+        {
+            Width = 600,
+            Height = 300,
+            Background = Brushes.Black,
+            Content = _strip,
+            RequestedThemeVariant = ThemeVariant.Dark
+        };
     }
 
     [AvaloniaTheory]
@@ -781,6 +788,22 @@ public sealed partial class ParityStripTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void ChangeOfTheme_RepaintsTheLanes()
+    {
+        Show([[OK, GONE, BAD, OPEN]]);
+        Assert.Contains(FindColor("StatusVerified"), GetColors(0));
+
+        _window.RequestedThemeVariant = ThemeVariant.Light;
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.Contains(FindColor("StatusVerified", ThemeVariant.Light), GetColors(0));
+        Assert.Contains(FindColor("StatusMissing", ThemeVariant.Light), GetColors(1));
+        Assert.Contains(FindColor("StatusCorrupt", ThemeVariant.Light), GetColors(2));
+        Assert.Contains(FindColor("StatusNotChecked", ThemeVariant.Light), GetColors(3));
+        Assert.DoesNotContain(FindColor("StatusVerified"), GetColors(0));
+    }
+
+    [AvaloniaFact]
     public void NothingToShow_CannotBeFocusedOrSelected()
     {
         Show([]);
@@ -824,8 +847,10 @@ public sealed partial class ParityStripTests : IDisposable
     [GeneratedRegex(@"^(?<backup>[^,:]+), (frames (?<first>\d+) to (?<last>\d+)|IMG_(?<first>\d+)\.CR3): ")]
     private static partial Regex CellTip();
 
-    private static Color FindColor(string token) =>
-        Assert.IsType<SolidColorBrush>(Application.Current!.FindResource(ThemeVariant.Dark, token)).Color;
+    private static Color FindColor(string token) => FindColor(token, ThemeVariant.Dark);
+
+    private static Color FindColor(string token, ThemeVariant theme) =>
+        Assert.IsType<SolidColorBrush>(Application.Current!.FindResource(theme, token)).Color;
 
     private void Show(MediaStatus[][] files, int cellCount = 1000)
     {

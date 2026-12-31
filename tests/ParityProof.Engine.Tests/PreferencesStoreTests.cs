@@ -24,6 +24,7 @@ public sealed class PreferencesStoreTests : IDisposable
         new PreferencesStore(_filePath).Save(new AppPreferences
         {
             TextScale = 1.25,
+            Theme = "Dark",
             VerificationMode = "Deep",
             FileFilter = "PhotosAndVideos",
             ScanForDuplicates = true,
@@ -36,6 +37,7 @@ public sealed class PreferencesStoreTests : IDisposable
 
         Assert.Equal(1, loaded.Version);
         Assert.Equal(1.25, loaded.TextScale);
+        Assert.Equal("Dark", loaded.Theme);
         Assert.Equal("Deep", loaded.VerificationMode);
         Assert.Equal("PhotosAndVideos", loaded.FileFilter);
         Assert.True(loaded.ScanForDuplicates);
@@ -80,6 +82,7 @@ public sealed class PreferencesStoreTests : IDisposable
             {
               "version": "one",
               "textScale": "large",
+              "theme": 1,
               "verificationMode": 2,
               "fileFilter": { "name": "PhotosOnly" },
               "scanForDuplicates": "yes",
@@ -93,6 +96,7 @@ public sealed class PreferencesStoreTests : IDisposable
 
         Assert.Null(loaded.Version);
         Assert.Null(loaded.TextScale);
+        Assert.Null(loaded.Theme);
         Assert.Null(loaded.VerificationMode);
         Assert.Null(loaded.FileFilter);
         Assert.Null(loaded.ScanForDuplicates);
@@ -198,7 +202,8 @@ public sealed class PreferencesStoreTests : IDisposable
               "verificationMode": "Paranoid",
               "columns": { "Rating": false, "Size": true },
               "panelWidths": { "Strip": 80 },
-              "theme": { "name": "light" }
+              "theme": "Sepia",
+              "layout": { "name": "compact" }
             }
             """);
 
@@ -215,7 +220,8 @@ public sealed class PreferencesStoreTests : IDisposable
         Assert.Equal("Paranoid", saved.VerificationMode);
         Assert.Equal(new Dictionary<string, bool> { ["Rating"] = false, ["Size"] = false }, saved.Columns);
         Assert.Equal(new Dictionary<string, double> { ["Strip"] = 80, ["Setup"] = 300 }, saved.PanelWidths);
-        Assert.Equal("light", saved.UnknownValues?["theme"].GetProperty("name").GetString());
+        Assert.Equal("Sepia", saved.Theme);
+        Assert.Equal("compact", saved.UnknownValues?["layout"].GetProperty("name").GetString());
     }
 
     [Theory]
