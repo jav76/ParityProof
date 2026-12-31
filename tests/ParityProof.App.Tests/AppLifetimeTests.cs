@@ -115,39 +115,12 @@ public sealed class AppLifetimeTests : IDisposable
 
     private void RunApp(Action<Window, MainViewModel> script) => RunApp((window, viewModel, _) => script(window, viewModel));
 
-    /// <summary>
-    /// Returns when the app has exited, which the script has to cause.
-    /// </summary>
-    private void RunApp(Action<Window, MainViewModel, ClassicDesktopStyleApplicationLifetime> script)
-    {
-        using ClassicDesktopStyleApplicationLifetime desktop = new();
-        App.CreateMainWindow(desktop, _cache, _drives);
-        Window window = desktop.MainWindow!;
-        Exception? failure = null;
-        Dispatcher.UIThread.Post(() =>
+    private void RunApp(Action<Window, MainViewModel, ClassicDesktopStyleApplicationLifetime> script) =>
+        AppRunner.Run(_cache, _drives, Path.Combine(_rootDir, "preferences.json"), (window, viewModel, desktop) =>
         {
-            try
-            {
-                script(window, (MainViewModel)window.DataContext!, desktop);
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-                desktop.Shutdown();
-            }
+            script(window, viewModel, desktop);
+            return Task.CompletedTask;
         });
-
-        using IDisposable timeout = DispatcherTimer.RunOnce(
-            () =>
-            {
-                failure = new TimeoutException("The app did not exit.");
-                desktop.Shutdown();
-            },
-            TimeSpan.FromSeconds(30));
-        desktop.Start([]);
-
-        Assert.Null(failure);
-    }
 
     private void StartOperation(MainViewModel viewModel, string operation)
     {

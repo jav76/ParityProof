@@ -8,6 +8,7 @@ using ParityProof.Core.Enums;
 using ParityProof.Core.Interfaces;
 using ParityProof.Core.Logging;
 using ParityProof.Core.Models;
+using ParityProof.Core.Utils;
 using Microsoft.Data.Sqlite;
 
 namespace ParityProof.Engine.Cache;
@@ -29,8 +30,7 @@ public sealed class SqliteIndexCache : IIndexCache
     {
         if (string.IsNullOrWhiteSpace(dbPath))
         {
-            string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            string baseDir = Path.Combine(appData, "ParityProof");
+            string baseDir = AppDataFolder.FullPath;
             Directory.CreateDirectory(baseDir);
             dbPath = Path.Combine(baseDir, "cache_index.db");
         }
