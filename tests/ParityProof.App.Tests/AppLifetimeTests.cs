@@ -3,9 +3,12 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Headless.XUnit;
+using Avalonia.Platform;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -72,6 +75,33 @@ public sealed class AppLifetimeTests : IDisposable
         Assert.Equal(["drives", "cache"], _ended);
     }
 
+    [AvaloniaFact]
+    public void DarkLinuxDesktop_ShowsADarkWindowFromTheStart()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "Only Linux desktops report their theme late.");
+        ReportDarkSystemWhenIdle();
+
+        RunApp((window, _) =>
+        {
+            Assert.Equal(ThemeVariant.Dark, window.ActualThemeVariant);
+            window.Close();
+        });
+    }
+
+    [AvaloniaFact]
+    public void SavedTheme_ShowsTheWindowWithoutWaitingForTheSystem()
+    {
+        File.WriteAllText(Path.Combine(_rootDir, "preferences.json"), """{"theme": "Light"}""");
+        ReportDarkSystemWhenIdle();
+
+        RunApp((window, _) =>
+        {
+            Assert.Equal(ThemeVariant.Light, window.ActualThemeVariant);
+            Assert.Equal(PlatformThemeVariant.Light, Application.Current!.PlatformSettings!.GetColorValues().ThemeVariant);
+            window.Close();
+        });
+    }
+
     // The system asks the same way when the user logs out or shuts down.
     [AvaloniaFact]
     public void ShutdownWhenNothingRuns_DisposesWhatTheAppCreated()
@@ -111,6 +141,13 @@ public sealed class AppLifetimeTests : IDisposable
         });
 
         Assert.Equal(["cache read", "drives", "cache"], _ended);
+    }
+
+    // The script of RunApp has a higher priority, so it sees the light theme unless the app waits for the report.
+    private static void ReportDarkSystemWhenIdle()
+    {
+        ScriptedPlatformSettings settings = Assert.IsAssignableFrom<ScriptedPlatformSettings>(Application.Current!.PlatformSettings);
+        Dispatcher.UIThread.Post(() => settings.ChangeTheme(PlatformThemeVariant.Dark), DispatcherPriority.Background);
     }
 
     private void RunApp(Action<Window, MainViewModel> script) => RunApp((window, viewModel, _) => script(window, viewModel));

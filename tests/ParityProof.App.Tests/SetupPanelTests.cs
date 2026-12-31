@@ -52,6 +52,20 @@ public sealed class SetupPanelTests : MainWindowTest
     }
 
     [AvaloniaFact]
+    public void ChosenMode_CannotBeCleared()
+    {
+        MainWindowHarness app = Open(1280, 1000, backupCount: 1);
+        ListBoxItem[] options = FindModeOptions(app);
+
+        Avalonia.Point position = app.BoundsInWindow(options[1]).Center;
+        app.Window.MouseDown(position, MouseButton.Left, RawInputModifiers.Control);
+        app.Window.MouseUp(position, MouseButton.Left, RawInputModifiers.Control);
+        app.Settle();
+
+        AssertChosen(app, options, VerificationMode.Quick, "Quick");
+    }
+
+    [AvaloniaFact]
     public void ASmallWindow_OpensWithTheCardAtTheTop()
     {
         MainWindowHarness app = Open(960, 650, backupCount: 2);
