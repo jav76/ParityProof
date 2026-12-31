@@ -200,6 +200,23 @@ public sealed class BackupColumnTests : MainWindowTest
         Assert.Equal(["IMG_0002.CR3", "IMG_0001.CR3"], GetFileNames(app));
     }
 
+    // The list view behind the table listens to the files forever. One more for each check would slow down every filter.
+    [AvaloniaFact]
+    public async Task ANewCheckOfTheSameBackups_KeepsTheListView()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 2);
+        app.Engine.Files = [MediaStatus.Verified, MediaStatus.Missing];
+        await app.VerifyAsync();
+        ClickHeader(app, "Backup 1");
+        object view = FindList(app).CollectionView!;
+
+        await app.VerifyAsync();
+
+        Assert.Same(view, FindList(app).CollectionView);
+        Assert.Empty(FindList(app).CollectionView!.SortDescriptions);
+        Assert.Equal(["Type", "File", "Size", "Status", "Backup 1", "Backup 2", "Folder"], GetHeaders(app));
+    }
+
     [AvaloniaFact]
     public async Task ColumnMenu_HidesAllBackupsAlsoAfterANewCheck()
     {
@@ -266,6 +283,9 @@ public sealed class BackupColumnTests : MainWindowTest
     [InlineData(960, "Wedding Backup", "Wedding Backup 2")]
     [InlineData(960, "Samsung T7 2025/Photos", "Samsung T7 2026/Photos", "Studio NAS 2025", "Studio NAS 2026", "Travel")]
     [InlineData(960, "Backup drive A 2025", "Backup drive A 2026", "Backup drive B 2025", "Backup drive B 2026", "Travel")]
+    [InlineData(960, "SanDisk Extreme Pro 1TB", "SanDisk Extreme Pro 2TB", "SanDisk Extreme 1TB")]
+    [InlineData(960, "2025-12-29 Wedding", "2025-12-30 Wedding", "2026-01-01 Wedding")]
+    [InlineData(960, "WD Elements 4TB", "WD Elements 5TB", "WD My Book 4TB", "WD My Book 5TB")]
     [InlineData(1440, "Wedding photos of Anna and Ben, first backup", "Wedding photos of Anna and Ben, second backup")]
     public async Task ShownHeaders_TellTheBackupsApart(double width, params string[] backups)
     {

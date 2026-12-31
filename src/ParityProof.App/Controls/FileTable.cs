@@ -27,6 +27,7 @@ public sealed class FileTable : DataGrid
         AvaloniaProperty.Register<FileTable, bool>(nameof(ShowBackups), defaultValue: true);
 
     private readonly List<DataGridColumn> _backupColumns = new();
+    private IReadOnlyList<BackupDestination> _backupsOfColumns = [];
     private double _backupColumnWidth = LABELED_COLUMN_WIDTH;
 
     public FileTable()
@@ -62,11 +63,11 @@ public sealed class FileTable : DataGrid
 
         if (change.Property == BackupsProperty)
         {
-            ReplaceBackupColumns();
+            UpdateBackupColumns();
         }
         else if (change.Property == ShowBackupsProperty)
         {
-            _backupColumns.ForEach(column => column.IsVisible = ShowBackups);
+            UpdateBackupColumnVisibility();
         }
     }
 
@@ -112,20 +113,40 @@ public sealed class FileTable : DataGrid
         }
     }
 
-    private void ReplaceBackupColumns()
+    // New columns need a new list view, and the old one keeps listening to the files as long as they exist. So columns are
+    // only hidden while there are no results, and used again for the same backups.
+    private void UpdateBackupColumns()
     {
         IReadOnlyList<BackupDestination> backups = Backups ?? [];
-        if (_backupColumns.Count == 0 && backups.Count == 0)
+        if (backups.Count > 0 && !backups.SequenceEqual(_backupsOfColumns))
         {
-            return;
+            ReplaceBackupColumns(backups);
+        }
+        else if (CollectionView is { } view)
+        {
+            view.SortDescriptions.RemoveAll(view.SortDescriptions.Where(IsBackupSort).ToArray());
         }
 
+        UpdateBackupColumnVisibility();
+    }
+
+    private void UpdateBackupColumnVisibility()
+    {
+        bool isVisible = ShowBackups && Backups is { Count: > 0 };
+        _backupColumns.ForEach(column => column.IsVisible = isVisible);
+    }
+
+    private static bool IsBackupSort(DataGridSortDescription description) =>
+        (description as DataGridComparerSortDescription)?.SourceComparer is BackupStatusComparer;
+
+    private void ReplaceBackupColumns(IReadOnlyList<BackupDestination> backups)
+    {
         // The table keeps old rows to use them again. While it has no files, it does not give those rows a cell for a
         // new column, and then fails when files arrive. Setting the files again drops the old rows, but also the sort
         // order.
         IEnumerable? files = ItemsSource;
         DataGridSortDescription[] otherSortDescriptions = (CollectionView?.SortDescriptions ?? [])
-            .Where(description => (description as DataGridComparerSortDescription)?.SourceComparer is not BackupStatusComparer)
+            .Where(description => !IsBackupSort(description))
             .ToArray();
         SetCurrentValue(ItemsSourceProperty, null);
 
@@ -138,6 +159,7 @@ public sealed class FileTable : DataGrid
             Columns.Insert(FirstBackupColumn + index, _backupColumns[index]);
         }
 
+        _backupsOfColumns = backups;
         SetCurrentValue(ItemsSourceProperty, files);
         CollectionView?.SortDescriptions.AddRange(otherSortDescriptions);
     }
@@ -150,8 +172,7 @@ public sealed class FileTable : DataGrid
         CustomSortComparer = new BackupStatusComparer(backup.Id),
         CanUserSort = true,
         Width = new DataGridLength(_backupColumnWidth),
-        MinWidth = _backupColumnWidth,
-        IsVisible = ShowBackups
+        MinWidth = _backupColumnWidth
     };
 
     // All backup columns get the same share of the space, so that the marks have a label in all of them or in none.

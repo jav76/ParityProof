@@ -15,13 +15,14 @@ namespace ParityProof.App.Controls;
 /// </summary>
 internal sealed class BackupHeader : Border
 {
+    private const int USUAL_LINES = 2;
+
     private readonly string _fullName;
     private readonly string[] _otherNames;
     private readonly TextBlock _shownName = new()
     {
         TextWrapping = TextWrapping.Wrap,
-        TextTrimming = TextTrimming.CharacterEllipsis,
-        MaxLines = 2
+        TextTrimming = TextTrimming.CharacterEllipsis
     };
 
     public BackupHeader(BackupDestination backup, IReadOnlyList<BackupDestination> allBackups)
@@ -36,6 +37,7 @@ internal sealed class BackupHeader : Border
 
     protected override Size MeasureOverride(Size availableSize)
     {
+        _shownName.MaxLines = USUAL_LINES;
         if (!Fits(_fullName, availableSize.Width))
         {
             int context = 1;
@@ -44,7 +46,11 @@ internal sealed class BackupHeader : Border
                 context++;
             }
 
-            _shownName.Text = Shorten(context);
+            if (!Fits(Shorten(context), availableSize.Width))
+            {
+                // Cutting off the shortest form could make it look like the name of another backup.
+                _shownName.MaxLines = USUAL_LINES + 1;
+            }
         }
 
         return base.MeasureOverride(availableSize);
