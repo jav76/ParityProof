@@ -20,12 +20,9 @@ using ParityProof.Core.Interfaces;
 using ParityProof.Core.Logging;
 using ParityProof.Core.Models;
 using ParityProof.Core.Utils;
-using ParityProof.Engine.Cache;
 using ParityProof.Engine.IO;
 using ParityProof.Engine.Matching;
 using ParityProof.Engine.Reporting;
-using ParityProof.Engine.Transfer;
-using ParityProof.Platform;
 using ParityProof.Platform.Common;
 using Serilog;
 
@@ -87,10 +84,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IVerificationEngine _verificationEngine;
     private readonly IMediaCopier _mediaCopier;
     private readonly IDriveDetector _driveDetector;
-    private readonly SqliteIndexCache _indexCache;
     private readonly DuplicateScan _duplicateScan;
     private readonly object _driveActivitiesLock = new();
     private readonly OperationSession _session = new();
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
 
     private IReadOnlyList<VerificationResultItem> _lastResults = Array.Empty<VerificationResultItem>();
     private int _verificationInputsVersion;
@@ -774,58 +771,33 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         });
     }
 
-    public MainViewModel()
-        : this(new SqliteIndexCache(), DriveDetectorFactory.Create())
-    {
-    }
-
-    internal MainViewModel(
+    /// <remarks>
+    /// Create it on the UI thread. Whoever creates the drive detector also starts and disposes it.
+    /// </remarks>
+    public MainViewModel(
         IVerificationEngine verificationEngine,
-        IDuplicateAnalyzer duplicateAnalyzer,
-        IMediaCopier mediaCopier)
-        : this()
-    {
-        _verificationEngine = verificationEngine;
-        _duplicateScan = new DuplicateScan(duplicateAnalyzer);
-        _mediaCopier = mediaCopier;
-    }
-
-    internal MainViewModel(
-        IVerificationEngine verificationEngine,
-        IDuplicateAnalyzer duplicateAnalyzer,
-        SqliteIndexCache indexCache,
+        DuplicateScan duplicateScan,
+        IMediaCopier mediaCopier,
         IDriveDetector driveDetector)
-        : this(indexCache, driveDetector)
-    {
-        _verificationEngine = verificationEngine;
-        _duplicateScan = new DuplicateScan(duplicateAnalyzer);
-    }
-
-    private MainViewModel(SqliteIndexCache indexCache, IDriveDetector driveDetector)
     {
         _selectedPreset = FilterPresets[0];
 
-        _indexCache = indexCache;
-        DuplicateAnalyzer duplicateAnalyzer = new(_indexCache);
-        _duplicateScan = new DuplicateScan(duplicateAnalyzer);
-        _verificationEngine = new MultiDestinationVerifier(_indexCache, duplicateAnalyzer);
-        _mediaCopier = new MediaCopier();
+        _verificationEngine = verificationEngine;
+        _duplicateScan = duplicateScan;
+        _mediaCopier = mediaCopier;
+        _driveDetector = driveDetector;
 
         Destinations.CollectionChanged += OnDestinationsCollectionChanged;
-
-        _driveDetector = driveDetector;
         _driveDetector.DriveChanged += OnDriveChanged;
-        _driveDetector.Start();
-
         _session.Changed += OnOperationChanged;
     }
 
     private void OnDriveChanged(object? sender, DriveNotificationEventArgs e)
     {
-        Dispatcher.UIThread.Post(() => ApplyDriveNotification(e));
+        _dispatcher.Post(() => ApplyDriveNotification(e));
     }
 
-    internal void ApplyDriveNotification(DriveNotificationEventArgs e)
+    private void ApplyDriveNotification(DriveNotificationEventArgs e)
     {
         // A card swapped at the same mount path keeps SourcePath unchanged, so the drive event itself
         // must retire any verdict (finished or in flight) for media on that drive.
@@ -1466,7 +1438,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ApplyVerificationResults(summary, results, scanDuplicates, connectedBackupCount, destinationModels.Count);
     }
 
-    private void ApplyVerificationResults(
+    internal void ApplyVerificationResults(
         VerificationSummary summary,
         IReadOnlyList<VerificationResultItem> results,
         bool scannedDuplicates,
@@ -2213,7 +2185,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         _searchDebounceTimer?.Stop();
         _driveDetector.DriveChanged -= OnDriveChanged;
-        _driveDetector.Dispose();
         _thumbnailCts?.Cancel();
         _thumbnailCts?.Dispose();
         InspectorThumbnail?.Dispose();

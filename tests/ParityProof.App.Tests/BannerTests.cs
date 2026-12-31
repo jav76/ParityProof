@@ -9,7 +9,6 @@ using Avalonia.Styling;
 using Avalonia.VisualTree;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
-using ParityProof.Core.Models;
 using Xunit;
 
 namespace ParityProof.App.Tests;
@@ -194,11 +193,7 @@ public sealed class BannerTests : MainWindowTest
 
     private static void RemoveAnotherDrive(MainWindowHarness app)
     {
-        app.ViewModel.ApplyDriveNotification(new DriveNotificationEventArgs(
-            "/media/other-drive",
-            "OTHER",
-            isRemovable: true,
-            DriveEventType.Removed));
+        app.Drives.Raise("/media/other-drive", DriveEventType.Removed);
         app.Settle();
     }
 
