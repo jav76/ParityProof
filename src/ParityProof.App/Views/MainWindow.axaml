@@ -676,18 +676,18 @@
                         </DataGrid>
 
                         <!-- Over the empty list, below its column headers -->
-                        <Border x:Name="NoMatchingFiles" Grid.Column="0" Classes="panel" Padding="24" Margin="0,44,0,0"
-                                VerticalAlignment="Top" TextElement.FontFamily="{StaticResource FontText}"
-                                IsVisible="{Binding AreAllFilesHiddenByFilter}">
-                            <StackPanel Spacing="8" HorizontalAlignment="Center">
+                        <ScrollViewer x:Name="NoMatchingFiles" Grid.Column="0" Margin="1,40,1,1" VerticalAlignment="Top"
+                                      TextElement.FontFamily="{StaticResource FontText}"
+                                      IsVisible="{Binding AreAllFilesHiddenByFilter}">
+                            <StackPanel Spacing="8" Margin="24">
                                 <TextBlock Text="No files match this filter." Classes="heading"
                                            TextWrapping="Wrap" TextAlignment="Center"/>
                                 <TextBlock Text="{Binding HiddenFilesDetail}" Classes="supporting"
-                                           TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
+                                           TextWrapping="Wrap" TextAlignment="Center"/>
                                 <Button Content="Clear filter" Command="{Binding ClearFileFiltersCommand}" Classes="secondary"
                                         HorizontalAlignment="Center" Margin="0,8,0,0"/>
                             </StackPanel>
-                        </Border>
+                        </ScrollViewer>
 
                         <!-- Details of the selected file, with a handle on the left edge to resize it -->
                         <Grid x:Name="Inspector" Grid.Column="1" ColumnDefinitions="Auto,*"

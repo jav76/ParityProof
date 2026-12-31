@@ -190,7 +190,9 @@ public sealed class FileListTests : MainWindowTest
         app.Settle();
 
         TextBlock[] texts = FindArea(app, "RangeBar").GetVisualDescendants().OfType<TextBlock>().ToArray();
-        Assert.Equal(["Showing only frames 0002 to 0003", "Clear", "Tab counts are for the whole card."], texts.Select(text => text.Text));
+        Assert.Equal(
+            ["Showing only frames 0002 to 0003", "Clear", "Tab counts are for the whole card."],
+            texts.Select(text => text.Text));
         Assert.All(texts, app.AssertFullyVisible);
         Assert.Equal(["IMG_0002.CR3", "IMG_0003.CR3"], ShownFiles(app));
 
