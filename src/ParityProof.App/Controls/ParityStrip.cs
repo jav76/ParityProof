@@ -837,8 +837,12 @@ public sealed class ParityStrip : TemplatedControl
             _layout.GetCell(outlinedLane, outlinedCell).Inflate(thickness / 2));
     }
 
-    private static FormattedText CreateText(string text, Typeface typeface, double fontSize, IBrush? brush) =>
-        new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, fontSize, brush);
+    private FormattedText CreateText(string text, Typeface typeface, double fontSize, IBrush? brush)
+    {
+        FormattedText formatted = new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, fontSize, brush);
+        formatted.SetFontFeatures(FontFeatures);
+        return formatted;
+    }
 
     private T FindThemeResource<T>(string key)
     {

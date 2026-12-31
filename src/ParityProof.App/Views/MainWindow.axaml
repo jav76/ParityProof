@@ -46,7 +46,9 @@
         <LayoutTransformControl.LayoutTransform>
             <ScaleTransform ScaleX="{Binding TextScale}" ScaleY="{Binding TextScale}"/>
         </LayoutTransformControl.LayoutTransform>
-        <Border Container.Name="layout" Container.Sizing="WidthAndHeight" TextElement.FontFamily="{StaticResource FontText}">
+        <!-- With its ligatures, the text font draws two hyphens as one long dash. -->
+        <Border Container.Name="layout" Container.Sizing="WidthAndHeight" TextElement.FontFamily="{StaticResource FontText}"
+                TextElement.FontFeatures="-liga">
         <Border.Styles>
             <Style Selector="Grid#SetupColumn">
                 <Setter Property="MaxWidth" Value="500"/>

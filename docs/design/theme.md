@@ -286,6 +286,10 @@ While `Progress` is set, there are no cells. Up and Down then go from one backup
 Sizes: `FontSizeCaption` 12, `FontSizeSmall` 13, `FontSizeBody` 14, `FontSizeEmphasis` 15, `FontSizeTitle` 18,
 `FontSizeVerdict` 34.
 
+The window turns off ligatures (`FontFeatures="-liga"`), because both Barlow fonts draw two hyphens as one long dash.
+A name or a command would then look wrong. A control with its own `FontFeatures` must repeat it, for example
+`tnum, -liga`.
+
 Barlow has no Cyrillic, Greek or Asian letters. File names with those letters use a system font.
 
 ## Style classes

@@ -89,7 +89,7 @@
                     <StackPanel Spacing="2">
                         <!-- Text in a template is hidden from screen readers unless it asks to be shown -->
                         <TextBlock Classes="caption" Text="{TemplateBinding Header}" AutomationProperties.AccessibilityView="Content"/>
-                        <ContentPresenter Content="{TemplateBinding Content}" FontWeight="SemiBold" TextElement.FontFeatures="tnum"/>
+                        <ContentPresenter Content="{TemplateBinding Content}" FontWeight="SemiBold" TextElement.FontFeatures="tnum, -liga"/>
                     </StackPanel>
                 </Border>
             </ControlTemplate>
@@ -136,7 +136,7 @@
     <Style Selector="TextBlock.figures">
         <Setter Property="FontFamily" Value="{StaticResource FontText}"/>
         <Setter Property="FontSize" Value="{StaticResource FontSizeSmall}"/>
-        <Setter Property="FontFeatures" Value="tnum"/>
+        <Setter Property="FontFeatures" Value="tnum, -liga"/>
     </Style>
 
     <!-- Frame numbers, hashes and versions -->

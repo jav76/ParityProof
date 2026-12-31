@@ -66,9 +66,9 @@
     </UserControl.Styles>
 
     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="24">
-        <TextBlock x:Name="RunHeadline" Text="{Binding Run.Display.Headline}" Classes="heading verdict" FontFeatures="tnum"
+        <TextBlock x:Name="RunHeadline" Text="{Binding Run.Display.Headline}" Classes="heading verdict" FontFeatures="tnum, -liga"
                    TextWrapping="Wrap"/>
-        <TextBlock x:Name="RunStatus" Grid.Row="1" Text="{Binding Run.Display.Status}" Classes="supporting" FontFeatures="tnum"
+        <TextBlock x:Name="RunStatus" Grid.Row="1" Text="{Binding Run.Display.Status}" Classes="supporting" FontFeatures="tnum, -liga"
                    TextWrapping="Wrap" FontSize="{StaticResource FontSizeEmphasis}" MaxWidth="760" HorizontalAlignment="Left"
                    Margin="0,4,0,0"/>
         <ProgressBar x:Name="Progress" Grid.Row="2" Classes="operation" AutomationProperties.Name="Overall Progress"
@@ -127,7 +127,7 @@
                             <Grid ColumnDefinitions="*,*,90" ColumnSpacing="12" Margin="0,2,16,2">
                                 <TextBlock Text="{Binding Name}" FontSize="{StaticResource FontSizeSmall}" FontWeight="SemiBold"
                                            TextTrimming="CharacterEllipsis"/>
-                                <TextBlock Grid.Column="1" Text="{Binding ActivityText}" Classes="supporting" FontFeatures="tnum"
+                                <TextBlock Grid.Column="1" Text="{Binding ActivityText}" Classes="supporting" FontFeatures="tnum, -liga"
                                            TextTrimming="CharacterEllipsis"/>
                                 <TextBlock Grid.Column="2" Text="{Binding SpeedText}" Classes="figures" TextAlignment="Right"/>
                             </Grid>
@@ -140,7 +140,7 @@
                 <TextBlock Grid.Column="1" Text="{Binding Run.Display.CurrentItem}" Classes="data" VerticalAlignment="Center"
                            TextTrimming="LeadingCharacterEllipsis" ToolTip.Tip="{Binding Run.Display.CurrentItem}"/>
             </Grid>
-            <TextBlock Text="{Binding Run.Display.Totals}" Classes="supporting" FontFeatures="tnum" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Run.Display.Totals}" Classes="supporting" FontFeatures="tnum, -liga" TextWrapping="Wrap"/>
         </StackPanel>
     </Grid>
 </UserControl>
