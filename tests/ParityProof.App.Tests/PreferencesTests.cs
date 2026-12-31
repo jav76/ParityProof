@@ -8,6 +8,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Microsoft.Data.Sqlite;
@@ -41,6 +42,7 @@ public sealed class PreferencesTests : IDisposable
         await RunAppAsync((window, vm) =>
         {
             vm.TextScale = 1.25;
+            vm.Theme = ThemeChoice.Dark;
             vm.SelectedMode = VerificationMode.Full;
             vm.SelectedPreset = FilterPreset.AllCameraMediaWithSidecars;
             vm.ScanDuplicatesDuringVerification = true;
@@ -56,6 +58,8 @@ public sealed class PreferencesTests : IDisposable
         await RunAppAsync((window, vm) =>
         {
             Assert.Equal(1.25, vm.TextScale);
+            Assert.Equal(ThemeChoice.Dark, vm.Theme);
+            Assert.Equal(ThemeVariant.Dark, window.ActualThemeVariant);
             Assert.Equal(VerificationMode.Full, vm.SelectedMode);
             Assert.Same(FilterPreset.AllCameraMediaWithSidecars, vm.SelectedPreset);
             Assert.True(vm.ScanDuplicatesDuringVerification);
@@ -75,6 +79,7 @@ public sealed class PreferencesTests : IDisposable
     {
         await RunAppAsync((_, vm) =>
         {
+            vm.Theme = ThemeChoice.Light;
             vm.SelectedMode = VerificationMode.SuperFast;
             vm.SelectedPreset = FilterPreset.PhotosAndVideos;
             vm.ShowFolderColumn = false;
@@ -82,6 +87,7 @@ public sealed class PreferencesTests : IDisposable
 
         string saved = File.ReadAllText(_preferencesPath);
         Assert.Contains("\"version\": 1", saved);
+        Assert.Contains("\"theme\": \"Light\"", saved);
         Assert.Contains("\"verificationMode\": \"SuperFast\"", saved);
         Assert.Contains("\"fileFilter\": \"PhotosAndVideos\"", saved);
         Assert.Contains("\"Folder\": false", saved);
@@ -100,6 +106,15 @@ public sealed class PreferencesTests : IDisposable
             }
 
             Assert.Contains("\"textScale\": 1.5", File.ReadAllText(_preferencesPath));
+
+            File.Delete(_preferencesPath);
+            vm.Theme = ThemeChoice.Dark;
+            while (!File.Exists(_preferencesPath))
+            {
+                await Task.Delay(20);
+            }
+
+            Assert.Contains("\"theme\": \"Dark\"", File.ReadAllText(_preferencesPath));
             Assert.True(window.IsVisible);
         });
     }
@@ -174,6 +189,7 @@ public sealed class PreferencesTests : IDisposable
             {
               "version": 1,
               "textScale": 9,
+              "theme": "2",
               "verificationMode": "2",
               "fileFilter": "PhotosAndDrawings",
               "scanForDuplicates": 1,
@@ -186,6 +202,7 @@ public sealed class PreferencesTests : IDisposable
         await RunAppAsync((window, vm) =>
         {
             Assert.Equal(1.0, vm.TextScale);
+            Assert.Equal(ThemeChoice.System, vm.Theme);
             Assert.Equal(VerificationMode.Quick, vm.SelectedMode);
             Assert.Same(FilterPreset.PhotosOnly, vm.SelectedPreset);
             Assert.False(vm.ScanDuplicatesDuringVerification);
@@ -279,13 +296,14 @@ public sealed class PreferencesTests : IDisposable
         WritePreferences("""
             {
               "version": 2, "verificationMode": "Paranoid", "fileFilter": "Everything",
-              "columns": { "Rating": false }, "panelWidths": { "Strip": 80 }, "theme": "light"
+              "columns": { "Rating": false }, "panelWidths": { "Strip": 80 }, "theme": "Sepia", "density": "compact"
             }
             """);
 
         await RunAppAsync((window, vm) =>
         {
             Assert.Equal(VerificationMode.Quick, vm.SelectedMode);
+            Assert.Equal(ThemeChoice.System, vm.Theme);
             window.Position = new PixelPoint(150, 90);
             vm.SelectedPreset = FilterPreset.PhotosAndVideos;
         });
@@ -296,10 +314,13 @@ public sealed class PreferencesTests : IDisposable
         Assert.Contains("\"fileFilter\": \"PhotosAndVideos\"", saved);
         Assert.Contains("\"Rating\": false", saved);
         Assert.Contains("\"Strip\": 80", saved);
-        Assert.Contains("\"theme\": \"light\"", saved);
+        Assert.Contains("\"theme\": \"Sepia\"", saved);
+        Assert.Contains("\"density\": \"compact\"", saved);
 
         await RunAppAsync((window, _) => ClickReset(window));
-        Assert.Contains("\"verificationMode\": \"Quick\"", File.ReadAllText(_preferencesPath));
+        saved = File.ReadAllText(_preferencesPath);
+        Assert.Contains("\"verificationMode\": \"Quick\"", saved);
+        Assert.Contains("\"theme\": \"System\"", saved);
     }
 
     [Theory]
@@ -400,7 +421,7 @@ public sealed class PreferencesTests : IDisposable
         await RunAppAsync((window, _) => defaultSize = window.ClientSize);
         WritePreferences("""
             {
-              "textScale": 1.2, "verificationMode": "Full", "fileFilter": "PhotosAndVideos", "scanForDuplicates": true,
+              "textScale": 1.2, "theme": "Dark", "verificationMode": "Full", "fileFilter": "PhotosAndVideos", "scanForDuplicates": true,
               "columns": { "Size": false }, "panelWidths": { "Setup": 300, "Inspector": 400 },
               "window": { "width": 1000, "height": 700, "x": 60, "y": 50, "isMaximized": true }
             }
@@ -409,6 +430,7 @@ public sealed class PreferencesTests : IDisposable
         await RunAppAsync((window, vm) =>
         {
             Assert.Equal(1.2, vm.TextScale);
+            Assert.Equal(ThemeVariant.Dark, window.ActualThemeVariant);
             vm.SourcePath = _rootDir;
             ClickReset(window);
 
@@ -421,6 +443,8 @@ public sealed class PreferencesTests : IDisposable
         void AssertDefaults(Window window, MainViewModel vm)
         {
             Assert.Equal(1.0, vm.TextScale);
+            Assert.Equal(ThemeChoice.System, vm.Theme);
+            Assert.Equal(ThemeVariant.Light, window.ActualThemeVariant);
             Assert.Equal(VerificationMode.Quick, vm.SelectedMode);
             Assert.Same(FilterPreset.PhotosOnly, vm.SelectedPreset);
             Assert.False(vm.ScanDuplicatesDuringVerification);
@@ -605,7 +629,7 @@ public sealed class PreferencesTests : IDisposable
     private static void ClickReset(Window window)
     {
         Button textSize = window.GetVisualDescendants().OfType<Button>()
-            .Single(button => AutomationProperties.GetName(button) == "Text and Interface Scaling Accessibility Options");
+            .Single(button => AutomationProperties.GetName(button) == "Text and Interface Scaling and Theme");
         textSize.Flyout!.ShowAt(textSize);
         Dispatcher.UIThread.RunJobs();
         Button reset = Assert.IsType<Flyout>(textSize.Flyout).Content is Control content

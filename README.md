@@ -138,7 +138,7 @@ For DITs, systems engineers, and technical creators who want to know how ParityP
 - **Hardware-Accelerated Hashing**: Uses SIMD-accelerated `XxHash3` with 128-bit instructions (SSE on Intel and AMD, Neon on ARM). One core of an Intel Core i7-13700KF hashes about 35 GB/s, so the drive sets the pace, not the processor.
 - **Read-Back After Copying**: After ParityProof copies a file, it flushes the file to the drive, then reads its first and last 64 KB back and compares them with the original. This read bypasses or clears the operating system's file cache where the drive allows it (`FILE_FLAG_NO_BUFFERING` on Windows, `posix_fadvise` on Linux, `msync` on macOS). Verification runs can use the cache: see [Checking what is really on the drive](#checking-what-is-really-on-the-drive).
 - **Persistent SQLite Index**: Caches backup directory file signatures so repeat scans against multi-terabyte drives execute almost instantly.
-- **Cross-Platform Dark UI**: Modern dark theme built with Avalonia UI, designed to match professional creative suites like DaVinci Resolve and Lightroom.
+- **Dark and Light Themes**: Built with Avalonia UI in neutral gray, like professional creative suites such as DaVinci Resolve and Lightroom. The app follows the theme of your system, or you choose one in the `Aa` menu.
 
 ---
 

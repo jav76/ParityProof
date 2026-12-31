@@ -14,6 +14,7 @@
         x:DataType="vm:MainViewModel"
         Background="{DynamicResource SurfaceWindow}"
         Foreground="{DynamicResource TextPrimary}"
+        RequestedThemeVariant="{Binding ThemeVariant}"
         MinWidth="960" MinHeight="650"
         Title="{Binding WindowTitle}">
 
@@ -88,8 +89,8 @@
                 <Button Content="Open Report" Command="{Binding OpenLastReportCommand}" Classes="secondary"
                         AutomationProperties.Name="Open Exported Verification Report"
                         IsVisible="{Binding HasExportedReport}"/>
-                <Button AutomationProperties.Name="Text and Interface Scaling Accessibility Options" Classes="secondary"
-                        ToolTip.Tip="Adjust Text and Interface Scaling (Ctrl++/Ctrl+-/Ctrl+0)">
+                <Button AutomationProperties.Name="Text and Interface Scaling and Theme" Classes="secondary"
+                        ToolTip.Tip="Adjust text size (Ctrl++/Ctrl+-/Ctrl+0) and theme">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <TextBlock Text="Aa" VerticalAlignment="Center"/>
                         <TextBlock Text="{Binding TextScalePercentageText}" Classes="caption" VerticalAlignment="Center"/>
@@ -139,12 +140,24 @@
                                             HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                                     <TextBlock Text="Shortcuts: Ctrl++ / Ctrl+- / Ctrl+0" Classes="caption" HorizontalAlignment="Center"/>
                                     <Separator Background="{DynamicResource Line}" Height="1"/>
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Theme" Classes="caption"/>
+                                        <controls:ChoiceList ItemsSource="{Binding ThemeChoices}" SelectedItem="{Binding Theme, Mode=TwoWay}"
+                                                             Classes="choices" FontFamily="{StaticResource FontText}" AutomationProperties.Name="Theme">
+                                            <controls:ChoiceList.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" Spacing="16"/>
+                                                </ItemsPanelTemplate>
+                                            </controls:ChoiceList.ItemsPanel>
+                                        </controls:ChoiceList>
+                                    </StackPanel>
+                                    <Separator Background="{DynamicResource Line}" Height="1"/>
                                     <StackPanel Spacing="6">
                                         <Button Content="Reset all preferences" Command="{Binding ResetPreferencesCommand}" Classes="secondary compact"
                                                 AutomationProperties.HelpText="{Binding #ResetExplanation.Text}"
                                                 HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
                                         <TextBlock x:Name="ResetExplanation" Classes="caption" TextWrapping="Wrap"
-                                                   Text="Resets the text size, check settings, columns, panel widths and window size. Your card and backups stay selected. If the check mode or file filter changes, you need to check the card again."/>
+                                                   Text="Resets the text size, theme, check settings, columns, panel widths and window size. Your card and backups stay selected. If the check mode or file filter changes, you need to check the card again."/>
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -409,17 +422,17 @@
                         <!-- Verification Mode -->
                         <StackPanel Spacing="6" IsEnabled="{Binding CanStartOperation}">
                             <TextBlock Text="Verification mode" Classes="caption"/>
-                            <ListBox ItemsSource="{Binding ModeOptions}" Classes="choices"
-                                     SelectedValue="{Binding SelectedMode, Mode=TwoWay}"
-                                     SelectedValueBinding="{Binding Mode, DataType={x:Type vm:VerificationModeOption}}"
-                                     AutomationProperties.Name="Verification Mode">
-                                <ListBox.Styles>
+                            <controls:ChoiceList ItemsSource="{Binding ModeOptions}" Classes="choices"
+                                                 SelectedValue="{Binding SelectedMode, Mode=TwoWay}"
+                                                 SelectedValueBinding="{Binding Mode, DataType={x:Type vm:VerificationModeOption}}"
+                                                 AutomationProperties.Name="Verification Mode">
+                                <controls:ChoiceList.Styles>
                                     <Style Selector="ListBoxItem" x:DataType="vm:VerificationModeOption">
                                         <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
                                         <Setter Property="AutomationProperties.HelpText" Value="{Binding Summary}"/>
                                     </Style>
-                                </ListBox.Styles>
-                                <ListBox.ItemTemplate>
+                                </controls:ChoiceList.Styles>
+                                <controls:ChoiceList.ItemTemplate>
                                     <DataTemplate x:DataType="vm:VerificationModeOption">
                                         <StackPanel Orientation="Horizontal" Spacing="6" Background="Transparent">
                                             <ToolTip.Tip>
@@ -432,8 +445,8 @@
                                             <controls:Icon Data="{StaticResource IconInfo}" Foreground="{DynamicResource TextMuted}"/>
                                         </StackPanel>
                                     </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
+                                </controls:ChoiceList.ItemTemplate>
+                            </controls:ChoiceList>
                         </StackPanel>
 
                         <!-- Filter Preset -->

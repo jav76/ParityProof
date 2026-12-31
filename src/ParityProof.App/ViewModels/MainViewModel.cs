@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Input.Platform;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -172,6 +173,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             TextScale = Math.Clamp(parsedScale, MIN_TEXT_SCALE, MAX_TEXT_SCALE);
         }
     }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ThemeVariant))]
+    private ThemeChoice _theme = ThemeChoice.System;
+
+    public IReadOnlyList<ThemeChoice> ThemeChoices { get; } = Enum.GetValues<ThemeChoice>();
+
+    public ThemeVariant ThemeVariant => Theme switch
+    {
+        ThemeChoice.Light => ThemeVariant.Light,
+        ThemeChoice.Dark => ThemeVariant.Dark,
+        _ => ThemeVariant.Default
+    };
 
     internal event EventHandler? PreferencesResetRequested;
 

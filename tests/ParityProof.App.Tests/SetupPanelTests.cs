@@ -5,7 +5,6 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.Styling;
 using Avalonia.VisualTree;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -53,6 +52,24 @@ public sealed class SetupPanelTests : MainWindowTest
     }
 
     [AvaloniaFact]
+    public void ChosenMode_CannotBeCleared()
+    {
+        MainWindowHarness app = Open(1280, 1000, backupCount: 1);
+        ListBoxItem[] options = FindModeOptions(app);
+
+        Avalonia.Point position = app.BoundsInWindow(options[1]).Center;
+        app.Window.MouseDown(position, MouseButton.Left, RawInputModifiers.Control);
+        app.Window.MouseUp(position, MouseButton.Left, RawInputModifiers.Control);
+        app.Settle();
+        AssertChosen(app, options, VerificationMode.Quick, "Quick");
+
+        // What a screen reader can do instead of a click.
+        ControlAutomationPeer.CreatePeerForElement(options[1]).GetProvider<ISelectionItemProvider>()!.RemoveFromSelection();
+        app.Settle();
+        AssertChosen(app, options, VerificationMode.Quick, "Quick");
+    }
+
+    [AvaloniaFact]
     public void ASmallWindow_OpensWithTheCardAtTheTop()
     {
         MainWindowHarness app = Open(960, 650, backupCount: 2);
@@ -73,7 +90,7 @@ public sealed class SetupPanelTests : MainWindowTest
         app.Settle();
 
         Assert.Equal(expectedLevel, app.ViewModel.Destinations[0].SpaceLevel);
-        Assert.Same(app.Window.FindResource(ThemeVariant.Dark, expectedToken), app.Find<ProgressBar>("Used Space").Foreground);
+        Assert.Same(app.Window.FindResource(app.Window.ActualThemeVariant, expectedToken), app.Find<ProgressBar>("Used Space").Foreground);
     }
 
     private static ListBoxItem[] FindModeOptions(MainWindowHarness app) =>

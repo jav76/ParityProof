@@ -5,7 +5,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
-using Avalonia.Styling;
 using Avalonia.VisualTree;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -67,7 +66,7 @@ public sealed class BannerTests : MainWindowTest
         app.Settle();
 
         Assert.NotEmpty(edges);
-        Assert.All(edges, edge => Assert.Same(app.Window.FindResource(ThemeVariant.Dark, "ControlAccent"), edge));
+        Assert.All(edges, edge => Assert.Same(app.Window.FindResource(app.Window.ActualThemeVariant, "ControlAccent"), edge));
         AssertBanner(app, isOperation: false);
     }
 
@@ -196,7 +195,7 @@ public sealed class BannerTests : MainWindowTest
     private static void AssertBannerEdge(MainWindowHarness app, string expectedToken)
     {
         IBrush? edge = ((Border)FindNamed(app, "Banner")).BorderBrush;
-        Assert.Same(app.Window.FindResource(ThemeVariant.Dark, expectedToken), edge);
+        Assert.Same(app.Window.FindResource(app.Window.ActualThemeVariant, expectedToken), edge);
     }
 
     private static void RemoveAnotherDrive(MainWindowHarness app)
