@@ -96,6 +96,8 @@ public sealed class FileTable : DataGrid
     {
         foreach (DataGridColumn column in e.NewItems?.OfType<DataGridColumn>() ?? [])
         {
+            // Without a value, the table looks for a sortable property by reflection. That finds nothing in native builds.
+            column.CanUserSort = column.CustomSortComparer is not null;
             column.PropertyChanged += OnColumnPropertyChanged;
         }
 
@@ -170,7 +172,6 @@ public sealed class FileTable : DataGrid
         HeaderTemplate = new FuncDataTemplate<string>((_, _) => new BackupHeader(backup, all)),
         CellTemplate = new FuncDataTemplate<MediaItemViewModel>((_, _) => new BackupStatusCell(backup)),
         CustomSortComparer = new BackupStatusComparer(backup.Id),
-        CanUserSort = true,
         Width = new DataGridLength(_backupColumnWidth),
         MinWidth = _backupColumnWidth
     };

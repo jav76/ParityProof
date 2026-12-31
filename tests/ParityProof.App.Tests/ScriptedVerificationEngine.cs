@@ -35,6 +35,11 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
     public Func<int, int, MediaStatus?>? StatusOnBackup { get; set; }
 
     /// <summary>
+    /// Replaces the path below the card and the size of a file. Gets the index of the file.
+    /// </summary>
+    public Func<int, (string RelativePath, long Length)>? PathAndLength { get; set; }
+
+    /// <summary>
     /// Replaces the safety status that follows from the files.
     /// </summary>
     public OverallSafetyStatus? SafetyStatus { get; set; }
@@ -86,11 +91,12 @@ internal sealed class ScriptedVerificationEngine : IVerificationEngine
         MediaStatus status,
         int index)
     {
-        string relativePath = $"DCIM/100EOSR5/IMG_{index + 1:0000}.CR3";
+        (string relativePath, long length) =
+            PathAndLength?.Invoke(index) ?? ($"DCIM/100EOSR5/IMG_{index + 1:0000}.CR3", FILE_LENGTH);
         MediaFile file = new(
             relativePath,
             Path.Combine(sourcePath, relativePath),
-            FILE_LENGTH,
+            length,
             new DateTime(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc),
             MediaCategory.PhotoRaw);
         Dictionary<string, FileMatchStatus> statuses = new();
