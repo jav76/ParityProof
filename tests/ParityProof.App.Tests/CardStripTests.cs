@@ -13,6 +13,7 @@ using ParityProof.App.Controls;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
 using ParityProof.Core.Models;
+using ParityProof.Engine.IO;
 using Xunit;
 
 namespace ParityProof.App.Tests;
@@ -55,6 +56,23 @@ public sealed class CardStripTests : MainWindowTest
         app.ViewModel.RemoveDestinationCommand.Execute(app.ViewModel.Destinations[0]);
         app.Settle();
         Assert.False(FindStrip(app).IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public void OnlyTheNameAndTheSwitchOfABackup_ChangeTheLanes()
+    {
+        MainWindowHarness app = Open(1440, 900, backupCount: 1);
+        BackupDestinationViewModel backup = app.ViewModel.Destinations[0];
+        int changes = 0;
+        app.ViewModel.PropertyChanged += (_, e) => changes += e.PropertyName == nameof(MainViewModel.UncheckedBackups) ? 1 : 0;
+
+        backup.Show(BackupFolder.NotConnected, isBlocked: false);
+        Assert.Equal(0, changes);
+
+        backup.Name = "Studio NAS";
+        Assert.Equal(1, changes);
+        backup.IsEnabled = false;
+        Assert.Equal(2, changes);
     }
 
     [AvaloniaFact]

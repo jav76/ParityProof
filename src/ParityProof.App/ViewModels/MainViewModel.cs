@@ -1267,10 +1267,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 break;
             case nameof(BackupDestinationViewModel.Name):
                 RenameInResults();
+                NotifySetupChanged();
+                break;
+            case nameof(BackupDestinationViewModel.IsEnabled):
+                NotifySetupChanged();
                 break;
         }
-
-        NotifySetupChanged();
 
         if (e.PropertyName is nameof(BackupDestinationViewModel.IsEnabled) or nameof(BackupDestinationViewModel.RootPath) or
             nameof(BackupDestinationViewModel.Name) or nameof(BackupDestinationViewModel.VolumeId))
