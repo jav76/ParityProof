@@ -43,6 +43,8 @@ public sealed class ReadmeTests
         // Proves that the README was understood.
         Assert.Contains("Check backups", named);
         Assert.Contains("This card is safe to format", named);
+        Assert.Contains("Photos and Videos", named);
+        Assert.Contains("All Camera Media (with Sidecars)", named);
         Assert.Empty(unknown);
     }
 

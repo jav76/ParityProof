@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using ParityProof.App.Controls;
 using ParityProof.App.Operations;
 using ParityProof.App.ViewModels;
 using ParityProof.Core.Enums;
@@ -55,7 +56,7 @@ public sealed class ReadmePictureTests : MainWindowTest
                 await ShowResultAsync(app, OverallSafetyStatus.SafeToFormat, (_, _) => MediaStatus.Verified);
                 break;
             default:
-                app.ShowSnapshot(DesignTimeData.CreateCheck(OperationState.Running));
+                await ShowRunningCheckAsync(app);
                 break;
         }
 
@@ -120,7 +121,25 @@ public sealed class ReadmePictureTests : MainWindowTest
             scannedDuplicates: false,
             connectedBackupCount: 0,
             coverage);
+
+        // Before the wait: rows that appear during it would have the number format of the system.
         app.Settle();
+        await CardStripTests.WaitForCellsAsync(app);
+    }
+
+    // The time left only appears with a second report. The first one has no drives, so that the slowest drive is not named,
+    // however slow this computer is.
+    private static async Task ShowRunningCheckAsync(MainWindowHarness app)
+    {
+        OperationSnapshot check = DesignTimeData.CreateCheck(OperationState.Running);
+        ParityStrip strip = app.Find<ParityStrip>("Card by backup");
+        check.Progress.LiveResults!.SetCellCount(strip.CellCapacity);
+        app.ShowSnapshot(check with { Drives = [], Elapsed = check.Elapsed - TimeSpan.FromSeconds(5) });
+        await Task.Delay(TimeSpan.FromMilliseconds(300), TestContext.Current.CancellationToken);
+        app.ShowSnapshot(check);
+
+        Assert.Contains("About 2 minutes left, 413 MB/s overall.", WindowPictures.FindTexts(app));
+        Assert.All(strip.Progress!, lane => Assert.Equal(strip.CellCapacity, lane.Cells!.Count));
     }
 
     // The end of the running check: what that one has found so far is here too.

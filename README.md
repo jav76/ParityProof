@@ -12,7 +12,7 @@ ParityProof tells you whether you can format a camera card. It compares the phot
 2. **Add your backups**: click **Add backup** and choose the folder on each drive that should hold the same files.
 3. **Check the backups**: click **Check backups** and read the verdict. This only reads: nothing changes on the card or the backups.
 
-Format the card only after a green verdict from a **Quick** check or a deeper one.
+Format the card only after a green verdict from a **Quick** check or a deeper one. If the verdict says that files were left out, look at those files first.
 
 ---
 
@@ -22,14 +22,16 @@ The top of the window answers one question: can you format this card? The edge b
 
 | Verdict | Edge | What it means |
 | :--- | :--- | :--- |
-| **This card is safe to format** | Green | Every photo, video and recording on the card has a match on every backup that is turned on. |
-| **Some backups are missing files** | Yellow | Every file is on at least one backup, but not on all of them. |
-| **Not every file on this card was checked** | Yellow | Every checked file has a match, but **Files to include** left out photos, videos or recordings. |
-| **Not every backup was checked** | Yellow | Every file has a match on the checked backups, but you left out a backup that was not connected. |
+| **This card is safe to format** | Green | Every photo, video and recording in a [format that ParityProof knows](#supported-camera--media-formats) has a match on every backup that is turned on. |
+| **Some backups are missing files** | Yellow | Every checked file is on at least one backup, but some are not on all of them. |
+| **Not every file on this card was checked** | Yellow | Every checked file has a match, but **Files to include** left out photos, videos or recordings in a known format. |
+| **Not every backup was checked** | Yellow | Every checked file has a match on the checked backups, but you left out a backup that was not connected. |
 | **Not everything was checked** | Yellow | Both of the two above. |
 | **Do not format this card** | Red | A file is missing from every backup or has a corrupt copy, or a folder on the card could not be read. |
 | **No photos or videos found** | Gray | Nothing was checked. If **Files to include** left out every file, it says **No files match the file filter**. |
 | **Check this card again before you format it** | Gray | The card, the backups or the settings changed, so the last result no longer applies. |
+
+Files of any other type are not checked, for example MP3 recordings. The verdict can still be green, but it says how many files were left out: look at that number before you format the card.
 
 After a **Super-Fast** check, a match only means a file with the same name and size.
 
@@ -80,7 +82,7 @@ To make a **Full** check read the drive, eject and reconnect the drive before th
 
 - **Finds renamed and moved files:** every check depth except **Super-Fast** also recognizes a copy that has another name or is in another folder.
 - **Checks several backups at once:** each one has its own strip and its own column in the list. If the card folder lies inside a backup folder, its own files do not count as a backup. A backup folder cannot lie on the card or inside another backup, because that would not be a second copy. Choose the card and its backups through the same drive, because ParityProof cannot tell that a second drive letter or mount shows the same files.
-- **Copies what is missing:** the button next to the verdict says how many files, for example **Copy 180 files**. It copies them to every backup that needs them and then checks again. It never replaces a file that is already on a backup.
+- **Copies what is missing:** the button next to the verdict says how many files, for example **Copy 180 files**. It copies them to every backup that needs them and then checks again. It never replaces a file that is already on a backup. If a **Deep Probe** or **Full** check finds damage in the middle of a file, the copy can be skipped, because the start and the end still match. Then move the damaged file out of the backup folder and copy again.
 - **Lists files your way:** the tabs **All**, **Verified**, **Missing**, **Partial** and **Corrupt** show how many files have each status. "Partial" means that only some backups have the file. Search by name or folder, sort the list by a column, and choose which **Columns** to show.
 - **Shows the details of a file:** select it and open the **Inspector** for its result and checksums on every backup, camera data and a preview if there is one.
 - **Finds duplicates:** the **Duplicates** tab lists files with more than one copy, and how much space the extra copies on a drive take. Turn on **Also look for duplicates** to look for them with every check. ParityProof never deletes them.
@@ -88,9 +90,11 @@ To make a **Full** check read the drive, eject and reconnect the drive before th
 
 **Files to include** has three choices. The verdict and the reports say how many files it left out, and of which types. Hidden files and system folders are not counted.
 
-- **Photos Only** (default): RAW formats and standard images. Videos and recordings are not checked.
-- **Photos and Videos**: also video clips, RAW video, voice memos and other `.wav` recordings.
-- **All Camera Media (with Sidecars)**: also develop sidecars, thumbnails, subtitles and low-resolution proxy files.
+| Choice | What is checked |
+| :--- | :--- |
+| **Photos Only** (default) | RAW formats and standard images. Videos and recordings are not checked. |
+| **Photos and Videos** | Also video clips, RAW video, voice memos and other `.wav` recordings. |
+| **All Camera Media (with Sidecars)** | Also develop sidecars, thumbnails, subtitles and low-resolution proxy files. |
 
 ---
 
@@ -122,7 +126,7 @@ The info button next to **Aa** lists all of them.
 
 ## Supported Camera & Media Formats
 
-ParityProof knows these formats. **Files to include** decides which of them are checked:
+ParityProof knows these formats. **Files to include** decides which of them are checked. Files of any other type are not checked, whatever you choose. The verdict can still be green, but it says how many files were left out.
 
 - **RAW Photos**: Canon (`.cr2`, `.cr3`, `.crw`), Sony (`.arw`, `.sr2`, `.srf`), Nikon (`.nef`, `.nrw`), Fujifilm (`.raf`), Adobe DNG (`.dng`), Panasonic Lumix (`.rw2`, `.raw`), Leica (`.rwl`), Olympus/OM System (`.orf`, `.ori`), Pentax (`.pef`), Samsung (`.srw`), GoPro (`.gpr`), Phase One (`.iiq`), Hasselblad (`.3fr`, `.fff`), Sigma (`.x3f`), Minolta (`.mrw`), Mamiya (`.mef`), Leaf (`.mos`), Epson (`.erf`), Kodak (`.dcr`, `.kdc`, `.k25`).
 - **Standard Images**: JPEG (`.jpg`, `.jpeg`, `.jpe`), HEIC/HEIF (`.heic`, `.heif`, `.hif`), AVIF (`.avif`), TIFF (`.tif`, `.tiff`), PNG (`.png`), WebP (`.webp`), GIF (`.gif`), BMP (`.bmp`), 3D (`.mpo`), Insta360 (`.insp`).

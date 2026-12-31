@@ -380,7 +380,7 @@ public sealed class CardStripTests : MainWindowTest
             strip.GetVisualDescendants().OfType<StatusMark>().Where(mark => mark.IsEffectivelyVisible).Select(mark => mark.Status));
     }
 
-    private static async Task WaitForCellsAsync(MainWindowHarness app)
+    internal static async Task WaitForCellsAsync(MainWindowHarness app)
     {
         ParityStrip strip = FindStrip(app);
         Stopwatch waited = Stopwatch.StartNew();
