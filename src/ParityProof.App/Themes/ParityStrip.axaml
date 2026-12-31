@@ -1,0 +1,56 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="using:ParityProof.App.Controls">
+
+    <!-- Same box as the shapes in StatusMark.axaml. -->
+
+    <!-- The missing shape without its sides, which would blur into the neighbors in a narrow cell -->
+    <StreamGeometry x:Key="ParityStripShapeMissingNarrow">M0,10 H10 V14 H0 Z</StreamGeometry>
+
+    <!-- A thick dash: a file was counted, but its result is not known. It must not resemble the verified shape. -->
+    <StreamGeometry x:Key="ParityStripShapeCounted">M0,5 H10 V11 H0 Z</StreamGeometry>
+
+    <!-- The control draws the lanes itself. The template adds only the legend below them. -->
+    <ControlTheme x:Key="{x:Type controls:ParityStrip}" TargetType="controls:ParityStrip">
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+        <Setter Property="FontFamily" Value="{StaticResource FontHeading}"/>
+        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}"/>
+        <Setter Property="FontWeight" Value="Medium"/>
+        <!-- The control marks the current cell or name itself. The usual frame would cover names and cells. -->
+        <Setter Property="FocusAdorner" Value="{x:Null}"/>
+        <Setter Property="Template">
+            <ControlTemplate>
+                <WrapPanel ItemSpacing="{StaticResource SpaceLarge}" LineSpacing="{StaticResource SpaceXSmall}"
+                           TextElement.FontFamily="{StaticResource FontText}" TextElement.FontWeight="Normal">
+                    <controls:StatusMark x:Name="Verified" Status="Verified"/>
+                    <controls:StatusMark x:Name="Missing" Status="Missing"/>
+                    <controls:StatusMark x:Name="Corrupt" Status="Corrupt"/>
+                    <StackPanel x:Name="Counted" IsVisible="False" Orientation="Horizontal" Spacing="{StaticResource SpaceSmall}">
+                        <Path Width="10" Height="16" VerticalAlignment="Center"
+                              Data="{StaticResource ParityStripShapeCounted}" Fill="{DynamicResource StatusNotChecked}"/>
+                        <TextBlock Text="Checked, result not known yet" VerticalAlignment="Center"
+                                   FontSize="{StaticResource FontSizeSmall}" Foreground="{DynamicResource TextPrimary}"
+                                   AutomationProperties.AccessibilityView="Content"/>
+                    </StackPanel>
+                    <controls:StatusMark x:Name="NotChecked" IsVisible="False" Status="NotChecked"/>
+                </WrapPanel>
+            </ControlTemplate>
+        </Setter>
+
+        <Style Selector="^:empty /template/ WrapPanel">
+            <Setter Property="IsVisible" Value="False"/>
+        </Style>
+        <Style Selector="^:incomplete /template/ controls|StatusMark#NotChecked">
+            <Setter Property="IsVisible" Value="True"/>
+        </Style>
+        <Style Selector="^:counting">
+            <Style Selector="^ /template/ StackPanel#Counted">
+                <Setter Property="IsVisible" Value="True"/>
+            </Style>
+            <Style Selector="^ /template/ controls|StatusMark#Verified, ^ /template/ controls|StatusMark#Missing, ^ /template/ controls|StatusMark#Corrupt">
+                <Setter Property="IsVisible" Value="False"/>
+            </Style>
+        </Style>
+    </ControlTheme>
+</ResourceDictionary>

@@ -5,6 +5,7 @@ One place decides how the app looks: `src/ParityProof.App/Themes`.
 - `Tokens.axaml`: colors, fonts, sizes, corner radius and spacing.
 - `Styles.axaml`: style classes built from the tokens.
 - `StatusMark.axaml`: shape, color and wording of every status.
+- `ParityStrip.axaml`: legend of the strip, and the shapes that only the strip needs.
 
 `ThemeTests` checks every rule on this page that can be measured. `WindowThemeTests` checks the text in the window.
 `ColorLiteralTests` fails when a color is written anywhere in the app outside `Themes`. `Transparent` is allowed.
@@ -80,6 +81,37 @@ color in a view model: report the state there and let a style class pick the col
 - `ShowLabel="False"` hides the label. Screen readers still announce it.
 - `Label` replaces the wording where the status word does not fit, such as "Match" for a checksum.
 - `Size` sets the height of the mark. The default is 16.
+
+## Parity strip
+
+`ParityStrip` draws a `ParityMap`: one lane per backup, in the order the files were shot. It uses the shapes and colors
+of `StatusMark`.
+
+- **Cells:** 5 to 24 px wide. A cell with several files shows the most serious status. In a cell narrower than 8 px,
+  the missing shape is only its base.
+- **Not known yet:** set `Progress` while files are only counted. Counted files are a thick gray dash, the others a thin
+  one. `Progress` hides `Map`, so an old result never shows through.
+- **Number of cells:** build a new map when `CellCapacity` changes, away from the UI thread. Until then the strip
+  stretches the old map.
+- **Selection:** `Selection` holds file positions, so it stays valid when the number of cells changes. Clear it when
+  the map gets other files.
+- **Current cell or name:** the strip marks it itself while the keyboard is used, with a white outline around a cell or
+  a white line under a name. The usual focus frame is off, because it would cover names and cells.
+- **Marked file:** `HighlightedFile` puts a small arrow above its cell.
+
+| Input | Effect |
+| :--- | :--- |
+| Point at a cell | Shows its backup, frames and counts |
+| Point at a backup name | Shows the counts of the whole lane |
+| Click, or drag | Selects one cell, or several |
+| Arrow keys, Home, End | Move to another cell and show the same text as pointing at it |
+| Left from the first cell | Goes to the backup name and shows the counts of the whole lane |
+| Shift with Left, Right, Home or End | Extends the selection and shows its counts |
+| Enter | Selects |
+| Escape | Clears the selection |
+| F8 | Goes to the next place where files are not verified |
+
+While `Progress` is set, there are no cells. Up and Down then go from one backup name to the next.
 
 ## Type
 
