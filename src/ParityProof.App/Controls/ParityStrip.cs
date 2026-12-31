@@ -65,6 +65,7 @@ public sealed class ParityStrip : TemplatedControl
     private Point? _pointer;
     private bool _isDragging;
     private bool _isCursorVisible;
+    private bool _isCursorOnName;
     private int _cursorLane;
     private int _cursorCell;
     private int _anchorCell;
@@ -139,6 +140,11 @@ public sealed class ParityStrip : TemplatedControl
     /// </summary>
     private int CellCount => Progress is null && Map is { Rows.Count: > 0 } map ? map.Rows[0].Cells.Count : 0;
 
+    /// <summary>
+    /// The keyboard is on the name of a lane, which stands for the whole lane. Without cells there is nothing else.
+    /// </summary>
+    private bool IsOnLaneName => _isCursorOnName || CellCount == 0;
+
     public override void Render(DrawingContext context)
     {
         context.FillRectangle(Background ?? Brushes.Transparent, new Rect(Bounds.Size));
@@ -173,8 +179,18 @@ public sealed class ParityStrip : TemplatedControl
         if (change.Property == MapProperty || change.Property == ProgressProperty)
         {
             _isDragging &= CellCount > 0;
+            _cursorLane = Math.Clamp(_cursorLane, 0, Math.Max(0, LaneCount - 1));
+
+            // The results then start with the totals of the lane, not with one good cell.
+            _isCursorOnName |= Progress is not null;
             UpdateState();
             (ControlAutomationPeer.FromElement(this) as ParityStripAutomationPeer)?.UpdateLanes();
+
+            // The number of counted files changes many times per second, too often to read each one out.
+            if (Progress is null || change.OldValue is null)
+            {
+                AnnouncePosition();
+            }
         }
         else if (change.Property == SelectionProperty)
         {
@@ -225,8 +241,7 @@ public sealed class ParityStrip : TemplatedControl
         _isDragging = true;
         _isCursorVisible = false;
         _anchorCell = cell;
-        MoveCursor(lane, cell);
-        SelectToCursor();
+        MoveCursor(lane, cell, selects: true);
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
@@ -238,8 +253,7 @@ public sealed class ParityStrip : TemplatedControl
             int cell = _layout.FindNearestCell(_pointer.Value.X);
             if (cell != _cursorCell)
             {
-                MoveCursor(_cursorLane, cell);
-                SelectToCursor();
+                MoveCursor(_cursorLane, cell, selects: true);
             }
         }
 
@@ -301,18 +315,26 @@ public sealed class ParityStrip : TemplatedControl
     {
         base.OnKeyDown(e);
         bool extends = e.KeyModifiers == KeyModifiers.Shift;
-        if (e.Handled || CellCount == 0 || (e.KeyModifiers != KeyModifiers.None && !extends))
+        if (e.Handled ||
+            LaneCount == 0 ||
+            (CellCount == 0 && e.Key is not (Key.Up or Key.Down)) ||
+            (e.KeyModifiers != KeyModifiers.None && !extends))
         {
             return;
         }
 
         switch (e.Key)
         {
+            case Key.Left when IsOnLaneName:
+                break;
+            case Key.Left when _cursorCell == 0 && !extends:
+                MoveToLaneName();
+                break;
             case Key.Left:
                 MoveByKey(_cursorCell - 1, extends);
                 break;
             case Key.Right:
-                MoveByKey(_cursorCell + 1, extends);
+                MoveByKey(IsOnLaneName ? 0 : _cursorCell + 1, extends);
                 break;
             case Key.Home:
                 MoveByKey(0, extends);
@@ -321,16 +343,16 @@ public sealed class ParityStrip : TemplatedControl
                 MoveByKey(CellCount - 1, extends);
                 break;
             case Key.Up:
-                MoveCursor(Math.Max(0, _cursorLane - 1), _cursorCell);
+                MoveToLane(Math.Max(0, _cursorLane - 1));
                 break;
             case Key.Down:
-                MoveCursor(Math.Min(LaneCount - 1, _cursorLane + 1), _cursorCell);
+                MoveToLane(Math.Min(LaneCount - 1, _cursorLane + 1));
                 break;
             case Key.F8:
                 MoveToNextProblem();
                 break;
-            case Key.Enter:
-                SelectToCursor();
+            case Key.Enter when !IsOnLaneName:
+                MoveCursor(_cursorLane, _cursorCell, selects: true);
                 break;
             case Key.Escape when Selection is not null:
                 _anchorCell = _cursorCell;
@@ -375,7 +397,7 @@ public sealed class ParityStrip : TemplatedControl
 
     private string DescribePosition()
     {
-        string position = DescribeCells(_cursorLane, _cursorCell, _cursorCell);
+        string position = IsOnLaneName ? DescribeLane(_cursorLane) : DescribeCells(_cursorLane, _cursorCell, _cursorCell);
         return Selection is { FileCount: > 0 } selection && FindCells(selection) is not null
             ? $"{position}. Selected: {ParityMapText.DescribeFiles(Map!, selection)}"
             : position;
@@ -395,13 +417,13 @@ public sealed class ParityStrip : TemplatedControl
     {
         int end = range.FirstFileIndex + range.FileCount;
         return CellCount > 0 && range.FileCount > 0 && range.FirstFileIndex >= 0 && end <= Map!.Files.Count
-            ? (FindCellOfFile(range.FirstFileIndex), FindCellOfFile(end - 1))
+            ? (FindCellOfFile(Map, range.FirstFileIndex), FindCellOfFile(Map, end - 1))
             : null;
     }
 
-    private int FindCellOfFile(int fileIndex)
+    private static int FindCellOfFile(ParityMap map, int fileIndex)
     {
-        IReadOnlyList<ParityMapCell> cells = Map!.Rows[0].Cells;
+        IReadOnlyList<ParityMapCell> cells = map.Rows[0].Cells;
         int low = 0;
         int high = cells.Count - 1;
         while (low < high)
@@ -431,7 +453,7 @@ public sealed class ParityStrip : TemplatedControl
         {
             if (ReferenceEquals(map.Files[index], HighlightedFile))
             {
-                return FindCellOfFile(index);
+                return FindCellOfFile(map, index);
             }
         }
 
@@ -440,15 +462,35 @@ public sealed class ParityStrip : TemplatedControl
 
     private void KeepCursorOnItsFiles(ParityMap? oldMap)
     {
-        _cursorCell = FindSameFiles(_cursorCell);
-        _anchorCell = FindSameFiles(_anchorCell);
-        _cursorLane = Math.Clamp(_cursorLane, 0, Math.Max(0, (Map?.Rows.Count ?? 0) - 1));
+        if (oldMap is not { Rows.Count: > 0, Files.Count: > 0 } || Map is not { Rows.Count: > 0, Files.Count: > 0 } map)
+        {
+            _cursorCell = 0;
+            _anchorCell = 0;
+            return;
+        }
 
-        int FindSameFiles(int cell) =>
-            oldMap is { Rows.Count: > 0 } && cell < oldMap.Rows[0].Cells.Count && Map is { Rows.Count: > 0, Files.Count: > 0 }
-                ? FindCellOfFile(oldMap.Rows[0].Cells[cell].FirstFileIndex)
-                : 0;
+        if (IsSelectedToCursor(oldMap))
+        {
+            // Both ends follow the selected files, or the next Enter would leave some of them out.
+            ParityMapRange selection = Selection!.Value;
+            int first = FindCellOfFile(map, selection.FirstFileIndex);
+            int last = FindCellOfFile(map, selection.FirstFileIndex + selection.FileCount - 1);
+            (_anchorCell, _cursorCell) = _cursorCell < _anchorCell ? (last, first) : (first, last);
+            return;
+        }
+
+        IReadOnlyList<ParityMapCell> oldCells = oldMap.Rows[0].Cells;
+        _cursorCell = FindCellOfFile(map, oldCells[_cursorCell].FirstFileIndex);
+        _anchorCell = FindCellOfFile(map, oldCells[_anchorCell].FirstFileIndex);
     }
+
+    /// <summary>
+    /// The selection covers the cells from the one where it was started to the current one.
+    /// </summary>
+    private bool IsSelectedToCursor(ParityMap map) =>
+        Selection is { FileCount: > 0 } selection &&
+        FindCellOfFile(map, selection.FirstFileIndex) == Math.Min(_anchorCell, _cursorCell) &&
+        FindCellOfFile(map, selection.FirstFileIndex + selection.FileCount - 1) == Math.Max(_anchorCell, _cursorCell);
 
     private void UpdateState()
     {
@@ -458,20 +500,31 @@ public sealed class ParityStrip : TemplatedControl
         PseudoClasses.Set(
             PC_INCOMPLETE,
             Progress is not null || Map?.Rows.Any(row => row.Cells.Any(cell => cell.NotCheckedCount > 0)) == true);
-        SetCurrentValue(FocusableProperty, CellCount > 0);
+        SetCurrentValue(FocusableProperty, LaneCount > 0);
     }
 
     private void MoveByKey(int cell, bool extends)
     {
-        MoveCursor(_cursorLane, Math.Clamp(cell, 0, CellCount - 1));
-        if (extends)
+        int target = Math.Clamp(cell, 0, CellCount - 1);
+        if (!extends)
         {
-            SelectToCursor();
+            _anchorCell = target;
         }
-        else
-        {
-            _anchorCell = _cursorCell;
-        }
+
+        MoveCursor(_cursorLane, target, selects: extends);
+    }
+
+    private void MoveToLane(int lane)
+    {
+        _cursorLane = lane;
+        AnnouncePosition();
+    }
+
+    private void MoveToLaneName()
+    {
+        _isCursorOnName = true;
+        _anchorCell = _cursorCell;
+        AnnouncePosition();
     }
 
     /// <summary>
@@ -480,7 +533,7 @@ public sealed class ParityStrip : TemplatedControl
     private void MoveToNextProblem()
     {
         int positionCount = CellCount * LaneCount;
-        int current = (_cursorCell * LaneCount) + _cursorLane;
+        int current = IsOnLaneName ? -1 : (_cursorCell * LaneCount) + _cursorLane;
         for (int step = 1; step <= positionCount; step++)
         {
             (int cell, int lane) = Math.DivRem((current + step) % positionCount, LaneCount);
@@ -489,22 +542,26 @@ public sealed class ParityStrip : TemplatedControl
             if (status != StatusKind.Verified && (cell == 0 || cells[cell - 1].Status.ToStatusKind() != status))
             {
                 _anchorCell = cell;
-                MoveCursor(lane, cell);
+                MoveCursor(lane, cell, selects: false);
                 return;
             }
         }
     }
 
-    private void MoveCursor(int lane, int cell)
+    private void MoveCursor(int lane, int cell, bool selects)
     {
         _cursorLane = lane;
         _cursorCell = cell;
+        _isCursorOnName = false;
+        if (selects)
+        {
+            SetCurrentValue(
+                SelectionProperty,
+                GetFiles(Math.Min(_anchorCell, _cursorCell), Math.Max(_anchorCell, _cursorCell)));
+        }
+
         AnnouncePosition();
     }
-
-    private void SelectToCursor() => SetCurrentValue(
-        SelectionProperty,
-        GetFiles(Math.Min(_anchorCell, _cursorCell), Math.Max(_anchorCell, _cursorCell)));
 
     private void ShowCursor()
     {
@@ -534,9 +591,7 @@ public sealed class ParityStrip : TemplatedControl
     {
         if (CellCount > 0 && _isDragging)
         {
-            int first = Math.Min(_anchorCell, _cursorCell);
-            int last = Math.Max(_anchorCell, _cursorCell);
-            return (DescribeCells(_cursorLane, first, last), _layout.GetCell(0, _cursorCell).Left);
+            return DescribeToCursor();
         }
 
         if (_pointer is Point pointer && _layout.FindLane(pointer) is int lane)
@@ -551,9 +606,26 @@ public sealed class ParityStrip : TemplatedControl
                 : (null, 0);
         }
 
-        return CellCount > 0 && _isCursorVisible
-            ? (DescribeCells(_cursorLane, _cursorCell, _cursorCell), _layout.GetCell(0, _cursorCell).Left)
-            : (null, 0);
+        if (LaneCount == 0 || !_isCursorVisible)
+        {
+            return (null, 0);
+        }
+
+        if (IsOnLaneName)
+        {
+            return (DescribeLane(_cursorLane), 0);
+        }
+
+        return IsSelectedToCursor(Map!)
+            ? DescribeToCursor()
+            : (DescribeCells(_cursorLane, _cursorCell, _cursorCell), _layout.GetCell(0, _cursorCell).Left);
+
+        (string Text, double Left) DescribeToCursor()
+        {
+            int first = Math.Min(_anchorCell, _cursorCell);
+            int last = Math.Max(_anchorCell, _cursorCell);
+            return (DescribeCells(_cursorLane, first, last), _layout.GetCell(0, _cursorCell).Left);
+        }
     }
 
     private string GetLaneName(int lane) => Progress is null ? Map!.Rows[lane].Destination.Name : Progress[lane].BackupName;
@@ -582,6 +654,10 @@ public sealed class ParityStrip : TemplatedControl
             label.MaxLineCount = 1;
             label.Trimming = TextTrimming.CharacterEllipsis;
             context.DrawText(label, new Point(0, Math.Round(area.Center.Y - (label.Height / 2))));
+            if (_isCursorVisible && IsOnLaneName && lane == _cursorLane)
+            {
+                context.FillRectangle(FindThemeResource<IBrush>("TextPrimary"), _layout.GetLabelMark(lane, label.Width));
+            }
         }
     }
 
@@ -699,7 +775,7 @@ public sealed class ParityStrip : TemplatedControl
             DrawOutline(lane, cell, "TextSecondary", 1);
         }
 
-        if (_isCursorVisible)
+        if (_isCursorVisible && !IsOnLaneName)
         {
             DrawOutline(_cursorLane, _cursorCell, "TextPrimary", 2);
         }
@@ -736,7 +812,7 @@ public sealed class ParityStrip : TemplatedControl
     private sealed class ParityStripAutomationPeer(ParityStrip owner) : ControlAutomationPeer(owner)
     {
         private LanePeer[] _lanes = [];
-        private string? _announced;
+        private string? _name;
 
         public void UpdateLanes()
         {
@@ -755,11 +831,11 @@ public sealed class ParityStrip : TemplatedControl
         // Name changes of a live region are the only ones that Avalonia announces on every system.
         public void AnnouncePosition()
         {
-            string? position = GetNameCore();
-            if (position != _announced)
+            string? oldName = _name;
+            string? name = GetNameCore();
+            if (name != oldName)
             {
-                RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, _announced, position);
-                _announced = position;
+                RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, oldName, name);
             }
         }
 
@@ -768,11 +844,15 @@ public sealed class ParityStrip : TemplatedControl
         protected override AutomationLiveSetting GetLiveSettingCore() => AutomationLiveSetting.Polite;
 
         protected override string? GetNameCore() =>
-            owner.CellCount > 0 ? owner.DescribePosition() : base.GetNameCore() ?? "Files on the card";
+            _name = owner.LaneCount > 0 ? owner.DescribePosition() : base.GetNameCore() ?? "Files on the card";
 
-        protected override string GetHelpTextCore() => owner.CellCount > 0
-            ? "Arrow keys move. Shift extends the selection. Enter selects. Escape clears. F8 goes to the next problem."
-            : string.Empty;
+        protected override string GetHelpTextCore() => owner switch
+        {
+            { LaneCount: 0 } => string.Empty,
+            { CellCount: 0 } => "Up and Down go to the other backups.",
+            _ => "Arrow keys move. Left of the first cell are the totals of the backup. Shift extends the selection. " +
+                "Enter selects. Escape clears. F8 goes to the next problem."
+        };
 
         protected override IReadOnlyList<AutomationPeer> GetChildrenCore()
         {
@@ -792,10 +872,11 @@ public sealed class ParityStrip : TemplatedControl
 
         public void UpdateName()
         {
+            string? oldName = _name;
             string name = GetNameCore();
-            if (name != _name)
+            if (name != oldName)
             {
-                RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, _name, name);
+                RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, oldName, name);
             }
         }
 

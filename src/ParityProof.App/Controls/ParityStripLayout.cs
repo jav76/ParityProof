@@ -23,6 +23,7 @@ internal sealed class ParityStripLayout(double width, double labelWidth, int lan
     private const double LANE_PITCH = LANE_HEIGHT + 2;
     private const double SELECTION_BAR_TOP = 1;
     private const double LEGEND_GAP = 8;
+    private const double LABEL_MARK_HEIGHT = 2;
 
     private readonly double _lanesWidth = Math.Max(0, width - labelWidth);
 
@@ -52,6 +53,12 @@ internal sealed class ParityStripLayout(double width, double labelWidth, int lan
     }
 
     public Rect GetLabel(int lane) => new(0, LANES_TOP + (lane * LANE_PITCH), labelWidth, LANE_HEIGHT);
+
+    /// <summary>
+    /// The line under a label whose text has this width.
+    /// </summary>
+    public Rect GetLabelMark(int lane, double textWidth) =>
+        new(0, GetLabel(lane).Bottom - LABEL_MARK_HEIGHT, textWidth, LABEL_MARK_HEIGHT);
 
     public Rect GetSelectionBarAbove(int firstCell, int lastCell) => new(
         GetCellLeft(firstCell),

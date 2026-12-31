@@ -211,14 +211,274 @@ public sealed partial class ParityStripTests : IDisposable
         Assert.Equal("Studio NAS, IMG_00003.CR3: 1 verified", GetTip());
 
         Press(Key.Home);
-        Press(Key.Left);
-        Press(Key.Enter);
+        Press(Key.Left, RawInputModifiers.Shift);
         Assert.Equal(new ParityMapRange(0, 1), _strip.Selection);
         Press(Key.End);
         Press(Key.Right);
         Press(Key.Enter);
         Assert.Equal(new ParityMapRange(4, 1), _strip.Selection);
         Assert.True(_strip.IsFocused);
+    }
+
+    [AvaloniaFact]
+    public void Keyboard_ReadsTheTotalsOfALane()
+    {
+        Show([[GONE, OK], [OK, OK], [OK, OPEN]]);
+        _window.MouseMove(new Point(3, FIRST_LANE_Y));
+        Assert.Equal("Studio NAS: 2 verified, 1 missing", GetTip());
+        Press(Key.Tab);
+
+        Press(Key.Left);
+        Assert.Equal("Studio NAS: 2 verified, 1 missing", GetTip());
+        Press(Key.Left);
+        Press(Key.Enter);
+        Assert.Equal("Studio NAS: 2 verified, 1 missing", GetTip());
+        Assert.Null(_strip.Selection);
+
+        Press(Key.Down);
+        Assert.Equal("Field SSD: 2 verified, 1 not checked", GetTip());
+        Assert.StartsWith("Field SSD: 2 verified, 1 not checked", ControlAutomationPeer.CreatePeerForElement(_strip).GetName());
+
+        Press(Key.Right);
+        Assert.Equal("Field SSD, IMG_00000.CR3: 1 verified", GetTip());
+        Press(Key.Left);
+        Press(Key.F8);
+        Assert.Equal("Studio NAS, IMG_00000.CR3: 1 missing", GetTip());
+        Press(Key.Left);
+        Press(Key.Right, RawInputModifiers.Shift);
+        Assert.Equal(new ParityMapRange(0, 1), _strip.Selection);
+    }
+
+    [AvaloniaFact]
+    public void Keyboard_ReadsHowFarACheckIs()
+    {
+        Show([[OK, OK], [GONE, OK]]);
+        Press(Key.Tab);
+        Press(Key.End);
+        Press(Key.Enter);
+
+        _strip.Progress = [new ParityStripProgress("Studio NAS", 3, 8), new ParityStripProgress("Field SSD", 0, 0)];
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(_strip.IsFocused);
+        Assert.Equal("Studio NAS: 3 of 8 files checked, results not known yet", GetTip());
+        Press(Key.Down);
+        Assert.Equal("Field SSD: not checked yet", GetTip());
+        Press(Key.Up);
+
+        int unusedKeys = 0;
+        _window.KeyDown += (_, e) => unusedKeys += e.Handled ? 0 : 1;
+        Press(Key.Right);
+        Press(Key.F8);
+        Press(Key.Enter);
+        Press(Key.Escape);
+        Assert.Equal(4, unusedKeys);
+        Assert.Equal(new ParityMapRange(1, 1), _strip.Selection);
+
+        _strip.Progress = null;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("Studio NAS: 1 verified, 1 missing", GetTip());
+
+        _strip.Map = null;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Null(GetTip());
+    }
+
+    [AvaloniaFact]
+    public void Keyboard_ShowsTheCountsOfTheRangeThatItSelects()
+    {
+        Show([[OK, OK], [GONE, OK], [OK, OK]]);
+        Press(Key.Tab);
+        Press(Key.Right, RawInputModifiers.Shift);
+        Assert.Equal("Studio NAS, frames 00000 to 00001: 1 verified, 1 missing", GetTip());
+        Press(Key.Down);
+        Assert.Equal("Field SSD, frames 00000 to 00001: 2 verified", GetTip());
+        Press(Key.Right);
+        Assert.Equal("Field SSD, IMG_00002.CR3: 1 verified", GetTip());
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Enter_KeepsTheWholeRangeWhenMoreCellsFit(bool isSelectedFromTheEnd)
+    {
+        VerificationResultItem[] files = CreateFiles(20000, 1);
+        _strip.Map = ParityMap.Build(files, CreateBackups(1), 100);
+        _window.Show();
+        Press(Key.Tab);
+        Key direction = isSelectedFromTheEnd ? Key.Left : Key.Right;
+        int start = isSelectedFromTheEnd ? 4 : 1;
+        for (int move = 0; move < start; move++)
+        {
+            Press(Key.Right);
+        }
+
+        for (int move = 0; move < 3; move++)
+        {
+            Press(direction, RawInputModifiers.Shift);
+        }
+
+        Assert.Equal(new ParityMapRange(200, 800), _strip.Selection);
+
+        _strip.Map = ParityMap.Build(files, CreateBackups(1), 200);
+        Press(Key.Enter);
+
+        Assert.Equal(new ParityMapRange(200, 800), _strip.Selection);
+        Press(direction, RawInputModifiers.Shift);
+        Assert.Equal(new ParityMapRange(isSelectedFromTheEnd ? 100 : 200, 900), _strip.Selection);
+    }
+
+    [AvaloniaFact]
+    public void Enter_AfterMoreCellsFit_KeepsASelectedCellButSelectsOnlyTheCurrentOneOtherwise()
+    {
+        VerificationResultItem[] files = CreateFiles(20000, 1);
+        _strip.Map = ParityMap.Build(files, CreateBackups(1), 100);
+        _window.Show();
+        Press(Key.Tab);
+        Press(Key.Right);
+
+        _strip.Map = ParityMap.Build(files, CreateBackups(1), 200);
+        Press(Key.Enter);
+        Assert.Equal(new ParityMapRange(200, 100), _strip.Selection);
+
+        _strip.Map = ParityMap.Build(files, CreateBackups(1), 400);
+        Press(Key.Enter);
+        Assert.Equal(new ParityMapRange(200, 100), _strip.Selection);
+    }
+
+    [AvaloniaFact]
+    public void Focus_CoversNoNameAndNoCell()
+    {
+        Show([[OK, OK], [OK, OK], [OK, OK], [OK, GONE]]);
+        Color[,] before = Capture();
+        int cellsLeft = FindCellColumns(before)[0];
+        int lanesBottom = FIRST_LANE_Y + LANE_PITCH + 18;
+        _window.MouseMove(new Point(0, 290));
+
+        Press(Key.Tab);
+        Color[,] after = Capture();
+
+        // The outline of the first cell is up to 2 px outside it.
+        Assert.True(_strip.IsFocused);
+        AssertSamePixels(before, after, 0, cellsLeft - 2, 0, lanesBottom);
+        AssertSamePixels(before, after, cellsLeft + 24 + 2, 600, 0, lanesBottom);
+
+        Press(Key.Left);
+        after = Capture();
+        AssertSamePixels(before, after, 0, 600, FIRST_LANE_Y - 16, FIRST_LANE_Y + 11);
+        AssertSamePixels(before, after, 0, 600, FIRST_LANE_Y + LANE_PITCH - 16, lanesBottom);
+    }
+
+    [AvaloniaFact]
+    public void Keyboard_MarksTheCurrentCellOrName()
+    {
+        Show([[OK, OK], [OK, OK], [OK, OK]]);
+        Color marked = FindColor("TextPrimary");
+        int[] cells = FindCellColumns(Capture());
+        Assert.False(IsOutlined(0) || IsOutlined(1));
+
+        Press(Key.Tab);
+        Assert.True(IsOutlined(0) && !IsOutlined(1));
+        Press(Key.Right);
+        Assert.True(!IsOutlined(0) && IsOutlined(1));
+        Assert.Equal([0, 0], GetNameMarks());
+
+        Press(Key.Down);
+        Press(Key.Home);
+        Press(Key.Left);
+        Assert.False(IsOutlined(0) || IsOutlined(1));
+        int[] marks = GetNameMarks();
+        Assert.Equal(0, marks[0]);
+        Assert.InRange(marks[1], 40, 70);
+
+        bool IsOutlined(int cell)
+        {
+            Color[,] pixels = Capture();
+            int left = cells[cell * 23];
+            return pixels[left - 1, FIRST_LANE_Y] == marked &&
+                pixels[left + 23, FIRST_LANE_Y] == marked &&
+                pixels[left + 11, FIRST_LANE_Y - 17] == marked &&
+                pixels[left + 11, FIRST_LANE_Y + 16] == marked;
+        }
+
+        int[] GetNameMarks()
+        {
+            Color[,] pixels = Capture();
+            return [.. Enumerable.Range(0, 2).Select(lane =>
+                Enumerable.Range(0, cells[0] - 5).Count(x => pixels[x, FIRST_LANE_Y + 15 + (lane * LANE_PITCH)] == marked))];
+        }
+    }
+
+    [AvaloniaFact]
+    public void Names_AreDrawnBesideTheirOwnLane()
+    {
+        VerificationResultItem[] files = [CreateFile("IMG_0001.CR3", [GONE, OK, BAD])];
+        BackupDestination[] backups =
+        [
+            new("Studio NAS", "A", "/backup"),
+            new("Field SSD", "Large backup drive", "/backup"),
+            new("Vault", "Office", "/backup")
+        ];
+        _strip.Map = ParityMap.Build(files, backups, 1);
+        _window.Show();
+        Color[,] pixels = Capture();
+
+        // A name ends where 10 empty columns follow. The space between two words is narrower.
+        int[] widths = [.. Enumerable.Range(0, 3).Select(lane => Enumerable.Range(2, 200)
+            .First(x => Enumerable.Range(x, 10).All(column =>
+                Enumerable.Range(GetTop(lane), 32).All(y => pixels[column, y] == Colors.Black))))];
+
+        Assert.InRange(widths[0], 3, 12);
+        Assert.InRange(widths[1], 90, 140);
+        Assert.InRange(widths[2], 25, 50);
+        Assert.Contains(FindColor("StatusMissing"), GetColors(0));
+        Assert.Contains(FindColor("StatusVerified"), GetColors(1));
+        Assert.Contains(FindColor("StatusCorrupt"), GetColors(2));
+    }
+
+    [AvaloniaFact]
+    public void Selection_IsDrawnAboveAndBelowItsCells()
+    {
+        Show([[OK, OK], [OK, OK], [OK, OK], [OK, OK], [OK, OK]]);
+        int[] cells = FindCellColumns(Capture());
+        int above = FIRST_LANE_Y - 19;
+        int below = FIRST_LANE_Y + (2 * LANE_PITCH) - 14;
+        Assert.Empty(FindBar(above));
+        Assert.Empty(FindBar(below));
+
+        _strip.Selection = new ParityMapRange(1, 3);
+
+        // From the first column of the second cell to the last column of the fourth.
+        int[] expected = Enumerable.Range(cells[23], cells[91] - cells[23] + 1).ToArray();
+        Assert.Equal(expected, FindBar(above));
+        Assert.Equal(expected, FindBar(below));
+
+        int[] FindBar(int y)
+        {
+            Color[,] pixels = Capture();
+            return Enumerable.Range(0, 600).Where(x => pixels[x, y] == FindColor("TextPrimary")).ToArray();
+        }
+    }
+
+    [AvaloniaFact]
+    public void FrameNumbers_AreDrawnAboveTheirCells()
+    {
+        Show(Enumerable.Repeat(new[] { OK }, 100).ToArray());
+        Color[,] pixels = Capture();
+        int[] text = Enumerable.Range(0, 600)
+            .Where(x => Enumerable.Range(0, 18).Any(y => pixels[x, y] != Colors.Black))
+            .ToArray();
+
+        // A gap of 12 px or more separates the numbers.
+        int[] starts = text.Where((x, index) => index == 0 || x - text[index - 1] >= 12).ToArray();
+        string?[] tips = [.. starts.Select(x =>
+        {
+            _window.MouseMove(new Point(x, FIRST_LANE_Y));
+            return GetTip();
+        })];
+        Assert.Equal(8, tips.Length);
+        Assert.Equal("Studio NAS, IMG_00000.CR3: 1 verified", tips[0]);
+        Assert.Equal("Studio NAS, IMG_00052.CR3: 1 verified", tips[4]);
+        Assert.Equal("Studio NAS, IMG_00091.CR3: 1 verified", tips[7]);
     }
 
     [AvaloniaFact]
@@ -321,24 +581,64 @@ public sealed partial class ParityStripTests : IDisposable
         Press(Key.Tab);
         Assert.Equal("Studio NAS, IMG_00000.CR3: 1 verified", peer.GetName());
         Assert.Equal(AutomationLiveSetting.Polite, peer.GetLiveSetting());
-        List<string?> announced = [];
-        peer.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == AutomationElementIdentifiers.NameProperty)
-            {
-                announced.Add(e.NewValue as string);
-            }
-        };
+        List<string?> announced = RecordNames(peer);
 
         Press(Key.Right);
         Press(Key.Right, RawInputModifiers.Shift);
         Press(Key.Right);
         Press(Key.Escape);
+        Press(Key.Home);
+        Press(Key.Left);
+        _window.MouseDown(FindCell(0, "IMG_00001.CR3"), MouseButton.Left);
 
-        Assert.Equal("Studio NAS, IMG_00001.CR3: 1 missing", announced[0]);
-        Assert.Equal("Studio NAS, IMG_00002.CR3: 1 verified. Selected: frames 00001 to 00002", announced[^2]);
-        Assert.Equal("Studio NAS, IMG_00002.CR3: 1 verified", announced[^1]);
+        Assert.Equal(
+            [
+                "Studio NAS, IMG_00001.CR3: 1 missing",
+                "Studio NAS, IMG_00002.CR3: 1 verified. Selected: frames 00001 to 00002",
+                "Studio NAS, IMG_00002.CR3: 1 verified",
+                "Studio NAS, IMG_00000.CR3: 1 verified",
+                "Studio NAS: 2 verified, 1 missing",
+                "Studio NAS, IMG_00001.CR3: 1 missing. Selected: IMG_00001.CR3"
+            ],
+            announced);
         Assert.Equal(announced[^1], peer.GetName());
+    }
+
+    [AvaloniaFact]
+    public void ScreenReaders_HearNewResultsOfTheCurrentCell()
+    {
+        Show([[OPEN], [OPEN]]);
+        AutomationPeer peer = ControlAutomationPeer.CreatePeerForElement(_strip);
+        Press(Key.Tab);
+        Press(Key.Right);
+        Assert.Equal("Studio NAS, IMG_00001.CR3: 1 not checked", peer.GetName());
+        AutomationPeer lane = peer.GetChildren()[0];
+        Assert.Equal("Studio NAS: 2 not checked", lane.GetName());
+        List<string?> announced = RecordNames(peer);
+        List<string?> laneNames = RecordNames(lane);
+
+        _strip.Map = CreateMap([[OK], [OPEN]]);
+        _strip.Map = CreateMap([[OK], [GONE]]);
+        _strip.Progress = [new ParityStripProgress("Studio NAS", 1, 9)];
+        _strip.Progress = [new ParityStripProgress("Studio NAS", 2, 9)];
+        _strip.Progress = null;
+
+        Assert.Equal(
+            [
+                "Studio NAS, IMG_00001.CR3: 1 missing",
+                "Studio NAS: 1 of 9 files checked, results not known yet",
+                "Studio NAS: 1 verified, 1 missing"
+            ],
+            announced);
+        Assert.Equal(
+            [
+                "Studio NAS: 1 verified, 1 not checked",
+                "Studio NAS: 1 verified, 1 missing",
+                "Studio NAS: 1 of 9 files checked, results not known yet",
+                "Studio NAS: 2 of 9 files checked, results not known yet",
+                "Studio NAS: 1 verified, 1 missing"
+            ],
+            laneNames);
     }
 
     [AvaloniaFact]
@@ -418,7 +718,8 @@ public sealed partial class ParityStripTests : IDisposable
         Dispatcher.UIThread.RunJobs();
 
         Assert.DoesNotContain(FindColor("StatusVerified"), GetColors(0).Concat(GetColors(1)));
-        Assert.False(_strip.Focusable);
+        Press(Key.Tab);
+        Assert.Equal("Studio NAS: 2 of 2 files checked, results not known yet", GetTip());
         for (int x = 0; x < 600; x += 5)
         {
             _window.MouseMove(new Point(x, FIRST_LANE_Y));
@@ -483,7 +784,10 @@ public sealed partial class ParityStripTests : IDisposable
     public void NothingToShow_CannotBeFocusedOrSelected()
     {
         Show([]);
-        AssertInert();
+        Press(Key.Tab);
+        Assert.Equal("Studio NAS: no files", GetTip());
+        Press(Key.Enter);
+        Assert.Null(_strip.Selection);
         _strip.Map = ParityMap.Build(CreateFiles(3, 1), [], 10);
         AssertInert();
         _strip.Map = null;
@@ -548,6 +852,19 @@ public sealed partial class ParityStripTests : IDisposable
         Dispatcher.UIThread.RunJobs();
     }
 
+    private static List<string?> RecordNames(AutomationPeer peer)
+    {
+        List<string?> names = [];
+        peer.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == AutomationElementIdentifiers.NameProperty)
+            {
+                names.Add(e.NewValue as string);
+            }
+        };
+        return names;
+    }
+
     private string? GetTip() => ToolTip.GetIsOpen(_strip) ? ToolTip.GetTip(_strip) as string : null;
 
     private Point FindCell(int lane, string file)
@@ -601,6 +918,22 @@ public sealed partial class ParityStripTests : IDisposable
             Assert.True(lane.GetBoundingRectangle().Width > 0);
         });
         return lanes.Select(lane => lane.GetName()!).ToArray();
+    }
+
+    /// <returns>Every column in which a cell of the first lane is drawn as verified.</returns>
+    private static int[] FindCellColumns(Color[,] pixels) => Enumerable.Range(0, pixels.GetLength(0))
+        .Where(x => pixels[x, FIRST_LANE_Y] == FindColor("StatusVerified"))
+        .ToArray();
+
+    private static void AssertSamePixels(Color[,] before, Color[,] after, int left, int right, int top, int bottom)
+    {
+        for (int y = top; y < bottom; y++)
+        {
+            for (int x = left; x < right; x++)
+            {
+                Assert.True(before[x, y] == after[x, y], $"{before[x, y]} became {after[x, y]} at {x}, {y}");
+            }
+        }
     }
 
     private int[] FindMarkerColumns()

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -32,8 +33,7 @@ internal static class ParityMapText
             last = Path.GetFileName(lastPath);
         }
 
-        string firstFolder = GetFolderName(firstPath);
-        string lastFolder = GetFolderName(lastPath);
+        (string firstFolder, string lastFolder) = GetFolderNames(firstPath, lastPath);
         if (firstFolder != lastFolder)
         {
             // Every folder can use the same numbers.
@@ -72,9 +72,22 @@ internal static class ParityMapText
         return counts.Length == 0 ? "no files" : string.Join(", ", counts);
     }
 
-    private static string GetFolderName(string relativePath)
+    /// <summary>
+    /// Returns the end of both folder paths, as short as possible, but long enough to tell different folders apart.
+    /// </summary>
+    private static (string First, string Second) GetFolderNames(string firstPath, string secondPath)
     {
-        string[] parts = relativePath.Split('/');
-        return parts.Length > 1 ? parts[^2] : "the top folder";
+        string[] first = firstPath.Split('/')[..^1];
+        string[] second = secondPath.Split('/')[..^1];
+        int depth = 1;
+        while (depth < Math.Max(first.Length, second.Length) && GetEnd(first, depth) == GetEnd(second, depth))
+        {
+            depth++;
+        }
+
+        return (GetEnd(first, depth), GetEnd(second, depth));
+
+        static string GetEnd(string[] folders, int depth) =>
+            folders.Length == 0 ? "the top folder" : string.Join('/', folders.TakeLast(depth));
     }
 }

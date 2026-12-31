@@ -94,6 +94,8 @@ of `StatusMark`.
   stretches the old map.
 - **Selection:** `Selection` holds file positions, so it stays valid when the number of cells changes. Clear it when
   the map gets other files.
+- **Current cell or name:** the strip marks it itself while the keyboard is used, with a white outline around a cell or
+  a white line under a name. The usual focus frame is off, because it would cover names and cells.
 - **Marked file:** `HighlightedFile` puts a small arrow above its cell.
 
 | Input | Effect |
@@ -101,11 +103,14 @@ of `StatusMark`.
 | Point at a cell | Shows its backup, frames and counts |
 | Point at a backup name | Shows the counts of the whole lane |
 | Click, or drag | Selects one cell, or several |
-| Arrow keys, Home, End | Move to another cell |
-| Shift with Left, Right, Home or End | Extends the selection |
+| Arrow keys, Home, End | Move to another cell and show the same text as pointing at it |
+| Left from the first cell | Goes to the backup name and shows the counts of the whole lane |
+| Shift with Left, Right, Home or End | Extends the selection and shows its counts |
 | Enter | Selects |
 | Escape | Clears the selection |
 | F8 | Goes to the next place where files are not verified |
+
+While `Progress` is set, there are no cells. Up and Down then go from one backup name to the next.
 
 ## Type
 
