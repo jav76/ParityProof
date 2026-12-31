@@ -43,6 +43,11 @@ public sealed partial class MainViewModel
         {
             OnPropertyChanged(nameof(StripProgress));
             OnPropertyChanged(nameof(IsStripShown));
+        }
+
+        // Without a backup there are no lanes that could change.
+        if (e.PropertyName is nameof(RunViewModel.StripProgress) or nameof(RunViewModel.Display))
+        {
             _ = ListNewProblemsAsync();
         }
     }
