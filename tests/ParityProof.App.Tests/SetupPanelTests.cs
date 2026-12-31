@@ -61,7 +61,11 @@ public sealed class SetupPanelTests : MainWindowTest
         app.Window.MouseDown(position, MouseButton.Left, RawInputModifiers.Control);
         app.Window.MouseUp(position, MouseButton.Left, RawInputModifiers.Control);
         app.Settle();
+        AssertChosen(app, options, VerificationMode.Quick, "Quick");
 
+        // What a screen reader can do instead of a click.
+        ControlAutomationPeer.CreatePeerForElement(options[1]).GetProvider<ISelectionItemProvider>()!.RemoveFromSelection();
+        app.Settle();
         AssertChosen(app, options, VerificationMode.Quick, "Quick");
     }
 
