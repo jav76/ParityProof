@@ -80,6 +80,34 @@ public sealed class DuplicatesViewTests : MainWindowTest
         app.AssertFullyVisible(app.Find<Button>("Scan for duplicates again"));
     }
 
+    // The list creates only the groups that are in sight, so Tab must not leave it at the last one of them.
+    [AvaloniaFact]
+    public async Task Tab_ReachesTheButtonsOfEveryGroup()
+    {
+        MainWindowHarness app = Open(960, 650, backupCount: 2);
+        app.WriteCardPhoto();
+        app.DuplicateAnalyzer.Result = new(
+            Enumerable.Range(1, 20).Select(number => CreateGroup(number, isSameDrive: false, isMultiDrive: true)).ToArray(), 0, 0, 20);
+        await app.ViewModel.ScanDuplicatesCommand.ExecuteAsync(null);
+        app.Settle();
+        app.Find<Button>("Scan for duplicates again").Focus(NavigationMethod.Tab);
+
+        List<string> reached = [];
+        for (int i = 0; i < 100; i++)
+        {
+            app.Window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            app.Window.KeyReleaseQwerty(PhysicalKey.Tab, RawInputModifiers.None);
+            if (app.Window.FocusManager.GetFocusedElement() is Button { DataContext: DuplicateFileItemViewModel file } button)
+            {
+                app.AssertFullyVisible(button);
+                reached.Add(file.FullPath);
+            }
+        }
+
+        Assert.Equal(40, reached.Distinct().Count());
+        Assert.Equal("/media/NAS photos/DCIM/IMG_0020.CR3", reached[39]);
+    }
+
     internal static DuplicateAnalysisResult CreateResult()
     {
         DuplicateGroup[] groups =

@@ -37,6 +37,12 @@
                 <Setter Property="Margin" Value="0,10,0,0"/>
             </Style>
         </ContainerQuery>
+        <!-- "Resume" is wider than "Pause", and Cancel must not leave the window. -->
+        <ContainerQuery Name="results" Query="max-width:400">
+            <Style Selector="StackPanel#Actions > :is(Button)">
+                <Setter Property="Padding" Value="8"/>
+            </Style>
+        </ContainerQuery>
         <ContainerQuery Name="results" Query="max-width:560">
             <!-- At full size, the headline would need another line as the number of files grows. -->
             <Style Selector="TextBlock#RunHeadline">
