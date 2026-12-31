@@ -119,6 +119,8 @@ Every run rebuilds the whole repository from the `.flatpak` files of the publish
 
 A copy installed from a downloaded `.flatpak` file does not get updates, and the repository cannot replace it. Users have to remove it with `flatpak uninstall io.github.jav76.ParityProof` before they install from the repository. Their settings are kept.
 
+The same applies to switching between `stable` and `beta`. Flatpak installs them side by side, and with both installed ParityProof refuses every folder the user picks.
+
 #### One-time setup
 1. In **Settings > Pages**, set **Source** to **GitHub Actions**.
 2. In **Settings > Environments**, open `github-pages`, or create it if it is missing. Under **Deployment branches and tags**, allow only `main`. This keeps other branches away from the signing key.

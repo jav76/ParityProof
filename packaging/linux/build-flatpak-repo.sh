@@ -183,8 +183,9 @@ cat << EOF > "$SITE_DIR/index.html"
 <body>
 <h1>ParityProof for Flatpak</h1>
 <p>Run one of these commands to install <a href="$HOMEPAGE">ParityProof</a>.</p>
-$INSTALL_HTML<h2>Installed from a downloaded .flatpak file?</h2>
-<p>That copy does not get updates. Remove it, then run an install command above. Your settings are kept.</p>
+$INSTALL_HTML<h2>Already installed?</h2>
+<p>Keep only one version installed. With both stable and beta, ParityProof cannot open your folders. A copy from a downloaded .flatpak file does not get updates.</p>
+<p>To switch, remove the installed version, then run an install command above. Your settings are kept.</p>
 <pre>flatpak uninstall $APP_ID</pre>
 <h2>Update</h2>
 <pre>flatpak update $APP_ID</pre>
