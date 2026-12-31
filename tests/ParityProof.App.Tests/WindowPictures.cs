@@ -45,10 +45,8 @@ internal sealed class WindowPictures(string folder, string userFolder)
     // A temporary folder can be inside the folder of the user, for example on Windows.
     private void RefusePersonalPaths(MainWindowHarness app)
     {
-        string? personal = app.Window.GetVisualDescendants().OfType<Control>()
-            .Where(control => control.IsEffectivelyVisible)
-            .Select(control => (control as TextBlock)?.Text ?? (control as TextBox)?.Text)
-            .FirstOrDefault(text => userFolder.Length > 1 && text?.Contains(userFolder, StringComparison.OrdinalIgnoreCase) == true);
+        string? personal = FindTexts(app)
+            .FirstOrDefault(text => userFolder.Length > 1 && text.Contains(userFolder, StringComparison.OrdinalIgnoreCase));
         if (personal is not null)
         {
             throw new InvalidOperationException(
@@ -56,6 +54,14 @@ internal sealed class WindowPictures(string folder, string userFolder)
                 "Windows) to one outside your user folder.");
         }
     }
+
+    /// <summary>
+    /// Every text that a picture of the window shows.
+    /// </summary>
+    public static IEnumerable<string> FindTexts(MainWindowHarness app) => app.Window.GetVisualDescendants().OfType<Control>()
+        .Where(control => control.IsEffectivelyVisible)
+        .Select(control => (control as TextBlock)?.Text ?? (control as TextBox)?.Text)
+        .OfType<string>();
 
     private static string GetFileName(WindowScene scene, WindowView view) => $"{scene.Name}-{view}.png";
 
