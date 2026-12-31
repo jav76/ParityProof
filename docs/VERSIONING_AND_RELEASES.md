@@ -45,6 +45,10 @@ $$\text{v}\mathbf{MAJOR}.\mathbf{MINOR}.\mathbf{PATCH}[-\mathbf{PRERELEASE}]$$
 - **Trigger**: Every pull request, every push to `main`, or manually via `workflow_dispatch`. Releases do not call it, because they build every platform themselves.
 - **Jobs**: Compiles the project across Ubuntu, Windows, and macOS runners.
 
+### Flatpak Check (`flatpak-check.yml`)
+- **Trigger**: Pull requests that change the Linux packaging, the release workflow or the app project file, or manually via `workflow_dispatch`.
+- **Jobs**: Builds the Flatpak on x64 and ARM64, installs it and fails unless the app window opens.
+
 ### Release Automation (`release.yml`)
 - **Trigger**: Push of any Git tag matching `v*` (e.g., `v1.0.0`, `v1.0.0-rc.1`) or manual trigger via `workflow_dispatch`. A manual run must select the `v*` tag being released, not a branch: `gh workflow run release.yml --ref v1.0.0 -f tag_name=v1.0.0`.
 - **Prerelease Detection**: If the version string contains a hyphen (`-`), the GitHub Release is automatically flagged as a **Pre-release**.
@@ -58,13 +62,23 @@ The release pipeline compiles standalone Native AOT binaries across **7 platform
 
 | Platform Target | Runner OS | Architecture | Compressed Archive | Native OS Installer |
 | :--- | :--- | :--- | :--- | :--- |
-| `linux-x64` | `ubuntu-latest` | x64 (AMD64) | `ParityProof-v<VER>-linux-x64.tar.gz` | `parityproof_<VER>_amd64.deb` |
-| `linux-arm64` | `ubuntu-24.04-arm` | ARM64 | `ParityProof-v<VER>-linux-arm64.tar.gz` | `parityproof_<VER>_arm64.deb` |
+| `linux-x64` | `ubuntu-latest` | x64 (AMD64) | `ParityProof-v<VER>-linux-x64.tar.gz` | `parityproof_<VER>_amd64.deb`<br>`ParityProof-v<VER>-linux-x64.flatpak` |
+| `linux-arm64` | `ubuntu-24.04-arm` | ARM64 | `ParityProof-v<VER>-linux-arm64.tar.gz` | `parityproof_<VER>_arm64.deb`<br>`ParityProof-v<VER>-linux-arm64.flatpak` |
 | `win-x64` | `windows-latest` | x64 (64-bit) | `ParityProof-v<VER>-win-x64.zip` | `ParityProof-v<VER>-win-x64.msi` |
 | `win-arm64` | `windows-latest` | ARM64 | `ParityProof-v<VER>-win-arm64.zip` | `ParityProof-v<VER>-win-arm64.msi` |
 | `win-x86` | `windows-latest` | x86 (32-bit) | `ParityProof-v<VER>-win-x86.zip` | `ParityProof-v<VER>-win-x86.msi` |
 | `osx-arm64` | `macos-15` | Apple Silicon | `ParityProof-v<VER>-osx-arm64.tar.gz` | `ParityProof-v<VER>-osx-arm64.dmg` |
 | `osx-x64` | `macos-15-intel` | Intel Mac | `ParityProof-v<VER>-osx-x64.tar.gz` | `ParityProof-v<VER>-osx-x64.dmg` |
+
+### Flatpak
+[build-flatpak.sh](../packaging/linux/build-flatpak.sh) packages the published files as `io.github.jav76.ParityProof` on the `org.freedesktop.Platform` 26.08 runtime. Users get the runtime from Flathub.
+
+- **Branch**: `beta` if the version contains a hyphen, otherwise `stable`. Users must not keep both installed: the file picker then cannot look up the app's permissions and returns every folder through the document portal.
+- **Sandbox access**: X11, the graphics card, and read and write access to the home folder, `/media`, `/run/media` and `/mnt`. No network access.
+- **Other folders**: The file picker returns them through the document portal, where a check could read a stale copy from memory. ParityProof refuses them as cards or backups. Reports can still be saved there.
+- **Folders the sandbox cannot see**: The app could create them, but only in memory. ParityProof refuses them, and a copy never creates a missing backup folder. This happens when a folder was allowed, or `/run/media` appeared, after the app started.
+- **Icon**: None yet, because the project has no icon of its own.
+- **Runtime updates**: To move to a newer runtime, change the version in `build-flatpak.sh` and in [setup-flatpak.sh](../.github/scripts/setup-flatpak.sh).
 
 ### Cryptographic Verification
 Every release job aggregates all archives and installers, computing a unified `checksums-sha256.txt` manifest attached to the GitHub Release.
@@ -125,7 +139,7 @@ The `release.yml` workflow will automatically:
 1. Extract `1.0.0` or `1.0.0-rc.1`.
 2. Run the unit tests and the formatting check. If either fails, nothing is built or published.
 3. Compile Native AOT binaries across all 7 targets in parallel.
-4. Generate `.zip`, `.tar.gz`, `.msi`, `.deb`, and `.dmg` assets. The Windows files are signed.
+4. Generate `.zip`, `.tar.gz`, `.msi`, `.deb`, `.flatpak`, and `.dmg` assets. The Windows files are signed.
 5. Calculate SHA-256 hashes.
 6. Create the GitHub Release with attached assets and release notes.
 

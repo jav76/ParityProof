@@ -19,6 +19,7 @@ using ParityProof.Core.Interfaces;
 using ParityProof.Core.Logging;
 using ParityProof.Core.Models;
 using ParityProof.Core.Utils;
+using ParityProof.Engine.IO;
 using ParityProof.Engine.Matching;
 using ParityProof.Engine.Reporting;
 using ParityProof.Platform.Common;
@@ -1090,7 +1091,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         string? destinationPath,
         out string validationError)
     {
-        validationError = string.Empty;
+        if (IsOutOfFlatpakReach(sourcePath, out validationError) ||
+            IsOutOfFlatpakReach(destinationPath, out validationError))
+        {
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(sourcePath) || string.IsNullOrWhiteSpace(destinationPath))
         {
             return true;
@@ -1124,6 +1130,26 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         return true;
+    }
+
+    private static bool IsOutOfFlatpakReach(string? path, out string problem)
+    {
+        const string ALLOW_COMMAND = "flatpak override --user --filesystem=<folder> io.github.jav76.ParityProof";
+        string? advice = null;
+        if (DocumentPortal.Contains(path))
+        {
+            advice = $"Allow the folder, then restart ParityProof: {ALLOW_COMMAND} . If every folder is blocked, two " +
+                "versions are installed. Remove one: flatpak uninstall io.github.jav76.ParityProof";
+        }
+        else if (FlatpakSandbox.KeepsToItself(path))
+        {
+            advice = $"Restart ParityProof. If that does not help, allow the folder and restart again: {ALLOW_COMMAND}";
+        }
+
+        problem = advice is null
+            ? string.Empty
+            : $"Flatpak blocks direct access to '{Path.GetFileName(path!.Trim().TrimEnd('/'))}'. {advice}";
+        return advice is not null;
     }
 
     [RelayCommand]
@@ -1337,6 +1363,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (string.IsNullOrWhiteSpace(trimmedSource))
         {
             ShowInputProblem("Please select a valid source directory.");
+            return;
+        }
+
+        if (IsOutOfFlatpakReach(trimmedSource, out string sourceProblem))
+        {
+            ShowInputProblem(sourceProblem);
             return;
         }
 
@@ -1753,6 +1785,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        if (IsOutOfFlatpakReach(trimmedSource, out string sourceProblem))
+        {
+            ShowInputProblem(sourceProblem);
+            return;
+        }
+
         if (!Directory.Exists(trimmedSource))
         {
             InvalidateVerificationResults("Source directory not found");
@@ -1775,6 +1813,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             ShowInputProblem("Please enable at least one backup destination.");
             return;
+        }
+
+        foreach (BackupDestination destination in destinationModels)
+        {
+            if (IsOutOfFlatpakReach(destination.RootPath, out string destinationProblem))
+            {
+                ShowInputProblem(destinationProblem);
+                return;
+            }
         }
 
         VerificationMode mode = SelectedMode;

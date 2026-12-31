@@ -141,9 +141,26 @@ ParityProof is available as a standalone desktop application for **macOS**, **Wi
 
 - **macOS**: Apple Silicon (`osx-arm64`) and Intel (`osx-x64`) DMG packages.
 - **Windows**: Windows 64-bit (`win-x64`), ARM64 (`win-arm64`), and 32-bit (`win-x86`) installers and portable archives.
-- **Linux**: Ubuntu/Debian `.deb` packages and portable `.tar.gz` archives for x64 and ARM64.
+- **Linux**: Ubuntu/Debian `.deb` packages, `.flatpak` bundles for other distributions and portable `.tar.gz` archives, for x64 and ARM64.
 
 Check the [Releases](https://github.com/jav76/ParityProof/releases) page to download the latest build.
+
+### Flatpak
+
+Install the downloaded file with `flatpak install --user ./<file>.flatpak`.
+
+When you switch between a beta and a stable version, remove the old one first. With both installed, every folder you pick is blocked:
+```bash
+flatpak uninstall --user io.github.jav76.ParityProof
+```
+
+The app runs in a sandbox. It can read and write your home folder, `/media`, `/run/media` and `/mnt`, and has no network access.
+
+- **A new card does not show up**: Restart ParityProof. On Fedora and Arch, this can happen with the first card after you start the computer.
+- **A card or backup is in another folder**: ParityProof refuses it, because it cannot check it reliably there. Allow the folder, then restart ParityProof:
+  ```bash
+  flatpak override --user --filesystem=<folder> io.github.jav76.ParityProof
+  ```
 
 For build automation and versioning details, refer to [docs/VERSIONING_AND_RELEASES.md](docs/VERSIONING_AND_RELEASES.md).
 

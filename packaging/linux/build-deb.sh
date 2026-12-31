@@ -41,17 +41,8 @@ exec /usr/lib/parityproof/ParityProof.App "$@"
 EOF
 chmod 755 "$BIN_DIR/parityproof"
 
-# Create desktop entry
-cat << EOF > "$DESKTOP_DIR/parityproof.desktop"
-[Desktop Entry]
-Type=Application
-Name=ParityProof
-Comment=Pro Media Ingest & Backup Verification
-Exec=/usr/bin/parityproof
-Terminal=false
-Categories=Utility;Graphics;AudioVideo;
-StartupWMClass=ParityProof.App
-EOF
+# Install desktop entry
+cp "$(dirname "${BASH_SOURCE[0]}")/parityproof.desktop" "$DESKTOP_DIR/parityproof.desktop"
 chmod 644 "$DESKTOP_DIR/parityproof.desktop"
 
 # Create Debian control file

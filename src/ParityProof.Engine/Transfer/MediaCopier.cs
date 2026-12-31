@@ -34,6 +34,8 @@ public sealed class MediaCopier : IMediaCopier
         "Not copied: this destination ran out of space and has too little free space left for this file.";
     private const string DESTINATION_UNAVAILABLE_MESSAGE =
         "Not copied: this destination could not be reached after an earlier failure in this batch.";
+    private const string DESTINATION_MISSING_MESSAGE =
+        "Not copied: the backup folder does not exist.";
     private const string DESTINATION_ON_CARD_MESSAGE =
         "Not copied: the place for this file in the backup folder is on the card itself.";
 
@@ -288,6 +290,13 @@ public sealed class MediaCopier : IMediaCopier
                                     path,
                                     file.FullPath,
                                     targetPath);
+                            }
+
+                            // The backup folder is never created here: when a drive is not connected, its folder would
+                            // land on another drive, or only in memory inside a sandbox, and then pass as a backup.
+                            if (!Directory.Exists(destRoot))
+                            {
+                                throw new DirectoryNotFoundException(DESTINATION_MISSING_MESSAGE);
                             }
 
                             string? dir = Path.GetDirectoryName(targetPath);
