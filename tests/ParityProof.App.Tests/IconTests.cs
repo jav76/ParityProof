@@ -177,11 +177,10 @@ public sealed class IconTests : MainWindowTest
         string[] names = resources.Keys.OfType<string>().ToArray();
 
         Assert.True(names.Length > 15);
-        Pen pen = new(Brushes.Black, thickness: 1.5);
         Assert.All(names, name =>
         {
-            Rect drawing = FindIcon(name).GetRenderBounds(pen);
-            Assert.True(new Rect(0, 0, 16, 16).Contains(drawing), $"{name} is drawn at {drawing}");
+            Rect drawing = FindIcon(name).Bounds;
+            Assert.True(new Rect(1, 1, 14, 14).Contains(drawing), $"{name} is drawn at {drawing}");
         });
     }
 
